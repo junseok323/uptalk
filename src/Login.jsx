@@ -15,6 +15,11 @@ export default function Login() {
     const r = mode === 'in'
       ? await supabase.auth.signInWithPassword({ email, password: pw })
       : await supabase.auth.signUp({ email, password: pw, options: { data: { name: name.trim() } } })
+    // 가입 직후 세션이 없으면 (이메일 자동 확인 상태) 바로 로그인 시도
+    if (mode === 'up' && !r.error && !r.data.session) {
+      const s = await supabase.auth.signInWithPassword({ email, password: pw })
+      if (!s.error) { setBusy(false); return }
+    }
     setBusy(false)
     if (r.error) return setMsg(r.error.message === 'Invalid login credentials' ? '이메일 또는 비밀번호가 맞지 않아요.' : r.error.message)
     if (mode === 'up' && !r.data.session) setMsg('가입 확인 메일을 보냈어요. 메일의 링크를 누른 뒤 로그인해 주세요.')
