@@ -100,6 +100,11 @@ create policy "edit my tasks" on public.tasks for update to authenticated
 create policy "delete my tasks" on public.tasks for delete to authenticated
   using (assignee = auth.uid() or created_by = auth.uid());
 
+-- 로그인한 직원에게 테이블 권한 부여 (세부 권한은 위 정책이 정한다)
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.profiles, public.rooms, public.events, public.messages, public.tasks to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+
 -- 실시간 전송 켜기
 alter publication supabase_realtime add table public.messages, public.events, public.tasks, public.rooms, public.profiles;
 
