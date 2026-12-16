@@ -243,11 +243,25 @@ function Workspace({ me }) {
 
   // 접속 중인 사람 (Realtime Presence, 휴대폰 앱과 같은 채널)
   useEffect(() => {
-    const ch = supabase.channel('online', { config: { presence: { key: me.id } } })
-    const sync = () => setOnline(new Set(Object.values(ch.presenceState()).flat().map((x) => x.user_id)))
-    ch.on('presence', { event: 'sync' }, sync)
-      .subscribe((s) => { if (s === 'SUBSCRIBED') ch.track({ user_id: me.id, at: new Date().toISOString() }) })
-    return () => { supabase.removeChannel(ch) }
+    // 접속 중 표시. 연결이 끊기면(절전·네트워크) 다시 들어간다. 나는 항상 접속 중으로 보인다
+    let ch, dead = false, retry
+    const join = () => {
+      if (dead) return
+      if (ch) supabase.removeChannel(ch)
+      ch = supabase.channel('online', { config: { presence: { key: me.id } } })
+      const sync = () => setOnline(new Set([me.id, ...Object.values(ch.presenceState()).flat().map((x) => x.user_id)]))
+      ch.on('presence', { event: 'sync' }, sync)
+        .subscribe((s) => {
+          if (s === 'SUBSCRIBED') ch.track({ user_id: me.id, at: new Date().toISOString() })
+          if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED') { clearTimeout(retry); retry = setTimeout(join, 5000) }
+        })
+    }
+    setOnline((o) => new Set([...o, me.id]))
+    join()
+    const wake = () => { if (ch?.state !== 'joined') join() }
+    window.addEventListener('focus', wake); window.addEventListener('online', wake)
+    const i = setInterval(wake, 60000)
+    return () => { dead = true; clearTimeout(retry); clearInterval(i); window.removeEventListener('focus', wake); window.removeEventListener('online', wake); if (ch) supabase.removeChannel(ch) }
   }, [me.id])
 
   // 보고 있는 방은 읽음 처리

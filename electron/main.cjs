@@ -25,6 +25,9 @@ app.setAppUserModelId('com.company.uptalk') // Windows 알림에 앱 이름이 �
 
 function icon() {
   // electron/ 폴더는 설치본에 들어가므로 아이콘도 여기 둔다 (build/ 는 설치본에 없음 → 트레이 아이콘이 안 보였던 원인)
+  // Windows 는 여러 크기가 든 .ico 가 작업표시줄에서 선명하다
+  const ico = path.join(__dirname, 'icon.ico')
+  if (process.platform === 'win32' && fs.existsSync(ico)) return nativeImage.createFromPath(ico)
   return nativeImage.createFromPath(path.join(__dirname, 'icon.png'))
 }
 
@@ -51,12 +54,19 @@ function createWindow() {
     backgroundColor: '#2f3136',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
+      backgroundThrottling: false, // 최소화·숨김 상태에서도 실시간 연결(접속 중 표시, 알림)이 끊기지 않게
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true
     }
   })
 
+  // 작업표시줄 아이콘·고정을 이 프로그램(exe)의 QM 아이콘으로 확실히 묶는다 (빈 아이콘 방지)
+  if (process.platform === 'win32') {
+    try {
+      win.setAppDetails({ appId: 'com.company.uptalk', appIconPath: process.execPath, appIconIndex: 0, relaunchCommand: `"${process.execPath}"`, relaunchDisplayName: '큐엠톡' })
+    } catch {}
+  }
   // 윈도우 시작 때(--hidden)는 작업표시줄에만 최소화해서 띄운다
   win.once('ready-to-show', () => { if (startHidden) { win.showInactive(); win.minimize() } else win.show() })
 
@@ -97,7 +107,7 @@ function createTray() {
 const SHELL_API = 2
 // 프로그램(electron/ 폴더) 자체를 바꿀 때만 올린다. 이 숫자가 올라간 릴리스만 설치 파일로 업데이트하고,
 // 나머지는 화면만 바꿔서 창이 닫히지 않는다.
-const SHELL_BUILD = 4
+const SHELL_BUILD = 5
 const UI_BASE = 'https://github.com/junseok323/uptalk/releases/latest/download/'
 const uiDir = () => path.join(app.getPath('userData'), 'ui')
 const newer = (a, b) => {
@@ -364,6 +374,21 @@ app.whenReady().then(() => {
   // 윈도우 켜면 자동으로 트레이에서 실행
   if (app.isPackaged && process.platform === 'win32') {
     app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] })
+  }
+  // 설치 위치가 바뀌었을 수 있으니(모든 사용자 → 내 계정) 시작 메뉴·바탕화면 바로가기를 지금 exe 로 다시 맞춘다
+  if (process.platform === 'win32' && app.isPackaged) {
+    const opts = { target: process.execPath, icon: process.execPath, iconIndex: 0, appUserModelId: 'com.company.uptalk', description: '큐엠톡' }
+    const start = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', '큐엠톡.lnk')
+    const desk = path.join(app.getPath('desktop'), '큐엠톡.lnk')
+    for (const l of [start, desk]) {
+      try {
+        let cur = null
+        try { cur = shell.readShortcutLink(l) } catch {}
+        if (l === start || cur) {
+          if (!cur || cur.target !== process.execPath || cur.appUserModelId !== opts.appUserModelId) shell.writeShortcutLink(l, cur ? 'replace' : 'create', opts)
+        }
+      } catch {}
+    }
   }
   // 예전 이름(업무톡) 바탕화면 바로가기가 있으면 큐엠톡으로 바꾼다
   if (process.platform === 'win32' && app.isPackaged) {
