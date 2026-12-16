@@ -60,7 +60,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
 
   return (
     <aside>
-      <div className="brand"><span className="logo"><img src={mark} alt="QM" /></span><span>업무톡<small>Qualified Measurement</small></span></div>
+      <div className="brand"><span className="logo"><img src={mark} alt="QM" /></span><span>큐엠톡<small>Qualified Measurement</small></span></div>
       <button className={`nav ${view === 'chat' ? 'on-soft' : ''}`} onClick={() => go('chat')}><ChatIcon />채팅{totalUnread > 0 && <span className="n">{totalUnread > 99 ? '99+' : totalUnread}</span>}</button>
       <button className={`nav ${view === 'cal' ? 'on' : ''}`} onClick={() => go('cal')}><CalIcon />캘린더{upcoming > 0 && <span className="n soft">{upcoming}</span>}</button>
 

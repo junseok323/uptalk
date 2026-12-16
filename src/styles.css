@@ -1,4 +1,4 @@
-/* 업무톡 QM 테마. 안드로이드 화면도 같은 변수를 쓴다. 모드: html[data-theme="light"|"dark"] */
+/* 큐엠톡 QM 테마. 안드로이드 화면도 같은 변수를 쓴다. 모드: html[data-theme="light"|"dark"] */
 :root,[data-theme=light]{color-scheme:light;
 --bg:#ffffff;--ink:#141414;--mute:#6b6b6b;--line:#e0e0e0;--hov:#f0f0f0;--card:#f6f6f6;
 --acc:#ffc000;--on-acc:#141414;--accs:#fff3c4;--acc-ink:#8a6100;--danger:#c62828;
@@ -257,3 +257,38 @@ header .sp,.btn.sp{flex:none}
 .av .on{border-radius:50%}
 @media(max-width:760px){.tb span,.tb:not(.icon){font-size:0;gap:0}.tb:not(.icon) svg{width:16px;height:16px}}
 .btn.sp{margin-left:auto}
+/* 메신저 기능 */
+.m.ment{background:var(--accs)}
+.m.hl{outline:2px solid var(--acc)}
+.mention{color:var(--acc-ink);font-weight:700}
+.mention.tome{background:var(--acc);color:var(--on-acc);padding:0 2px}
+.m p a{color:var(--acc-ink);overflow-wrap:anywhere}
+.tools{position:relative}
+.rpick,.epick{position:absolute;z-index:5;background:var(--bg);border:1px solid var(--line);box-shadow:var(--shadow);display:flex;gap:2px;padding:4px}
+.rpick{right:0;top:28px}
+.rpick button,.epick button{width:32px;height:32px;font-size:18px}
+.rpick button:hover,.epick button:hover{background:var(--hov)}
+.epwrap{position:relative;display:flex}
+.epick{bottom:44px;left:0;display:grid;grid-template-columns:repeat(8,32px)}
+.quote{display:block;text-align:left;margin:3px 0;padding:3px 10px;border-left:3px solid var(--mute);background:var(--card);color:var(--mute);font-size:13px;max-width:520px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}
+.quote b{color:var(--ink)}
+.img{display:block;margin-top:6px;max-width:360px}
+.img img{max-width:100%;max-height:280px;display:block;border:1px solid var(--line)}
+.file{display:flex;gap:10px;align-items:center;margin-top:6px;padding:10px 12px;border:1px solid var(--line);background:var(--card);max-width:360px;color:var(--ink);text-decoration:none}
+.file:hover{border-color:var(--acc)}
+.file span{display:grid;min-width:0}.file b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.file small{color:var(--mute);font-size:12px}
+.rx{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.rx button{border:1px solid var(--line);padding:0 8px;height:24px;font-size:13px;background:var(--bg)}
+.rx button.on{border-color:var(--acc);background:var(--accs)}
+.editbox{display:grid;gap:6px;margin-top:4px}
+.replybar{max-width:900px;margin:0 auto 6px;display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--card);border-left:3px solid var(--acc);font-size:13px}
+.replybar span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.suggest{max-width:900px;margin:0 auto 6px;border:1px solid var(--line);background:var(--bg);box-shadow:var(--shadow)}
+.suggest button{display:flex;gap:8px;align-items:center;width:100%;padding:6px 10px;text-align:left}
+.suggest button:first-child,.suggest button:hover{background:var(--accs)}
+.suggest small{color:var(--mute);margin-left:auto;font-size:12px}
+.cnote{max-width:900px;margin:0 auto 6px;font-size:13px;color:var(--mute)}
+.chat{position:relative}
+.drop{position:absolute;inset:60px 0 0;background:#000a;color:var(--acc);display:grid;place-items:center;font-size:20px;font-weight:700;border:3px dashed var(--acc);z-index:6;pointer-events:none}
+.m p .mention{display:inline}

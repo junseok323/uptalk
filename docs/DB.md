@@ -5,7 +5,8 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 | 순서 | 파일 | 내용 |
 |---|---|---|
 | 1 | `supabase/schema.sql` | profiles, rooms, events, messages, tasks, 권한, 이메일 자동 확인 |
-| 2 | `supabase/migrations/002_rooms.sql` | 방 종류, room_members, 읽음 기록, 공지 고정 |
+| 2 | `supabase/migrations/002_rooms.sql` | 방 종류, room_members, 읽음 기록, 공지 고정, 프로필 사진, 일정 분류 |
+| 3 | `supabase/migrations/003_messages.sql` | 답장, 수정, 파일·사진, 이모지 반응 |
 
 ## 로그인
 이메일 대신 이름. `src/config.js` 의 `nameToEmail(name)` 으로 `u<이름 UTF-8 hex>@qm.local` 을 만들어 Supabase 이메일 로그인에 쓴다.
@@ -30,3 +31,9 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 - `event_categories(id, name, color, created_by)`: 직원 누구나 분류를 추가. 만든 사람·경영지원부가 수정/삭제.
 - `events` 추가 열: `category_id`, `end_date`(여러 날 일정), `end_time`, `location`, `attendees uuid[]`(참석자), `room_id`(공유한 방)
 - 일정 색은 분류 색을 쓰고, 분류가 없으면 예전처럼 `events.color`. 새 일정도 `color` 에 분류 색을 같이 저장해서 예전 앱에서도 색이 보이게 한다.
+
+## 메시지 (003)
+- `messages.reply_to`(답장 대상 id), `edited_at`(수정 시각), `file_url/file_name/file_size/file_type`
+- 파일은 Storage 버킷 `files` 의 `<user id>/<시각>-<파일이름>` (공개 주소, 50MB 까지). 사진(file_type image/*)은 미리보기
+- `message_reactions(message_id, user_id, emoji)` 이모지 반응. 실시간 DELETE 도 old 행 전체가 온다 (replica identity full)
+- 멘션은 본문에 `@이름` 그대로. 받는 쪽이 자기 이름이 있는지 보고 알림

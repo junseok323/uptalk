@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { supabase } from '../supabase.js'
 import Avatar from '../Avatar.jsx'
 import RoomPanel from '../RoomPanel.jsx'
-import { CalIcon, ChatIcon, SendIcon, SearchIcon, UsersIcon, PinIcon, MegaIcon, UserIcon, SunIcon, MoonIcon } from '../Icons.jsx'
+import { CalIcon, ChatIcon, SendIcon, SearchIcon, UsersIcon, PinIcon, MegaIcon, UserIcon, SunIcon, MoonIcon, ClipIcon, SmileIcon, ReplyIcon } from '../Icons.jsx'
+import { uploadFile, sizeText } from '../files.js'
 import { useTheme } from '../theme.js'
 import { WD, addDays, ds, fmt, hm, pd, today } from '../util.js'
 import { deptOf } from '../config.js'
@@ -38,7 +39,6 @@ export default function Mobile(p) {
   const { me, rooms, msgs, roomId, setRoomId, setView, unread, dialog, setDialog, error, setError, panel, setPanel, panelProps } = p
   const [tab, setTab] = useState('chat') // chat | cal | tasks | more
   const [inRoom, setInRoom] = useState(false)
-  const [sheet, setSheet] = useState(null) // 길게 누른 메시지
   const [update, setUpdate] = useState(null) // { cur, next, asked }
   const [last, setLast] = useState({}) // roomId -> 마지막 메시지
   const [theme, toggleTheme] = useTheme()
@@ -57,7 +57,7 @@ export default function Mobile(p) {
 
   // 채팅방 목록의 마지막 메시지 미리보기
   useEffect(() => {
-    supabase.from('messages').select('id,room_id,body,event_id,user_id,created_at')
+    supabase.from('messages').select('id,room_id,body,event_id,user_id,created_at,file_name,file_type')
       .order('created_at', { ascending: false }).limit(400)
       .then(({ data }) => {
         if (!data) return
@@ -105,7 +105,6 @@ export default function Mobile(p) {
   const back = useRef(null)
   back.current = () => {
     if (dialog) return setDialog(null)
-    if (sheet) return setSheet(null)
     if (panel) return setPanel(false)
     if (inRoom) return setInRoom(false)
     if (tab !== 'chat') return setTab('chat')
@@ -124,7 +123,7 @@ export default function Mobile(p) {
 
   let screen
   if (tab === 'chat' && inRoom && room) {
-    screen = <Room {...p} room={room} onBack={() => setInRoom(false)} onSheet={setSheet}
+    screen = <Room {...p} room={room} onBack={() => setInRoom(false)}
       onOpenEvent={(d) => { p.setCalSel(d); setInRoom(false); setTab('cal') }} />
   } else if (tab === 'chat') {
     screen = <RoomList {...p} last={last} onOpen={openRoom} />
@@ -156,16 +155,6 @@ export default function Mobile(p) {
         </nav>
       )}
       {panel && inRoom && panelProps && <div className="mpanel"><RoomPanel {...panelProps} /></div>}
-      {sheet && (
-        <div className="sheet-bg" onClick={() => setSheet(null)}>
-          <div className="sheet" onClick={(e) => e.stopPropagation()}>
-            {sheet.body && <button onClick={() => { navigator.clipboard?.writeText(sheet.body); setSheet(null) }}>복사</button>}
-            {p.canManage && sheet.body && <button onClick={() => { p.actions.pin(sheet.id); setSheet(null) }}>상단에 고정</button>}
-            {sheet.user_id === me.id && <button className="danger" onClick={() => { p.actions.delMsg(sheet.id); setSheet(null) }}>삭제</button>}
-            <button onClick={() => setSheet(null)}>닫기</button>
-          </div>
-        </div>
-      )}
     </div>
   )
 }
@@ -216,7 +205,7 @@ function RoomList({ me, rooms, members, unread, profiles, last, roomName, onOpen
                     <RoomIcon r={r} me={me} members={members} profiles={profiles} online={online} />
                     <span className="rt">
                       <b>{roomName(r)}{r.type === 'project' && <em>{(members[r.id] || []).length}</em>}</b>
-                      <small>{m ? `${who ? who + ': ' : ''}${m.event_id ? '📅 일정을 공유했습니다' : m.body || ''}` : r.description || '아직 메시지가 없어요'}</small>
+                      <small>{m ? `${who ? who + ': ' : ''}${m.event_id ? '📅 일정을 공유했습니다' : m.body || (m.file_type?.startsWith('image/') ? '📷 사진' : m.file_name ? `📎 ${m.file_name}` : '')}` : r.description || '아직 메시지가 없어요'}</small>
                     </span>
                     <span className="rm">
                       <time>{when(m?.created_at)}</time>
@@ -233,17 +222,41 @@ function RoomList({ me, rooms, members, unread, profiles, last, roomName, onOpen
   )
 }
 
-function Room({ online, me, room, msgs, profiles, events, roomMembers, memberCount, canPost, canManage, roomName, actions, setDialog, setPanel, onBack, onSheet, onOpenEvent }) {
+const REACTS = ['👍', '❤️', '😂', '😮', '🙏', '✅']
+const EMOJIS = ['😀', '😂', '😊', '😍', '🤔', '😅', '😭', '😡', '👍', '👏', '🙏', '💪', '🔥', '🎉', '✅', '❌', '⚠️', '📌', '📎', '📅', '☕', '🚗', '🏗️', '📏']
+const snippet = (m) => m ? (m.body || (m.file_type?.startsWith('image/') ? '사진' : m.file_name ? `파일: ${m.file_name}` : m.event_id ? '일정' : '')) : '삭제된 메시지'
+
+// 본문 안의 링크와 @멘션 표시
+function Body({ text, names, myName }) {
+  return text.split(/(https?:\/\/[^\s]+|@[^\s@]+)/g).map((x, i) => {
+    if (/^https?:\/\//.test(x)) return <a key={i} href={x} onClick={(e) => { e.preventDefault(); openUrl(x) }}>{x}</a>
+    if (x.startsWith('@') && names.has(x.slice(1))) return <span key={i} className={`mention ${x.slice(1) === myName ? 'tome' : ''}`}>{x}</span>
+    return x
+  })
+}
+
+function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMembers, memberCount, canPost, canManage, roomName, actions, setDialog, setPanel, onBack, onOpenEvent }) {
   const all = msgs[room.id]
   const [text, setText] = useState('')
   const [q, setQ] = useState(null) // null = 검색 안 함
+  const [reply, setReply] = useState(null)
+  const [editing, setEditing] = useState(null) // { id, text }
+  const [menu, setMenu] = useState(null) // 길게 누른 메시지
+  const [emoji, setEmoji] = useState(false)
+  const [mention, setMention] = useState(null)
+  const [upload, setUpload] = useState(null)
+  const [note, setNote] = useState('')
   const box = useRef(null)
   const ta = useRef(null)
+  const fileIn = useRef(null)
   const stick = useRef(true)
   const press = useRef(null)
 
+  const myName = profiles[me.id]?.name
+  const names = new Set(Object.values(profiles).map((x) => x.name))
+  const byId = Object.fromEntries((all || []).map((m) => [m.id, m]))
   const k = q?.trim()
-  const list = k ? (all || []).filter((m) => m.body?.includes(k) || profiles[m.user_id]?.name?.includes(k)) : all
+  const list = k ? (all || []).filter((m) => m.body?.includes(k) || m.file_name?.includes(k) || profiles[m.user_id]?.name?.includes(k)) : all
 
   const toEnd = () => { if (box.current) box.current.scrollTop = box.current.scrollHeight }
   useEffect(() => { stick.current = true; toEnd() }, [room.id])
@@ -255,27 +268,71 @@ function Room({ online, me, room, msgs, profiles, events, roomMembers, memberCou
     return () => ro.disconnect()
   }, [])
 
+  const flash = (t) => { setNote(t); setTimeout(() => setNote(''), 2500) }
+  const grow = (el) => { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 120) + 'px' }
+
   const submit = (e) => {
     e.preventDefault()
     const v = text.trim()
     if (!v) return
-    actions.send(v)
-    setText('')
+    actions.send({ body: v, reply_to: reply?.id ?? null })
+    setText(''); setReply(null); setMention(null); setEmoji(false)
     stick.current = true
     if (ta.current) { ta.current.style.height = ''; ta.current.focus() }
   }
+  const sendFiles = async (files) => {
+    for (const f of files) {
+      if (f.size > 50 * 1024 * 1024) { flash(`${f.name}: 50MB 보다 큰 파일은 보낼 수 없어요.`); continue }
+      setUpload(f.name)
+      try {
+        const meta = await uploadFile(f, me.id)
+        await actions.send({ ...meta, reply_to: reply?.id ?? null })
+        setReply(null); stick.current = true
+      } catch (err) { flash('파일을 보내지 못했어요: ' + (err.message || err)) }
+      setUpload(null)
+    }
+  }
 
-  // 길게 누르면 복사·고정·삭제
+  // @ 를 치면 사람 추천
+  const onType = (e) => {
+    const v = e.target.value
+    setText(v); grow(e.target)
+    const m = v.slice(0, e.target.selectionStart).match(/@([^\s@]*)$/)
+    setMention(m ? m[1] : null)
+  }
+  const pool = room.type === 'project' || room.type === 'dm'
+    ? roomMembers.map((m) => profiles[m.user_id]).filter(Boolean)
+    : Object.values(profiles).filter(deptOf)
+  const suggest = mention === null ? [] : pool.filter((x) => x.id !== me.id && x.name.includes(mention)).slice(0, 6)
+  const pickMention = (x) => {
+    const el = ta.current
+    const pos = el.selectionStart
+    const before = text.slice(0, pos).replace(/@([^\s@]*)$/, `@${x.name} `)
+    setText(before + text.slice(pos)); setMention(null)
+    setTimeout(() => { el.focus(); el.selectionStart = el.selectionEnd = before.length }, 0)
+  }
+  const insertEmoji = (em) => {
+    const el = ta.current
+    const pos = el?.selectionStart ?? text.length
+    setText(text.slice(0, pos) + em + text.slice(pos))
+    setTimeout(() => { if (el) el.selectionStart = el.selectionEnd = pos + em.length }, 0)
+  }
+  const jump = (id) => {
+    const el = document.getElementById('mm' + id)
+    if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('hl'); setTimeout(() => el.classList.remove('hl'), 1500) }
+  }
+
+  // 길게 누르면 반응·답장·복사·수정·고정·삭제
   const hold = (m) => ({
-    onTouchStart: () => { press.current = setTimeout(() => { navigator.vibrate?.(15); onSheet(m) }, 450) },
+    onTouchStart: () => { press.current = setTimeout(() => { navigator.vibrate?.(15); setMenu(m) }, 450) },
     onTouchEnd: () => clearTimeout(press.current),
     onTouchMove: () => clearTimeout(press.current),
-    onContextMenu: (e) => { e.preventDefault(); onSheet(m) }
+    onContextMenu: (e) => { e.preventDefault(); setMenu(m) }
   })
 
   const showReads = room.type === 'project' || room.type === 'dm'
   const unreadBy = (m) => roomMembers.filter((x) => x.user_id !== m.user_id && new Date(x.last_read_at) < new Date(m.created_at)).length
-  const pinned = room.pinned_message_id && (all || []).find((m) => m.id === room.pinned_message_id)
+  const pinned = room.pinned_message_id && byId[room.pinned_message_id]
 
   let lastDay = ''
   const T = today()
@@ -287,13 +344,13 @@ function Room({ online, me, room, msgs, profiles, events, roomMembers, memberCou
       </Top>
       {q != null && (
         <div className="msearch">
-          <input className="f" autoFocus placeholder="대화 검색" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="f" autoFocus placeholder="대화·파일 검색" value={q} onChange={(e) => setQ(e.target.value)} />
           <span>{k ? `${list.length}건` : ''}</span>
         </div>
       )}
       {pinned && !k && (
-        <div className="mpin"><PinIcon /><span><b>{profiles[pinned.user_id]?.name}</b> {pinned.body}</span>
-          {canManage && <button className="link" onClick={() => actions.pin(null)}>해제</button>}
+        <div className="mpin" onClick={() => jump(pinned.id)}><PinIcon /><span><b>{profiles[pinned.user_id]?.name}</b> {snippet(pinned)}</span>
+          {canManage && <button className="link" onClick={(e) => { e.stopPropagation(); actions.pin(null) }}>해제</button>}
         </div>
       )}
       <div className={`scroll talk ${room.type === 'notice' ? 'notice' : ''}`} ref={box} onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80 }}>
@@ -305,44 +362,108 @@ function Room({ online, me, room, msgs, profiles, events, roomMembers, memberCou
           lastDay = dk
           const prev = list[i - 1]
           const mine = m.user_id === me.id
-          const cont = !sep && !k && prev && prev.user_id === m.user_id && new Date(m.created_at) - new Date(prev.created_at) < 5 * 60e3
+          const cont = !sep && !k && !m.reply_to && prev && prev.user_id === m.user_id && new Date(m.created_at) - new Date(prev.created_at) < 5 * 60e3
           const pr = profiles[m.user_id]
           const ev = m.event_id && events.find((e) => e.id === m.event_id)
           const n = showReads && mine ? unreadBy(m) : 0
+          const isImg = m.file_url && m.file_type?.startsWith('image/')
+          const rx = reactions[m.id] || []
+          const grouped = [...new Set(rx.map((r) => r.emoji))].map((e) => ({ e, who: rx.filter((r) => r.emoji === e).map((r) => r.user_id) }))
+          const tome = myName && m.body?.includes('@' + myName)
           return (
             <div key={m.id}>
               {sep}
-              <div className={`bub ${mine ? 'mine' : ''} ${cont ? 'cont' : ''}`}>
+              <div id={'mm' + m.id} className={`bub ${mine ? 'mine' : ''} ${cont ? 'cont' : ''} ${tome ? 'ment' : ''}`}>
                 {!mine && (cont ? <span className="avsp" /> : <Avatar p={pr} online={online?.has(m.user_id)} />)}
                 <div className="bw">
                   {!mine && !cont && <b className="nm">{pr?.name ?? '알 수 없음'}{deptOf(pr) && <small>{deptOf(pr).name}</small>}</b>}
                   <div className="bl" {...hold(m)}>
-                    {m.body && <p>{m.body}</p>}
-                    {m.event_id && (ev ? (
-                      <button className="evc" onClick={() => onOpenEvent(ev.date)}>
-                        <span className="d" style={{ background: ev.color }}>{pd(ev.date).getMonth() + 1}월<big>{pd(ev.date).getDate()}</big></span>
-                        <span><b>{ev.title}</b><small>{fmt(ev.date)} {ev.time || '종일'}{ev.memo ? ` · ${ev.memo}` : ''}</small></span>
-                      </button>
-                    ) : <p className="muted">삭제된 일정입니다</p>)}
-                    <span className="meta">{n > 0 && <i>{n}</i>}<time>{k ? `${fmt(dk)} ` : ''}{hm(m.created_at)}</time></span>
+                    <div className="bc">
+                      {m.reply_to && (
+                        <button className="quote" onClick={() => jump(m.reply_to)}>
+                          <b>{profiles[byId[m.reply_to]?.user_id]?.name ?? ''}</b>{snippet(byId[m.reply_to])}
+                        </button>
+                      )}
+                      {m.body && <p><Body text={m.body} names={names} myName={myName} /></p>}
+                      {isImg && <button className="mimg" onClick={() => openUrl(m.file_url)}><img src={m.file_url} alt={m.file_name} loading="lazy" /></button>}
+                      {m.file_url && !isImg && (
+                        <button className="mfile" onClick={() => openUrl(m.file_url)}><ClipIcon /><span><b>{m.file_name}</b><small>{sizeText(m.file_size)} · 열기</small></span></button>
+                      )}
+                      {m.event_id && (ev ? (
+                        <button className="evc" onClick={() => onOpenEvent(ev.date)}>
+                          <span className="d" style={{ background: ev.color }}>{pd(ev.date).getMonth() + 1}월<big>{pd(ev.date).getDate()}</big></span>
+                          <span><b>{ev.title}</b><small>{fmt(ev.date)} {ev.time || '종일'}{ev.memo ? ` · ${ev.memo}` : ''}</small></span>
+                        </button>
+                      ) : <p className="muted">삭제된 일정입니다</p>)}
+                    </div>
+                    <span className="meta">{n > 0 && <i>{n}</i>}{m.edited_at && <em>수정됨</em>}<time>{k ? `${fmt(dk)} ` : ''}{hm(m.created_at)}</time></span>
                   </div>
+                  {grouped.length > 0 && (
+                    <div className="mrx">
+                      {grouped.map((g) => <button key={g.e} className={g.who.includes(me.id) ? 'on' : ''} onClick={() => actions.react(m.id, g.e)}>{g.e} {g.who.length}</button>)}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
           )
         })}
       </div>
+      {(note || upload) && <p className="mnote">{note || `"${upload}" 올리는 중…`}</p>}
+      {reply && (
+        <div className="mreply"><ReplyIcon /><span><b>{profiles[reply.user_id]?.name}</b>에게 답장 · {snippet(reply)}</span>
+          <button className="x" aria-label="답장 취소" onClick={() => setReply(null)}>×</button></div>
+      )}
+      {suggest.length > 0 && (
+        <div className="msuggest">
+          {suggest.map((x) => <button key={x.id} type="button" onMouseDown={(e) => { e.preventDefault(); pickMention(x) }} onTouchEnd={(e) => { e.preventDefault(); pickMention(x) }}><Avatar p={x} small />{x.name}<small>{deptOf(x)?.name}</small></button>)}
+        </div>
+      )}
       {canPost ? (
-        <form className="comp-m" onSubmit={submit}>
-          <button type="button" className="ib" aria-label="일정 등록" onClick={() => setDialog({ type: 'event' })}><CalIcon /></button>
-          <textarea
-            ref={ta} rows={1} value={text} placeholder="메시지 입력"
-            onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px' }}
-            onFocus={() => setTimeout(() => { stick.current = true; toEnd() }, 250)}
-          />
-          <button className="send" aria-label="보내기" disabled={!text.trim()}><SendIcon /></button>
-        </form>
+        <>
+          <form className="comp-m" onSubmit={submit}>
+            <button type="button" className="ib" aria-label="파일·사진 보내기" onClick={() => fileIn.current?.click()}><ClipIcon /></button>
+            <input ref={fileIn} type="file" multiple hidden onChange={(e) => { sendFiles([...e.target.files]); e.target.value = '' }} />
+            <textarea
+              ref={ta} rows={1} value={text} placeholder="메시지 입력"
+              onChange={onType}
+              onFocus={() => { setEmoji(false); setTimeout(() => { stick.current = true; toEnd() }, 250) }}
+            />
+            <button type="button" className={`ib ${emoji ? 'on' : ''}`} aria-label="이모지" onClick={() => setEmoji((x) => !x)}><SmileIcon /></button>
+            <button className="send" aria-label="보내기" disabled={!text.trim()}><SendIcon /></button>
+          </form>
+          {emoji && (
+            <div className="memoji">
+              {EMOJIS.map((em) => <button type="button" key={em} onClick={() => insertEmoji(em)}>{em}</button>)}
+              <button type="button" className="wide" onClick={() => { setEmoji(false); setDialog({ type: 'event' }) }}><CalIcon />일정 공유</button>
+            </div>
+          )}
+        </>
       ) : <p className="locked-m">공지방은 경영지원부와 방을 만든 사람만 글을 쓸 수 있어요.</p>}
+
+      {menu && (
+        <div className="sheet-bg" onClick={() => setMenu(null)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="sh-rx">{REACTS.map((e) => <button key={e} onClick={() => { actions.react(menu.id, e); setMenu(null) }}>{e}</button>)}</div>
+            {canPost && <button onClick={() => { setReply(menu); setMenu(null); ta.current?.focus() }}>답장</button>}
+            {menu.body && <button onClick={() => { navigator.clipboard?.writeText(menu.body).then(() => flash('복사했어요.'), () => {}); setMenu(null) }}>복사</button>}
+            {menu.user_id === me.id && menu.body && <button onClick={() => { setEditing({ id: menu.id, text: menu.body }); setMenu(null) }}>수정</button>}
+            {canManage && <button onClick={() => { actions.pin(menu.id); setMenu(null) }}>상단에 고정</button>}
+            {menu.user_id === me.id && <button className="danger" onClick={() => { actions.delMsg(menu.id); setMenu(null) }}>삭제</button>}
+            <button onClick={() => setMenu(null)}>닫기</button>
+          </div>
+        </div>
+      )}
+      {editing && (
+        <div className="sheet-bg" onClick={() => setEditing(null)}>
+          <form className="sheet req" onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => { e.preventDefault(); if (editing.text.trim()) actions.editMsg(editing.id, editing.text.trim()); setEditing(null) }}>
+            <b>메시지 수정</b>
+            <textarea className="f" rows={4} autoFocus value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })} />
+            <div className="acts"><button type="button" className="btn ghost" onClick={() => setEditing(null)}>취소</button><button className="btn">저장</button></div>
+          </form>
+        </div>
+      )}
     </>
   )
 }

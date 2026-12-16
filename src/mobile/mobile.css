@@ -65,9 +65,7 @@
 .bw{min-width:0;max-width:78%;display:flex;flex-direction:column}
 .nm{font-size:13px;font-weight:600;margin:0 0 3px 2px}
 .nm small{font-weight:400;color:var(--mute);margin-left:5px;font-size:11.5px}
-.bl{display:flex;align-items:flex-end;gap:5px;flex-wrap:wrap}
-.bl p{margin:0;background:var(--m-bub);color:var(--ink);border-radius:0 var(--r) var(--r) var(--r);padding:8px 12px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15.5px;line-height:1.45;max-width:100%}
-.bub.cont .bl p{border-radius:var(--r)}
+.bl{display:flex;align-items:flex-end;gap:5px}
 .bl .meta{display:flex;flex-direction:column;align-items:flex-end;flex:none;line-height:1.2}
 .bub.mine .bl .meta{align-items:flex-end}
 .bub:not(.mine) .bl .meta{align-items:flex-start}
@@ -76,8 +74,6 @@
 .bub.mine{justify-content:flex-end}
 .bub.mine .bw{align-items:flex-end}
 .bub.mine .bl{flex-direction:row-reverse}
-.bub.mine .bl p{background:var(--acc);color:var(--on-acc);border-radius:var(--r) 0 var(--r) var(--r)}
-.bub.mine.cont .bl p{border-radius:var(--r)}
 .evc{display:flex;gap:10px;align-items:center;background:var(--m-bub);border-radius:var(--r);padding:10px 12px;text-align:left;max-width:260px;border:1px solid var(--line)}
 .evc .d{color:#fff;border-radius:var(--r2);padding:4px 9px;text-align:center;font-weight:700;line-height:1.2;font-size:12px;flex:none}
 .evc .d big{display:block;font-size:19px}
@@ -146,8 +142,7 @@
 /* 다크 모드 (theme.js 가 html[data-theme] 를 바꾼다) */
 :root[data-theme=dark] .mob{--m-talk:#0f0f0f;--m-bub:#262626;--m-chip:#ffffff1a;--m-sep:#262626}
 
-.mob .talk.notice .bl p{border-left:3px solid var(--acc)}
-.msearch{display:flex;align-items:center;gap:8px;padding:0 12px 8px}
+.mob .talk.notice .msearch{display:flex;align-items:center;gap:8px;padding:0 12px 8px}
 .msearch .f{min-height:40px}
 .msearch span{font-size:13px;color:var(--mute);white-space:nowrap}
 .mpin{display:flex;align-items:center;gap:8px;padding:8px 14px;background:var(--accs);font-size:14px;border-bottom:1px solid var(--line)}
@@ -194,3 +189,46 @@
 .mtask small.desc{color:var(--ink);opacity:.75;white-space:pre-wrap}
 .sheet.req{padding:16px 16px calc(16px + var(--sb));gap:10px}
 .sheet.req .acts button{text-align:center;padding:8px 18px}
+
+/* 말풍선 내용 */
+.bc{background:var(--m-bub);color:var(--ink);border-radius:0 var(--r) var(--r) var(--r);padding:8px 12px;display:flex;flex-direction:column;gap:6px;max-width:100%;min-width:0}
+.bub.mine .bc{background:var(--acc);color:var(--on-acc);border-radius:var(--r) 0 var(--r) var(--r)}
+.bub.cont .bc{border-radius:var(--r)}
+.bc p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15.5px;line-height:1.45}
+.bc:has(>.mimg:only-child){padding:3px}
+.bc a{color:inherit;text-decoration:underline}
+.mention{font-weight:700;color:var(--acc-ink)}
+.bub.mine .mention{color:inherit;text-decoration:underline}
+.mention.tome{background:var(--accs);padding:0 2px}
+.bub.ment .bc{outline:2px solid var(--acc)}
+.bub.hl .bc{outline:2px solid var(--ink)}
+.quote{display:block;text-align:left;border-left:3px solid currentColor;opacity:.75;padding:2px 8px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px}
+.quote b{margin-right:6px}
+.mimg{padding:0;display:block}
+.mimg img{display:block;max-width:220px;max-height:260px;border-radius:var(--r)}
+.mfile{display:flex;align-items:center;gap:10px;text-align:left;padding:4px 0;max-width:240px}
+.mfile svg{flex:none;width:22px;height:22px}
+.mfile b{display:block;overflow-wrap:anywhere;font-size:14px}
+.mfile small{opacity:.75;font-size:12px}
+.bl .meta em{font-style:normal;font-size:10.5px;color:var(--mute)}
+.mrx{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.bub.mine .mrx{justify-content:flex-end}
+.mrx button{border:1px solid var(--line);background:var(--bg);border-radius:var(--r);padding:0 7px;font-size:13px;min-height:26px}
+.mrx button.on{border-color:var(--acc);background:var(--accs)}
+.mnote{margin:0;padding:6px 14px;font-size:13px;color:var(--mute);background:var(--bg);border-top:1px solid var(--line)}
+.mreply{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 14px;font-size:13.5px;background:var(--card);border-top:1px solid var(--line)}
+.mreply span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mreply .x{width:36px;height:36px;font-size:20px;color:var(--mute)}
+.msuggest{display:flex;flex-direction:column;background:var(--bg);border-top:1px solid var(--line);max-height:200px;overflow:auto}
+.msuggest button{display:flex;align-items:center;gap:10px;padding:9px 14px;text-align:left}
+.msuggest small{color:var(--mute);margin-left:auto}
+.comp-m .ib.on{color:var(--acc-ink);background:var(--hov)}
+.memoji{display:grid;grid-template-columns:repeat(8,1fr);background:var(--card);border-top:1px solid var(--line);padding:6px 6px calc(6px + var(--sb))}
+.memoji button{font-size:24px;min-height:46px}
+.memoji .wide{grid-column:1/-1;font-size:14px;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--ink)}
+.sh-rx{display:flex;justify-content:space-around;padding:8px 10px;border-bottom:1px solid var(--line)}
+.sheet .sh-rx button{font-size:26px;padding:6px 8px;text-align:center}
+.bl{flex-wrap:nowrap}
+.bc:has(>.evc:only-child){background:none;padding:0}
+.bub.mine .evc{color:var(--ink)}
+.msearch{display:flex;align-items:center;gap:8px;padding:0 12px 8px}

@@ -29,14 +29,15 @@ export function askNotifyPermission() {
   return notifReady
 }
 
-// extra: 알림을 눌렀을 때 열 화면 ({ roomId } 또는 { view })
-export async function notify(title, body, extra = {}) {
-  if (desktop) return desktop.notify(title, body)
+// n: { title, body, roomId?, view?, initial?, color?, ink? } (PC 알림 팝업과 같은 형식)
+export async function notify(n) {
+  if (desktop) return desktop.notify(n)
   if (!isAndroid) return
   if (!(await askNotifyPermission())) return
   notifId = (notifId % 100000) + 1
+  const extra = { roomId: n.roomId || null, view: n.view || null }
   await LocalNotifications.schedule({
-    notifications: [{ id: notifId, title: String(title).slice(0, 80), body: String(body).slice(0, 200), channelId: 'chat', extra, group: 'uptalk' }]
+    notifications: [{ id: notifId, title: String(n.title || '큐엠톡').slice(0, 80), body: String(n.body || '').slice(0, 200), channelId: 'chat', extra, group: 'uptalk' }]
   }).catch(() => {})
 }
 
