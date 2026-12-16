@@ -5,7 +5,7 @@ name: 안드로이드 앱(APK) 만들기
 on:
   push:
     branches: [main, 'claude/**']
-    paths: ['package.json', 'android/**', 'src/**', 'capacitor.config.json', '.github/workflows/android.yml']
+    paths: ['package.json', 'index.html', 'vite.config.js', 'android/**', 'src/**', 'capacitor.config.json', '.github/workflows/android.yml']
   workflow_dispatch:
 
 permissions:
@@ -32,9 +32,11 @@ jobs:
         run: |
           V=$(node -p "require('./package.json').version")
           echo "v=$V" >> "$GITHUB_OUTPUT"
-          if [ "$IS_RELEASE" = true ] && [ "${{ github.event_name }}" = push ] && git diff --quiet HEAD~1 HEAD -- package.json; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"; echo "version 이 그대로라 건너뜁니다"
-          fi
+          # 화면 자동 업데이트 순서 번호 = 커밋 시각
+          echo "UI_BUILD=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+          # 이 화면이 필요로 하는 앱 본체(네이티브) 단계. 없으면(안드로이드 코드가 없는 main) 화면을 올리지 않는다
+          N=$(grep -oP 'int NATIVE = \K\d+' android/app/src/main/java/com/qm/uptalk/QmUpdatePlugin.java 2>/dev/null || true)
+          echo "NATIVE=$N" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v4
         if: steps.ver.outputs.skip != 'true'
@@ -53,6 +55,7 @@ jobs:
         run: |
           npm ci
           npx vite build
+          cp dist/index.html "$RUNNER_TEMP/ui.html"
           npx cap sync android
 
       # 서명: 저장소 비밀값 ANDROID_KEYSTORE_BASE64 가 있으면 여기서 서명해 바로 올린다.
@@ -79,6 +82,17 @@ jobs:
           ls app/build/outputs/apk/release/
           if [ "$SIGNED" = true ]; then cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/uptalk.apk"
           else cp app/build/outputs/apk/release/app-release-unsigned.apk "$GITHUB_WORKSPACE/uptalk-unsigned.apk"; fi
+
+      # 휴대폰 화면 자동 업데이트: main 에 화면 코드가 바뀔 때마다 새 화면 한 파일을 올린다.
+      # 앱은 ui-<빌드>-n<필요 네이티브>.html 를 보고 재설치 없이 바꿔 끼운다.
+      - name: 휴대폰 화면 자동 업데이트 파일 올리기
+        if: steps.ver.outputs.skip != 'true' && env.IS_RELEASE == 'true' && env.NATIVE != ''
+        run: |
+          NAME="ui-${UI_BUILD}-n${NATIVE}.html"
+          cp "$RUNNER_TEMP/ui.html" "$NAME"
+          gh release upload android "$NAME" --clobber
+          # 예전 화면 파일 정리 (최근 3개만 남김)
+          gh release view android --json assets --jq '.assets[].name' | grep -E '^ui-[0-9]+-n[0-9]+\.html$' | sort -t- -k2 -n | head -n -3 | while read -r a; do gh release delete-asset android "$a" -y; done
 
       - name: 서명된 APK 를 'android' 릴리스에 올리기 (직원 폰은 여기서 받고 업데이트한다)
         if: steps.ver.outputs.skip != 'true' && env.IS_RELEASE == 'true' && env.SIGNED == 'true'

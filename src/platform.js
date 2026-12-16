@@ -112,3 +112,36 @@ export function onAppLink(fn) {
   const h = CapApp.addListener('appUrlOpen', (e) => fn(e.url))
   return () => h.then((x) => x.remove())
 }
+
+// 자동 업데이트 (android/.../QmUpdatePlugin.java)
+// 'android' 릴리스의 파일 이름으로 판단한다:
+//   ui-<빌드>-n<필요 네이티브>.html : 새 화면 (재설치 없이 바꿔 끼움)
+//   native-<N>.txt                   : 올라간 APK 의 네이티브 단계. 내 것보다 높으면 APK 를 받아 설치 창을 띄운다
+const QmUpdate = isAndroid ? registerPlugin('QmUpdate') : null
+export const canAutoUpdate = !!QmUpdate
+let fetched = 0, apkAsked = false, uiPending = false
+export async function autoUpdate({ onApk } = {}) {
+  if (!QmUpdate) return null
+  const info = await QmUpdate.info().catch(() => null)
+  if (!info) return null
+  const r = await fetch(`https://api.github.com/repos/${REPO}/releases/tags/android`, { headers: { Accept: 'application/vnd.github+json' } }).catch(() => null)
+  if (!r?.ok) return null
+  const assets = (await r.json()).assets || []
+  const apkN = Math.max(0, ...assets.map((a) => +(a.name.match(/^native-(\d+)\.txt$/)?.[1] || 0)))
+  if (apkN > info.native) {
+    // 앱 본체가 바뀜: APK 를 받아 설치 창 (켤 때마다 한 번)
+    if (!apkAsked) { apkAsked = true; onApk?.() }
+    return 'apk'
+  }
+  const have = Math.max(info.uiBuild || 0, __UI_BUILD__, fetched)
+  const ui = assets.map((a) => { const m = a.name.match(/^ui-(\d+)-n(\d+)\.html$/); return m && { url: a.browser_download_url, build: +m[1], need: +m[2] } })
+    .filter((x) => x && x.build > have && x.need <= info.native).sort((a, b) => b.build - a.build)[0]
+  if (!ui) return uiPending ? 'ui' : null
+  await QmUpdate.fetchUi({ url: ui.url, build: ui.build })
+  fetched = ui.build; uiPending = true
+  return 'ui'
+}
+// 받아 둔 새 화면으로 바꾼다 (화면이 새로고침된다. 앱이 뒤로 갔을 때 부른다)
+export const applyUi = () => { if (uiPending) { uiPending = false; return QmUpdate?.apply() } }
+export const uiReady = () => QmUpdate?.ready().catch(() => {})
+export const installApk = () => QmUpdate?.installApk({ url: APK_URL })

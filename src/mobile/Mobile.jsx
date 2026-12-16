@@ -12,7 +12,7 @@ import { useTheme } from '../theme.js'
 import { WD, addDays, ds, fmt, hm, pd, today } from '../util.js'
 import { deptOf } from '../config.js'
 import { HOLIDAYS, holidayOf, dayKind } from '../holidays.js'
-import { APK_URL, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl, widget, onAppLink } from '../platform.js'
+import { APK_URL, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl, widget, onAppLink, canAutoUpdate, autoUpdate, applyUi, uiReady, installApk } from '../platform.js'
 import { SystemBars, SystemBarsStyle } from '@capacitor/core'
 import mark from '../qm-mark.png'
 import { REQUEST_ROOM } from '../TopBar.jsx'
@@ -88,8 +88,25 @@ export default function Mobile(p) {
     return () => { supabase.removeChannel(ch) }
   }, [])
 
-  // 새 버전 확인: 켤 때, 그리고 앱으로 돌아올 때마다
+  // 자동 업데이트: 켤 때, 앱으로 돌아올 때, 30분마다 확인
+  // 화면만 바뀐 업데이트는 몰래 받아 두었다가 앱을 내려놓을 때 바꿔 끼운다(재설치 없음).
+  // 앱 본체가 바뀐 업데이트만 APK 를 받아 설치 창을 띄운다.
   useEffect(() => {
+    if (canAutoUpdate) {
+      uiReady() // 이 화면이 제대로 떴다
+      const check = () => autoUpdate({
+        onApk: async () => {
+          setUpdate({ apk: true, asked: false })
+          const r = await installApk().catch(() => null)
+          if (r?.needPermission) setUpdate({ apk: true, perm: true, asked: false })
+        }
+      }).catch(() => {})
+      check()
+      const i = setInterval(check, 30 * 60e3)
+      const h = CapApp.addListener('appStateChange', (s) => { if (s.isActive) check(); else applyUi() })
+      return () => { clearInterval(i); h.then((x) => x.remove()) }
+    }
+    // 자동 업데이트가 없는 예전 APK: 새 버전 안내만
     const check = async () => {
       const [cur, next] = await Promise.all([appVersion(), latestVersion()])
       if (cur && next && newer(next, cur)) setUpdate((u) => (u?.next === next ? u : { cur, next, asked: false }))
@@ -179,8 +196,8 @@ export default function Mobile(p) {
     <div className="mob">
       {update && !update.asked && (
         <div className="upd" role="status">
-          <span>새 버전 <b>{update.next}</b>이 나왔어요</span>
-          <button className="btn small" onClick={() => openUrl(APK_URL)}>업데이트</button>
+          <span>{update.apk ? (update.perm ? '설정에서 "이 출처 허용"을 켜고 돌아와 업데이트를 눌러 주세요' : '앱 새 버전을 받는 중이에요. 설치 창이 뜨면 설치를 눌러 주세요') : <>새 버전 <b>{update.next}</b>이 나왔어요</>}</span>
+          <button className="btn small" onClick={() => (update.apk ? installApk() : openUrl(APK_URL))}>업데이트</button>
           <button className="x" aria-label="나중에" onClick={() => setUpdate({ ...update, asked: true })}>×</button>
         </div>
       )}
@@ -760,6 +777,13 @@ function More({ me, profiles, rooms, update, theme, toggleTheme, online, onlineD
   const people = Object.values(profiles).filter((x) => x.id !== me.id && online?.has(x.id) && deptOf(x)).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
   const check = async () => {
     setChecking('확인 중…')
+    if (canAutoUpdate) {
+      const r = await autoUpdate({ onApk: () => installApk() }).catch(() => 'err')
+      if (r === 'err' || r == null && !navigator.onLine) return setChecking('확인하지 못했어요. 인터넷 연결을 확인해 주세요.')
+      if (r === 'ui') { setChecking('새 화면으로 바꾸는 중…'); return applyUi() }
+      if (r === 'apk') return setChecking('새 버전을 받는 중이에요. 설치 창이 뜨면 설치를 눌러 주세요.')
+      return setChecking('최신 버전이에요.')
+    }
     const next = await latestVersion()
     if (!next) return setChecking('확인하지 못했어요. 인터넷 연결을 확인해 주세요.')
     if (newer(next, ver)) { setChecking(''); openUrl(APK_URL) } else setChecking('최신 버전이에요.')
@@ -790,11 +814,11 @@ function More({ me, profiles, rooms, update, theme, toggleTheme, online, onlineD
           </div>
         </>}
         <div className="menu-l">
-          {update && <button className="hl" onClick={() => openUrl(APK_URL)}>새 버전 {update.next} 설치하기<small>지금 {update.cur}</small></button>}
+          {update && <button className="hl" onClick={() => (update.apk ? installApk() : openUrl(APK_URL))}>새 버전 설치하기<small>{update.apk ? '앱이 직접 받아서 설치 창을 띄워요' : `지금 ${update.cur} → ${update.next}`}</small></button>}
           <button className="tg" onClick={toggleTheme}>{theme === 'light' ? <SunIcon /> : <MoonIcon />}화면 모드<small>{{ gray: '짙은 회색', light: '밝은 화면', dark: '어두운 화면' }[theme] || theme} · 눌러서 바꾸기</small></button>
           <button onClick={() => setReq('')}>업데이트 요청하기<small>바꾸고 싶은 점, 있었으면 하는 기능을 보내 주세요</small></button>
           {isAndroid && <button onClick={async () => { if (!(await widget.pin())) alert('홈 화면을 길게 누르고 위젯 > 큐엠톡 에서 추가해 주세요.') }}>홈 화면에 일정 위젯 추가<small>오늘부터 2주 일정과 내 업무를 홈 화면에서 바로 봐요</small></button>}
-          <button onClick={check}>업데이트 확인<small>버전 {ver}{checking && ` · ${checking}`}</small></button>
+          <button onClick={check}>업데이트 확인<small>버전 {ver}{__UI_BUILD__ ? `.${String(__UI_BUILD__).slice(-5)}` : ''}{canAutoUpdate ? ' · 자동 업데이트 켜짐' : ''}{checking && ` · ${checking}`}</small></button>
           {isAndroid && <div className="it">알림<small>{notif == null ? '' : notif ? '켜짐 · 앱을 쓰는 동안과 쓰고 나서 한동안 새 메시지를 알려줘요' : '꺼짐 · 휴대폰 설정 > 앱 > 큐엠톡 > 알림에서 켜 주세요'}</small></div>}
           <button onClick={share}>동료에게 설치 링크 보내기<small>{APK_URL.replace('https://', '')}</small></button>
           <button className="out" onClick={() => supabase.auth.signOut()}>로그아웃</button>

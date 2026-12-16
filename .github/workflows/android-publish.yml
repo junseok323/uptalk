@@ -23,4 +23,11 @@ jobs:
           V=$(cat release-apk/version.txt)
           gh release view android >/dev/null 2>&1 || gh release create android --prerelease --target "$GITHUB_SHA" --title "큐엠톡 안드로이드 v$V" --notes "큐엠톡 안드로이드 앱. 휴대폰에서 uptalk.apk 를 받아 설치하세요."
           gh release upload android release-apk/uptalk.apk --clobber
+          # 이 APK 의 네이티브 단계 표시 (앱이 자기 단계보다 높으면 스스로 APK 를 받아 설치 창을 띄운다)
+          N=$(cat release-apk/native.txt 2>/dev/null || echo 0)
+          if [ "$N" != 0 ]; then
+            echo "$N" > "native-$N.txt"
+            gh release upload android "native-$N.txt" --clobber
+            gh release view android --json assets --jq '.assets[].name' | grep -E '^native-[0-9]+\.txt$' | grep -v "^native-$N.txt$" | while read -r a; do gh release delete-asset android "$a" -y; done
+          fi
           gh release edit android --title "큐엠톡 안드로이드 v$V"
