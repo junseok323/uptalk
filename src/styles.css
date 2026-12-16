@@ -199,7 +199,8 @@ aside:not(.panel){position:fixed;inset:0 auto 0 0;width:280px;z-index:20;transfo
 .av .on{position:absolute;right:-2px;bottom:-2px;width:10px;height:10px;background:#2ecc71;border:2px solid var(--side)}
 .av.sm .on{width:8px;height:8px;right:-3px;bottom:-3px}
 .panel .av .on,.m .av .on{border-color:var(--bg)}
-.online{max-height:180px;overflow:auto}
+.online{max-height:220px;overflow:auto;flex:none}
+aside>*{flex-shrink:0}
 .nav.person small{color:var(--side-mute);font-size:11.5px}
 .mebtn{padding:0}
 .prof{display:flex;gap:16px;align-items:center}
