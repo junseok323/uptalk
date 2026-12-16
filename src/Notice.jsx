@@ -11,22 +11,50 @@ export const ACK = '✔'
 export const NOTICE_SINCE = '2026-12-16T08:00:00Z' // 이 기능 이전의 채팅식 글은 확인 창을 띄우지 않는다
 const IMP = '[중요] '
 
+// 반복: 본문 마지막 줄 "⟳d" (매일) / "⟳w3" (매주 수요일, 0=일) + 선택 " ~2026-12-31" (끝나는 날)
+const REP = /\n?⟳(d|w[0-6])(?: ~(\d{4}-\d{2}-\d{2}))?$/
+export const WEEK = ['일', '월', '화', '수', '목', '금', '토']
+export const REPEAT_HOUR = 9 // 반복 공지는 그날 오전 9시 이후 다시 뜬다
 export function parseNotice(m) {
-  const [first = '', ...rest] = (m.body || '').split('\n')
+  let raw = m.body || ''
+  const rm = raw.match(REP)
+  if (rm) raw = raw.slice(0, rm.index)
+  const [first = '', ...rest] = raw.split('\n')
   const important = first.startsWith(IMP)
-  return { title: (important ? first.slice(IMP.length) : first) || m.file_name || '공지', body: rest.join('\n').trim(), important }
+  const repeat = rm ? (rm[1] === 'd' ? { every: 'day' } : { every: 'week', day: Number(rm[1][1]) }) : null
+  if (repeat && rm[2]) repeat.until = rm[2]
+  return { title: (important ? first.slice(IMP.length) : first) || m.file_name || '공지', body: rest.join('\n').trim(), important, repeat }
 }
+export const repeatText = (r) => (!r ? '' : (r.every === 'day' ? '매일' : `매주 ${WEEK[r.day]}요일`) + (r.until ? ` · ${r.until}까지` : ''))
+export const repeatLine = (every, day, until) => (every === 'once' ? '' : `\n⟳${every === 'day' ? 'd' : 'w' + day}${until ? ' ~' + until : ''}`)
+
+// 지금 확인해야 하는 회차: 한 번만 = '' , 반복 = 'YYYY-MM-DD', 끝났으면 null
+export function currentOcc(m, now = new Date()) {
+  const { repeat } = parseNotice(m)
+  if (!repeat) return ''
+  const made = ds(new Date(m.created_at))
+  let d = new Date(now)
+  if (ds(d) !== made && d.getHours() < REPEAT_HOUR) d.setDate(d.getDate() - 1)
+  if (repeat.every === 'week') while (d.getDay() !== repeat.day && ds(d) > made) d.setDate(d.getDate() - 1)
+  let occ = ds(d)
+  if (occ < made || (repeat.every === 'week' && d.getDay() !== repeat.day)) occ = made // 첫 회차 = 올린 날
+  if (repeat.until && occ > repeat.until) return null
+  return occ
+}
+export const ackEmoji = (occ) => ACK + (occ || '')
 export const noticeTime = (iso) => `${fmt(ds(new Date(iso)))} ${hm(iso)}`
 
-// 내가 아직 [읽음]을 안 누른 공지 (내가 쓴 것 제외)
-export function pendingNotices(rooms, msgs, reactions, meId) {
+// 내가 아직 [읽음]을 안 누른 공지 회차 (내가 쓴 것 제외). 각 항목에 _key = "id|회차"
+export function pendingNotices(rooms, msgs, reactions, meId, now = new Date()) {
   const out = []
   for (const r of rooms) {
     if (r.type !== 'notice') continue
     for (const m of msgs[r.id] || []) {
       if (m.user_id === meId || m.created_at < NOTICE_SINCE) continue
-      if ((reactions[m.id] || []).some((x) => x.user_id === meId && x.emoji === ACK)) continue
-      out.push(m)
+      const occ = currentOcc(m, now)
+      if (occ === null) continue
+      if ((reactions[m.id] || []).some((x) => x.user_id === meId && x.emoji === ackEmoji(occ))) continue
+      out.push({ ...m, _occ: occ, _key: `${m.id}|${occ}` })
     }
   }
   return out.sort((a, b) => a.created_at.localeCompare(b.created_at))
@@ -37,6 +65,9 @@ export default function NoticeBoard({ me, room, title, msgs, profiles, members, 
   const [b, setB] = useState('')
   const [imp, setImp] = useState(false)
   const [file, setFile] = useState(null)
+  const [every, setEvery] = useState('once')
+  const [wday, setWday] = useState(new Date().getDay())
+  const [until, setUntil] = useState('')
   const [busy, setBusy] = useState(false)
   const [writing, setWriting] = useState(false)
   const [open, setOpen] = useState(null) // 확인 현황을 펼친 공지 id
@@ -46,15 +77,15 @@ export default function NoticeBoard({ me, room, title, msgs, profiles, members, 
 
   const staff = members.filter((x) => deptOf(profiles[x.user_id]))
   const list = [...(msgs || [])].reverse()
-  const acked = (m) => (reactions[m.id] || []).filter((x) => x.emoji === ACK).map((x) => x.user_id)
+  const acked = (m) => { const o = currentOcc(m) ?? ''; return (reactions[m.id] || []).filter((x) => x.emoji === ackEmoji(o)).map((x) => x.user_id) }
 
   const post = async () => {
     if (!t.trim() && !file) return
     setBusy(true)
     try {
       const f = file ? await uploadFile(file, me.id) : {}
-      await onSend({ body: (imp ? IMP : '') + t.trim() + (b.trim() ? '\n' + b.trim() : ''), ...f })
-      setT(''); setB(''); setImp(false); setFile(null); setWriting(false)
+      await onSend({ body: (imp ? IMP : '') + t.trim() + (b.trim() ? '\n' + b.trim() : '') + repeatLine(every, wday, until), ...f })
+      setT(''); setB(''); setImp(false); setFile(null); setWriting(false); setEvery('once'); setUntil('')
     } catch (e) { flash('올리지 못했어요: ' + (e.message || e)) }
     setBusy(false)
   }
@@ -96,7 +127,18 @@ export default function NoticeBoard({ me, room, title, msgs, profiles, members, 
               <button className="btn ghost" onClick={() => setWriting(false)}>취소</button>
               <button className="btn" disabled={busy || (!t.trim() && !file)} onClick={post}>{busy ? '올리는 중…' : '공지 올리기'}</button>
             </div>
-            <p className="muted small" style={{ margin: 0 }}>올리면 모든 직원 화면에 공지 창이 떠서 [읽음]을 누를 때까지 남아 있어요.</p>
+            <div className="nrow">
+              <span className="lbl" style={{ margin: 0 }}>다시 띄우기</span>
+              <div className="chips">
+                {[['once', '한 번만'], ['day', '매일'], ['week', '매주']].map(([k, n]) => <button type="button" key={k} className={`chip ${every === k ? 'on' : ''}`} onClick={() => setEvery(k)}>{n}</button>)}
+              </div>
+              {every === 'week' && <div className="chips">{WEEK.map((w, i) => <button type="button" key={i} className={`chip ${wday === i ? 'on' : ''}`} onClick={() => setWday(i)}>{w}</button>)}</div>}
+              {every !== 'once' && <label className="inline">끝나는 날 <input className="f" type="date" value={until} min={ds(new Date())} onChange={(e) => setUntil(e.target.value)} style={{ width: 160 }} /></label>}
+            </div>
+            <p className="muted small" style={{ margin: 0 }}>
+              {every === 'once' ? '올리면 모든 직원 화면에 공지 창이 떠서 [읽음]을 누를 때까지 남아 있어요.'
+                : `${every === 'day' ? '매일' : `매주 ${WEEK[wday]}요일`} 오전 ${REPEAT_HOUR}시에 공지 창이 다시 떠요. 그때마다 [읽음]을 눌러야 해요.${until ? '' : ' 끝나는 날을 비우면 계속 반복돼요.'}`}
+            </p>
           </div>
         )}
         {!list.length && !writing && <p className="center muted">아직 공지가 없어요.</p>}
@@ -115,6 +157,7 @@ export default function NoticeBoard({ me, room, title, msgs, profiles, members, 
               <div className="nh">
                 {n.important && <em className="tag-urgent">중요</em>}
                 <h3>{n.title}</h3>
+                {n.repeat && <span className="st wait" style={{ marginLeft: 8 }}>{repeatText(n.repeat)}</span>}
               </div>
               <div className="nmeta"><Avatar p={p} small /><b>{p?.name ?? '알 수 없음'}</b>{deptOf(p) && <span>{deptOf(p).name}</span>}<span>{noticeTime(m.created_at)}</span></div>
               {n.body && <p className="nbody">{n.body}</p>}
@@ -122,9 +165,9 @@ export default function NoticeBoard({ me, room, title, msgs, profiles, members, 
                 ? <a href={m.file_url} target="_blank" rel="noreferrer"><img className="nimg" src={m.file_url} alt={m.file_name} /></a>
                 : <a className="file" href={m.file_url} target="_blank" rel="noreferrer"><ClipIcon />{m.file_name} <small>{sizeText(m.file_size)}</small></a>)}
               <div className="nfoot" onClick={(e) => e.stopPropagation()}>
-                {!legacy && <button className="rd" onClick={() => setOpen(open === m.id ? null : m.id)}>확인 {ok.filter((u) => targets.includes(u)).length}/{targets.length}명</button>}
+                {!legacy && <button className="rd" onClick={() => setOpen(open === m.id ? null : m.id)}>{n.repeat && currentOcc(m) ? `${currentOcc(m).slice(5).replace('-', '/')} 회차 ` : ''}확인 {ok.filter((u) => targets.includes(u)).length}/{targets.length}명</button>}
                 <span style={{ flex: 1 }} />
-                {!mine && !legacy && (iAcked ? <span className="muted small">읽음 확인함</span> : <button className="btn" onClick={() => onAck(m.id)}>읽음</button>)}
+                {!mine && !legacy && (iAcked ? <span className="muted small">읽음 확인함</span> : currentOcc(m) !== null && <button className="btn" onClick={() => onAck(`${m.id}|${currentOcc(m)}`)}>읽음</button>)}
                 {(mine || canManage) && <button className="ib xs" title="공지 삭제" aria-label="공지 삭제" onClick={() => onDelete(m.id)}><TrashIcon /></button>}
                 {open === m.id && (
                   <div className="readers">
@@ -153,13 +196,13 @@ export function NoticePopup({ notices, profiles, onAck, onOpen }) {
   return (
     <div className="callwrap calm" role="alertdialog" aria-label="새 공지">
       <div className={`callcard notice ${n.important ? 'imp' : ''}`}>
-        <div className="callhead">{n.important ? '중요 공지' : '공지'}{notices.length > 1 ? ` · ${notices.length}건` : ''}</div>
+        <div className="callhead">{n.important ? '중요 공지' : '공지'}{n.repeat ? ` · ${repeatText(n.repeat)}` : ''}{notices.length > 1 ? ` · ${notices.length}건` : ''}</div>
         <p className="callmsg">{n.title}</p>
         {n.body && <p className="nbody">{n.body}</p>}
         <p className="muted small" style={{ margin: 0 }}>{p?.name} · {noticeTime(m.created_at)}</p>
         <div className="callbtns">
           <button className="btn ghost" onClick={() => onOpen(m.room_id)}>공지방에서 보기</button>
-          <button className="btn" autoFocus onClick={() => onAck(m.id)}>읽음</button>
+          <button className="btn" autoFocus onClick={() => onAck(m._key)}>읽음</button>
         </div>
       </div>
     </div>

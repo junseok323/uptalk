@@ -115,7 +115,7 @@ function createTray() {
 const SHELL_API = 2
 // 프로그램(electron/ 폴더) 자체를 바꿀 때만 올린다. 이 숫자가 올라간 릴리스만 설치 파일로 업데이트하고,
 // 나머지는 화면만 바꿔서 창이 닫히지 않는다.
-const SHELL_BUILD = 8
+const SHELL_BUILD = 10
 const UI_BASE = 'https://github.com/junseok323/uptalk/releases/latest/download/'
 const uiDir = () => path.join(app.getPath('userData'), 'ui')
 const newer = (a, b) => {
@@ -340,7 +340,11 @@ function showNotice({ id, roomId, title, body, author, at, important }) {
   w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
 }
 ipcMain.handle('notice:show', (_e, n) => showNotice(n || {}))
-ipcMain.handle('notice:close', (_e, id) => { const w = noticeWins.get(String(id)); if (w && !w.isDestroyed()) w.close() })
+// id 는 "메시지id|회차" 또는 메시지id (그 공지의 모든 회차 창을 닫는다)
+ipcMain.handle('notice:close', (_e, id) => {
+  id = String(id)
+  for (const [k, w] of noticeWins) if ((k === id || k.startsWith(id + '|')) && !w.isDestroyed()) w.close()
+})
 
 ipcMain.handle('win:popout', (_e, roomId) => openPopout(String(roomId || '')))
 // 알림을 눌렀을 때: 따로 띄운 창이 있으면 그 창을, 없으면 메인 창에서 방을 연다
@@ -471,6 +475,35 @@ app.whenReady().then(() => {
   if (app.isPackaged && process.platform === 'win32') {
     app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] })
   }
+  // 예전 설치(업무톡, Program Files)의 바로가기를 정리한다. 같은 AppUserModelID 를 가진 깨진 바로가기가 남아 있으면
+  // Windows 가 그걸 보고 작업표시줄 아이콘을 빈 종이로 그린다. 지금 실행 중인 exe 를 가리키지 않는 우리 바로가기는 지운다
+  if (process.platform === 'win32' && app.isPackaged) {
+    const progData = process.env.ProgramData || 'C:\\ProgramData'
+    const pub = process.env.PUBLIC || 'C:\\Users\\Public'
+    const dirs = [
+      path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+      path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', '업무톡'),
+      path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', '큐엠톡'),
+      app.getPath('desktop'),
+      path.join(progData, 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+      path.join(pub, 'Desktop')
+    ]
+    const ours = (l) => /업무톡|큐엠톡|uptalk/i.test(path.basename(l.target || '')) || l.appUserModelId === 'com.company.uptalk'
+    for (const dir of dirs) {
+      let files = []
+      try { files = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.lnk')) } catch { continue }
+      for (const f of files) {
+        const full = path.join(dir, f)
+        try {
+          const l = shell.readShortcutLink(full)
+          if (ours(l) && path.resolve(l.target || '') !== path.resolve(process.execPath)) {
+            fs.unlinkSync(full)
+            if (dir === app.getPath('desktop') || dir === path.join(pub, 'Desktop')) global.qmHadDesktop = true
+          }
+        } catch {}
+      }
+    }
+  }
   // 설치 위치가 바뀌었을 수 있으니(모든 사용자 → 내 계정) 시작 메뉴·바탕화면 바로가기를 지금 exe 로 다시 맞춘다
   if (process.platform === 'win32' && app.isPackaged) {
     const opts = { target: process.execPath, icon: iconFile(), iconIndex: 0, appUserModelId: 'com.company.uptalk', description: '큐엠톡' }
@@ -480,7 +513,7 @@ app.whenReady().then(() => {
       try {
         let cur = null
         try { cur = shell.readShortcutLink(l) } catch {}
-        if (l === start || cur) {
+        if (l === start || cur || (l === desk && global.qmHadDesktop)) {
           if (!cur || cur.target !== process.execPath || cur.appUserModelId !== opts.appUserModelId || cur.icon !== opts.icon) shell.writeShortcutLink(l, cur ? 'replace' : 'create', opts)
         }
       } catch {}

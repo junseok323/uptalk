@@ -14,7 +14,7 @@ import WhatsNew from './WhatsNew.jsx'
 import { UI_VERSION } from './changelog.js'
 import ProfileDialog from './ProfileDialog.jsx'
 import { EventDialog, CategoryDialog } from './EventDialog.jsx'
-import NoticeBoard, { ACK, pendingNotices, parseNotice, noticeTime, NoticePopup } from './Notice.jsx'
+import NoticeBoard, { ACK, pendingNotices, parseNotice, noticeTime, NoticePopup, repeatText } from './Notice.jsx'
 import { useTaskAlarms, AlarmBar, AcceptBar, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
 import { parseTask, dueLabel, withState } from './taskmeta.js'
 
@@ -431,22 +431,30 @@ function Workspace({ me }) {
   }, [rooms, members, profiles, me.id])
   // 공지: 공지방 글을 미리 불러와서, 아직 [읽음]을 안 누른 공지는 확인 창으로 띄운다
   useEffect(() => { for (const r of rooms) if (r.type === 'notice' && !msgs[r.id]) loadMsgs(r.id) }, [rooms]) // eslint-disable-line
-  const pending = SOLO ? [] : pendingNotices(rooms, msgs, reactions, me.id)
-  const ackNotice = async (id) => {
-    desktop?.closeNotice?.(id)
-    if ((reactions[id] || []).some((x) => x.user_id === me.id && x.emoji === ACK)) return
-    setReactions((all) => ({ ...all, [id]: [...(all[id] || []), { message_id: id, user_id: me.id, emoji: ACK }] }))
-    fail((await supabase.from('message_reactions').insert({ message_id: id, user_id: me.id, emoji: ACK })).error)
+  // 반복 공지가 오전 9시에 다시 뜨도록 1분마다 다시 계산
+  const [minute, setMinute] = useState(0)
+  useEffect(() => { const i = setInterval(() => setMinute((x) => x + 1), 60000); return () => clearInterval(i) }, [])
+  const pending = SOLO ? [] : pendingNotices(rooms, msgs, reactions, me.id) // eslint-disable-line no-unused-vars
+  void minute
+  // key = "메시지id|회차" (한 번만인 공지는 회차가 빈 문자열)
+  const ackNotice = async (key) => {
+    const [sid, occ = ''] = String(key).split('|')
+    const id = Number(sid) || sid
+    desktop?.closeNotice?.(key)
+    const emoji = ACK + occ
+    if ((reactions[id] || []).some((x) => x.user_id === me.id && x.emoji === emoji)) return
+    setReactions((all) => ({ ...all, [id]: [...(all[id] || []), { message_id: id, user_id: me.id, emoji }] }))
+    fail((await supabase.from('message_reactions').insert({ message_id: id, user_id: me.id, emoji })).error)
   }
   const ackRef = useRef(ackNotice)
   ackRef.current = ackNotice
-  useEffect(() => desktop?.onNoticeAck?.((id) => ackRef.current(Number(id) || id)), [])
-  const pendingKey = pending.map((m) => m.id).join(',')
+  useEffect(() => desktop?.onNoticeAck?.((key) => ackRef.current(key)), [])
+  const pendingKey = pending.map((m) => m._key).join(',')
   useEffect(() => {
     if (!desktop?.showNotice) return
     for (const m of pending.slice(0, 3)) {
       const n = parseNotice(m)
-      desktop.showNotice({ id: m.id, roomId: m.room_id, title: n.title, body: n.body, important: n.important, author: profiles[m.user_id]?.name || '', at: noticeTime(m.created_at) })
+      desktop.showNotice({ id: m._key, roomId: m.room_id, title: n.title, body: n.body, important: n.important, author: profiles[m.user_id]?.name || '', at: n.repeat ? `${noticeTime(m.created_at)} · ${repeatText(n.repeat)}` : noticeTime(m.created_at) })
     }
   }, [pendingKey]) // eslint-disable-line
   const [alarms, dismissAlarm] = useTaskAlarms(me, tasks, profiles)
@@ -483,7 +491,7 @@ function Workspace({ me }) {
             />
           )) : <div className="center muted">불러오는 중…</div>}
         </main>
-        {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} date={dialog.date} cats={cats} profiles={profiles}
+        {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} date={dialog.date} endDate={dialog.endDate} cats={cats} profiles={profiles}
           rooms={rooms.filter((r) => r.type !== 'notice' || isManager)} roomId={roomId} roomName={roomName}
           onClose={close} onSave={(ev, share) => (dialog.ev ? updateEvent(dialog.ev.id, ev) : addEvent(ev, share))}
           onNewCat={() => setDialog({ type: 'cat', back: dialog })} />}
@@ -556,7 +564,7 @@ function Workspace({ me }) {
               <button className="btn sp" onClick={() => setDialog({ type: 'event', date: calSel })}>일정 등록</button>
             </header>
             <Calendar events={events} cats={cats} profiles={profiles} me={me} isManager={isManager} sel={calSel} setSel={setCalSel}
-              onAdd={(d) => setDialog({ type: 'event', date: d })}
+              onAdd={(d, end) => setDialog({ type: 'event', date: d, endDate: end })}
               onEdit={(e) => setDialog(e.created_by === me.id ? { type: 'event', ev: e } : null)}
               onDel={(id) => setDialog({ type: 'confirm', title: '일정 삭제', text: '이 일정을 지울까요?', ok: '삭제', run: () => delEvent(id) })}
               onNewCat={() => setDialog({ type: 'cat' })} onEditCat={(c) => setDialog({ type: 'cat', cat: c })}
@@ -577,7 +585,7 @@ function Workspace({ me }) {
           onUnpin={() => pin(null)}
         />
       )}
-      {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} date={dialog.date} cats={cats} profiles={profiles}
+      {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} date={dialog.date} endDate={dialog.endDate} cats={cats} profiles={profiles}
         rooms={rooms.filter((r) => r.type !== 'notice' || isManager)} roomId={view === 'chat' ? roomId : null} roomName={roomName}
         onClose={close} onSave={(ev, share) => (dialog.ev ? updateEvent(dialog.ev.id, ev) : addEvent(ev, share))}
         onNewCat={() => setDialog({ type: 'cat', back: dialog })} />}
