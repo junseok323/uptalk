@@ -116,8 +116,12 @@ export function TaskDialog({ me, profiles, assignee: preset, onClose, onSave }) 
   )
 }
 
+// 팀 채팅방은 DB 에서는 project 방이고, 설명이 "팀 채팅방 · <부서>" 로 시작한다 (부서원 자동 참여)
+export const TEAM_PREFIX = '팀 채팅방 · '
+export const teamOf = (r) => (r?.type === 'project' && r.description?.startsWith(TEAM_PREFIX) ? r.description.slice(TEAM_PREFIX.length).split('\n')[0] : null)
 const TYPES = [
   ['project', '프로젝트·현장방', '초대한 사람만 보고 대화해요'],
+  ['team', '팀 채팅방', '부서원이 모두 자동으로 들어와요 (나중에 들어온 사람도)'],
   ['open', '전체 대화방', '모든 직원이 보고 대화해요'],
   ['notice', '공지방', '모두 보지만 경영지원부와 만든 사람만 글을 써요']
 ]
@@ -127,10 +131,19 @@ export function NewRoomDialog({ me, profiles, isManager, initialType = 'project'
   const [name, setName] = useState('')
   const [desc, setDesc] = useState('')
   const [members, setMembers] = useState([])
+  const myDept = DEPTS.find((d) => d.color === profiles[me.id]?.color)
+  const [dept, setDept] = useState(myDept?.name || DEPTS[0].name)
   const types = TYPES.filter(([t]) => t !== 'notice' || isManager)
+  const save = () => {
+    if (type === 'team') {
+      const d = DEPTS.find((x) => x.name === dept)
+      const ids = Object.values(profiles).filter((p) => p.color === d.color && p.id !== me.id).map((p) => p.id)
+      return onSave({ type: 'project', name: name.trim() || `${dept} 팀방`, description: TEAM_PREFIX + dept }, ids)
+    }
+    return name.trim() ? onSave({ type, name: name.trim(), description: desc.trim() || null }, type === 'project' ? members : []) : false
+  }
   return (
-    <Modal wide title="채팅방 만들기" ok="만들기" onClose={onClose}
-      onSubmit={() => name.trim() ? onSave({ type, name: name.trim(), description: desc.trim() || null }, type === 'project' ? members : []) : false}>
+    <Modal wide title="채팅방 만들기" ok="만들기" onClose={onClose} onSubmit={save}>
       <div className="types" role="radiogroup" aria-label="방 종류">
         {types.map(([t, n, d]) => (
           <button type="button" key={t} role="radio" aria-checked={type === t} className={`type ${type === t ? 'on' : ''}`} onClick={() => setType(t)}>
@@ -138,10 +151,23 @@ export function NewRoomDialog({ me, profiles, isManager, initialType = 'project'
           </button>
         ))}
       </div>
-      <label>{type === 'project' ? '프로젝트명 또는 현장명' : '방 이름'}
-        <input id="room-name" className="f" required autoFocus maxLength={40} value={name} onChange={(e) => setName(e.target.value)} placeholder={type === 'project' ? '예: 부산 신항 교량 계측' : '예: 전사 공지'} />
-      </label>
-      <label>설명 (선택)<input id="room-desc" className="f" maxLength={200} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="기간, 위치, 발주처 등" /></label>
+      {type === 'team' ? <>
+        <div>
+          <span className="lbl">부서</span>
+          <div className="chips">
+            {DEPTS.map((d) => <button type="button" key={d.name} className={`chip ${dept === d.name ? 'on' : ''}`} onClick={() => setDept(d.name)}>{d.name}</button>)}
+          </div>
+        </div>
+        <label>방 이름 (선택)<input id="room-name" className="f" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} placeholder={`${dept} 팀방`} /></label>
+        <p className="muted small" style={{ margin: 0 }}>
+          {dept} {Object.values(profiles).filter((p) => p.color === DEPTS.find((x) => x.name === dept)?.color).length}명이 바로 들어오고, 나중에 {dept}로 가입한 사람도 자동으로 들어와요.
+        </p>
+      </> : <>
+        <label>{type === 'project' ? '프로젝트명 또는 현장명' : '방 이름'}
+          <input id="room-name" className="f" required autoFocus maxLength={40} value={name} onChange={(e) => setName(e.target.value)} placeholder={type === 'project' ? '예: 부산 신항 교량 계측' : '예: 전사 공지'} />
+        </label>
+        <label>설명 (선택)<input id="room-desc" className="f" maxLength={200} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="기간, 위치, 발주처 등" /></label>
+      </>}
       {type === 'project' && <>
         <span className="lbl">초대할 사람</span>
         <PeoplePicker profiles={profiles} exclude={[me.id]} value={members} onChange={setMembers} />

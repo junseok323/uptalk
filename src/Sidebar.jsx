@@ -1,5 +1,6 @@
 import { supabase } from './supabase.js'
-import { ChatIcon, CalIcon, HashIcon, MegaIcon, UserIcon } from './Icons.jsx'
+import { ChatIcon, CalIcon, HashIcon, MegaIcon, UserIcon, UsersIcon } from './Icons.jsx'
+import { teamOf } from './Dialogs.jsx'
 import Avatar from './Avatar.jsx'
 import { today } from './util.js'
 import { parseTask, urgency, dueLabel } from './taskmeta.js'
@@ -29,7 +30,8 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
   const onlineList = Object.values(profiles).filter((p) => online.has(p.id) && deptOf(p))
     .sort((a, b) => (a.id === me.id) - (b.id === me.id) || a.name.localeCompare(b.name, 'ko'))
   const notice = rooms.filter((r) => r.type === 'notice')
-  const project = rooms.filter((r) => r.type === 'project' || r.type === 'open')
+  const teams = rooms.filter((r) => teamOf(r))
+  const project = rooms.filter((r) => (r.type === 'project' || r.type === 'open') && !teamOf(r))
   const dms = rooms.filter((r) => r.type === 'dm')
 
   const RoomBtn = ({ r, icon }) => {
@@ -91,6 +93,10 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
       <h2>공지 {isManager && <button onClick={() => onNewRoom('notice')} aria-label="공지방 만들기">+</button>}</h2>
       {notice.map((r) => <RoomBtn key={r.id} r={r} icon={<MegaIcon />} />)}
       {!notice.length && <p className="empty">공지방이 없어요</p>}
+
+      <h2>팀 <button onClick={() => onNewRoom('team')} aria-label="팀 채팅방 만들기">+</button></h2>
+      {teams.map((r) => <RoomBtn key={r.id} r={r} icon={<UsersIcon />} />)}
+      {!teams.length && <p className="empty">+ 를 눌러 팀 채팅방을 만들어 보세요</p>}
 
       <h2>프로젝트 · 현장 <button onClick={() => onNewRoom('project')} aria-label="채팅방 만들기">+</button></h2>
       {project.map((r) => <RoomBtn key={r.id} r={r} icon={<HashIcon />} />)}
