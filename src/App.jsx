@@ -10,7 +10,7 @@ import RoomPanel from './RoomPanel.jsx'
 import { teamOf, TaskDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog } from './Dialogs.jsx'
 import UpdateBar from './UpdateBar.jsx'
 import Mobile, { useMobile } from './mobile/Mobile.jsx'
-import { notify, onScreen } from './platform.js'
+import { notify, onScreen, isAndroid, clearRoomNotify, onNotifyAction } from './platform.js'
 import TopBar, { WindowButton } from './TopBar.jsx'
 import WhatsNew from './WhatsNew.jsx'
 import { UI_VERSION } from './changelog.js'
@@ -57,6 +57,7 @@ function Workspace({ me }) {
   const [error, setError] = useState('')
   const mobile = useMobile()
   const [online, setOnline] = useState(new Set())
+  const [onlineDev, setOnlineDev] = useState({}) // userId -> Set('pc'|'m')
   const [version, setVersion] = useState('')
   useEffect(() => { setVersion(UI_VERSION) }, [])
 
@@ -143,6 +144,7 @@ function Workspace({ me }) {
   const markRead = useCallback(async (rid) => {
     if (!rid) return
     setUnread((u) => (u[rid] ? { ...u, [rid]: 0 } : u))
+    clearRoomNotify(rid)
     await supabase.from('room_members').update({ last_read_at: new Date().toISOString() })
       .eq('room_id', rid).eq('user_id', me.id)
   }, [me.id])
@@ -165,7 +167,8 @@ function Workspace({ me }) {
         const myName = profiles[me.id]?.name
         const mentioned = myName && m.body?.includes('@' + myName)
         const repliedToMe = m.reply_to && Object.values(live.current.msgs || {}).flat().some((x) => x.id === m.reply_to && x.user_id === me.id)
-        if (!(room && ['dm', 'project', 'notice'].includes(room.type)) && !mentioned && !repliedToMe) return
+        // 휴대폰 앱은 카톡처럼 모든 방의 새 메시지를 알린다. PC 는 1:1·프로젝트·공지와 나를 부른 메시지만
+        if (!isAndroid && !(room && ['dm', 'project', 'notice'].includes(room.type)) && !mentioned && !repliedToMe) return
         if (room?.type === 'notice' && desktop?.showNotice) return // 공지는 [읽음] 창으로 따로 띄운다
         const p = profiles[m.user_id]
         const d = deptOf(p)
@@ -174,7 +177,8 @@ function Workspace({ me }) {
         notify({
           title: room?.type === 'dm' ? `${p?.name || ''} (1:1)` : room?.type === 'notice' ? `[공지] ${room.name}` : room?.name || '큐엠톡',
           body: `${p?.name || ''}: ` + (mentioned ? '(나를 언급) ' : repliedToMe ? '(답장) ' : '') + what,
-          roomId: m.room_id, initial: (p?.name || 'Q')[0], color: d?.color, ink: d?.ink
+          roomId: m.room_id, initial: (p?.name || 'Q')[0], color: d?.color, ink: d?.ink,
+          sender: p?.name || '', text: (mentioned ? '(나를 언급) ' : repliedToMe ? '(답장) ' : '') + what
         })
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' }, ({ new: m }) => {
@@ -257,21 +261,36 @@ function Workspace({ me }) {
       ch = null
       if (old) supabase.removeChannel(old)
       const c = ch = supabase.channel('online', { config: { presence: { key: me.id } } })
-      const sync = () => setOnline(new Set([me.id, ...Object.values(c.presenceState()).flat().map((x) => x.user_id)]))
+      const sync = () => {
+        const all = Object.values(c.presenceState()).flat()
+        setOnline(new Set([me.id, ...all.map((x) => x.user_id)]))
+        // 사람별 접속 기기: 'pc' | 'm' (둘 다면 둘 다)
+        const dev = {}
+        for (const x of all) (dev[x.user_id] ||= new Set()).add(x.dev || 'pc')
+        setOnlineDev(dev)
+      }
       c.on('presence', { event: 'sync' }, sync)
         .subscribe((s) => {
           if (c !== ch) return // 예전 연결의 알림은 무시
-          if (s === 'SUBSCRIBED') c.track({ user_id: me.id, at: new Date().toISOString() })
+          if (s === 'SUBSCRIBED') c.track({ user_id: me.id, at: new Date().toISOString(), dev: isAndroid ? 'm' : 'pc' })
           if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED') { clearTimeout(retry); retry = setTimeout(join, 5000) }
         })
     }
     setOnline((o) => new Set([...o, me.id]))
     join()
     const wake = () => { if (ch?.state !== 'joined') join() }
-    window.addEventListener('focus', wake); window.addEventListener('online', wake)
-    const i = setInterval(wake, 60000)
-    return () => { dead = true; clearTimeout(retry); clearInterval(i); window.removeEventListener('focus', wake); window.removeEventListener('online', wake); if (ch) supabase.removeChannel(ch) }
+    const vis = () => { if (document.visibilityState === 'visible') wake() }
+    window.addEventListener('focus', wake); window.addEventListener('online', wake); document.addEventListener('visibilitychange', vis)
+    const i = setInterval(wake, isAndroid ? 20000 : 60000)
+    return () => { dead = true; clearTimeout(retry); clearInterval(i); window.removeEventListener('focus', wake); window.removeEventListener('online', wake); document.removeEventListener('visibilitychange', vis); if (ch) supabase.removeChannel(ch) }
   }, [me.id])
+
+  // 휴대폰 알림의 답장/읽음 버튼
+  useEffect(() => onNotifyAction(async (type, d) => {
+    if (!d?.roomId) return
+    if (type === 'reply' && d.text) await supabase.from('messages').insert({ room_id: d.roomId, user_id: me.id, body: d.text })
+    markRead(d.roomId)
+  }), [me.id, markRead])
 
   // 보고 있는 방은 읽음 처리
   useEffect(() => {
@@ -505,7 +524,7 @@ function Workspace({ me }) {
           roomId={roomId} setRoomId={setRoomId} view={view} setView={setView} unread={unread} roomName={roomName}
           calSel={calSel} setCalSel={setCalSel} dialog={dialog} setDialog={setDialog} error={error} setError={setError}
           isManager={isManager} canPost={canPost} canManage={canManage} memberCount={memberCount} roomMembers={roomMembers}
-          panel={panel} setPanel={setPanel} panelProps={panelProps} online={online} cats={cats}
+          panel={panel} setPanel={setPanel} panelProps={panelProps} online={online} onlineDev={onlineDev} cats={cats}
           reactions={reactions}
           noticeBoard={(r, back) => (
             <NoticeBoard key={r.id} me={me} room={r} title={roomName(r)} msgs={msgs[r.id]} profiles={profiles}
@@ -587,7 +606,7 @@ function Workspace({ me }) {
         onNewDm={() => setDialog({ type: 'dm' })}
         onAddTask={() => setDialog({ type: 'task' })}
         onTask={taskAction} onDelTask={delTask}
-        online={online} onDmWith={openDm} onProfile={() => setDialog({ type: 'profile' })}
+        online={online} onlineDev={onlineDev} onDmWith={openDm} onProfile={() => setDialog({ type: 'profile' })}
         onAssign={(uid) => setDialog({ type: 'task', assignee: uid })}
         onCall={(uid) => setDialog({ type: 'call', to: uid })}
         onPopout={desktop?.popout}

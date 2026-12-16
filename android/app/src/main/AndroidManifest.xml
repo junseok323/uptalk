@@ -31,6 +31,14 @@
 
         </activity>
 
+        <receiver android:name=".NotifyActionReceiver" android:exported="false" />
+
+        <service android:name=".KeepAliveService" android:exported="false"
+            android:foregroundServiceType="specialUse" android:stopWithTask="true">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="사내 메신저: 앱을 내려놓아도 새 메시지 알림을 받기 위한 실시간 연결 유지" />
+        </service>
+
         <receiver android:name=".CalendarWidget" android:exported="false" android:label="큐엠톡 일정">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -52,4 +60,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 </manifest>

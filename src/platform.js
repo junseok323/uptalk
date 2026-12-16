@@ -10,6 +10,17 @@ export const REPO = 'junseok323/uptalk'
 // 안드로이드 앱은 고정 프리릴리스 'android' 에 올린다 (PC 자동 업데이트의 '최신 릴리스'와 섞이지 않게)
 export const APK_URL = `https://github.com/${REPO}/releases/download/android/uptalk.apk`
 
+// 카톡처럼 보이는 메시지 알림 (android/.../QmNotifyPlugin.java)
+const QmNotify = isAndroid ? registerPlugin('QmNotify') : null
+// 그 방을 보면 알림창에 쌓인 그 방 알림을 지운다
+export const clearRoomNotify = (roomId) => QmNotify?.clear({ roomId: String(roomId) }).catch(() => {})
+// 알림의 답장/읽음 버튼: fn('reply'|'read', { roomId, text })
+export function onNotifyAction(fn) {
+  if (!QmNotify) return () => {}
+  const hs = ['reply', 'read'].map((t) => QmNotify.addListener(t, (d) => fn(t, d)))
+  return () => hs.forEach((h) => h.then((x) => x.remove()))
+}
+
 let notifId = 1
 let notifReady = null
 // 안드로이드 13 이상은 알림 권한을 한 번 물어본다
@@ -35,6 +46,13 @@ export async function notify(n) {
   if (desktop) return desktop.notify(n)
   if (!isAndroid) return
   if (!(await askNotifyPermission())) return
+  if (QmNotify) {
+    return QmNotify.show({
+      title: String(n.title || '큐엠톡').slice(0, 80), body: String(n.body || '').slice(0, 300),
+      sender: n.sender || '', text: String(n.text ?? n.body ?? '').slice(0, 300),
+      roomId: n.roomId ? String(n.roomId) : '', view: n.view || '', initial: n.initial || '', color: n.color || '', ink: n.ink || ''
+    }).catch(() => {})
+  }
   notifId = (notifId % 100000) + 1
   const extra = { roomId: n.roomId || null, view: n.view || null }
   await LocalNotifications.schedule({

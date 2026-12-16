@@ -438,3 +438,5 @@ header .sp,.btn.sp{flex:none}
 .rset button.on{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}
 .grid{user-select:none}
 .c.drag{background:var(--accs);box-shadow:inset 0 0 0 1px var(--acc)}
+.devtag{flex:none;font-size:10px;line-height:1;padding:2px 4px;border:1px solid var(--line, #8884);color:var(--muted, #888);margin-left:4px}
+.devtag.m{border-color:var(--acc, #FFC000);color:var(--acc, #FFC000)}

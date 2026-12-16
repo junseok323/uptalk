@@ -246,3 +246,4 @@
 .rav.team{background:var(--card);color:var(--acc-ink);outline:1px solid var(--line)}
 .mnotice{flex:1;min-height:0;display:flex;flex-direction:column}
 .mnotice .menu{display:inline-flex}
+.onl .devtag{margin:0}

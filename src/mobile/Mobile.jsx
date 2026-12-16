@@ -6,6 +6,7 @@ import RoomPanel from '../RoomPanel.jsx'
 import { CalIcon, ChatIcon, SendIcon, SearchIcon, UsersIcon, PinIcon, MegaIcon, UserIcon, SunIcon, MoonIcon, ClipIcon, SmileIcon, ReplyIcon } from '../Icons.jsx'
 import { uploadFile, sizeText } from '../files.js'
 import { teamOf } from '../Dialogs.jsx'
+import { DevTag } from '../Sidebar.jsx'
 import { parseTask, urgency, dueLabel } from '../taskmeta.js'
 import { useTheme } from '../theme.js'
 import { WD, addDays, ds, fmt, hm, pd, today } from '../util.js'
@@ -116,10 +117,11 @@ export default function Mobile(p) {
   useEffect(() => { if (widgetData) widget.update(JSON.parse(widgetData)) }, [widgetData])
   // 위젯을 누르면 그 날짜의 캘린더나 업무 화면으로
   useEffect(() => onAppLink((url) => {
-    const m = url.match(/^qmtalk:\/\/(cal|add|tasks)\/?([\d-]*)/)
+    const m = url.match(/^qmtalk:\/\/(cal|add|tasks|room)\/?([\w-]*)/)
     if (!m) return
     setPanel(false); setInRoom(false)
     if (m[1] === 'tasks') return setTab('tasks')
+    if (m[1] === 'room') { if (m[2]) { setRoomId(isNaN(m[2]) ? m[2] : Number(m[2])); setTab('chat'); setInRoom(true) } else setTab('chat'); return }
     setTab('cal')
     if (m[2]) p.setCalSel(m[2])
     if (m[1] === 'add') setDialog({ type: 'event', date: m[2] || today() })
@@ -662,7 +664,7 @@ function Tasks({ me, tasks, profiles, actions, setDialog }) {
   )
 }
 
-function More({ me, profiles, rooms, update, theme, toggleTheme, online, setDialog, onDm }) {
+function More({ me, profiles, rooms, update, theme, toggleTheme, online, onlineDev, setDialog, onDm }) {
   const [ver, setVer] = useState('')
   const [checking, setChecking] = useState('')
   const [notif, setNotif] = useState(null)
@@ -712,7 +714,7 @@ function More({ me, profiles, rooms, update, theme, toggleTheme, online, setDial
           <div className="onl">
             {people.map((x) => (
               <button key={x.id} onClick={() => setWho(x)} aria-label={`${x.name}님에게 업무 지시 또는 1:1 대화`}>
-                <Avatar p={x} online /><span>{x.name}</span>
+                <Avatar p={x} online /><span>{x.name}</span><DevTag d={onlineDev?.[x.id]} />
               </button>
             ))}
           </div>
