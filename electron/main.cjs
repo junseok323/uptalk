@@ -45,6 +45,10 @@ function createWindow() {
     title: '큐엠톡',
     icon: icon(),
     autoHideMenuBar: true,
+    // 윈도우 기본 제목 표시줄 대신 앱 맨 위 막대를 제목 표시줄로 쓴다 (최소화·최대화·닫기 버튼만 오른쪽에 겹쳐 둠)
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#26282c', symbolColor: '#d4d5d8', height: 34 },
+    backgroundColor: '#2f3136',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -87,6 +91,9 @@ function createTray() {
 // 릴리스마다 ui.json({version, shellApi}) 과 ui.html(화면 전체 한 파일)을 올린다.
 // 이 프로그램(껍데기)이 지원하는 shellApi 이하인 화면만 받아서 쓴다. main/preload 를 바꾸면 SHELL_API 를 올릴 것.
 const SHELL_API = 2
+// 프로그램(electron/ 폴더) 자체를 바꿀 때만 올린다. 이 숫자가 올라간 릴리스만 설치 파일로 업데이트하고,
+// 나머지는 화면만 바꿔서 창이 닫히지 않는다.
+const SHELL_BUILD = 3
 const UI_BASE = 'https://github.com/junseok323/uptalk/releases/latest/download/'
 const uiDir = () => path.join(app.getPath('userData'), 'ui')
 const newer = (a, b) => {
@@ -144,7 +151,7 @@ ipcMain.handle('app:ui-version', () => uiVersion)
 // ---------- 자동 업데이트 ----------
 // GitHub Releases에 새 버전이 올라오면 백그라운드로 받아두고,
 // 다 받으면 화면에 "재시작해서 업데이트" 안내를 띄운다. 그냥 두어도 다음 종료 때 설치된다.
-autoUpdater.autoDownload = true
+autoUpdater.autoDownload = false // 프로그램이 바뀐 릴리스(shellBuild 증가)일 때만 받는다
 autoUpdater.autoInstallOnAppQuit = true
 
 function sendUpdate(state, extra = {}) {
@@ -152,13 +159,29 @@ function sendUpdate(state, extra = {}) {
 }
 
 autoUpdater.on('checking-for-update', () => sendUpdate('checking'))
-autoUpdater.on('update-available', (i) => sendUpdate('downloading', { version: i.version }))
+async function shellChanged() {
+  try {
+    const { net } = require('electron')
+    const r = await net.fetch(UI_BASE + 'ui.json', { cache: 'no-store' })
+    if (!r.ok) return false
+    const info = await r.json()
+    return (info.shellBuild || 0) > SHELL_BUILD
+  } catch { return false }
+}
+let downloading = false
+autoUpdater.on('update-available', async (i) => {
+  if (downloading || !(await shellChanged())) return sendUpdate('latest')
+  downloading = true
+  sendUpdate('downloading', { version: i.version })
+  autoUpdater.downloadUpdate().catch(() => {}).finally(() => { downloading = false })
+})
 autoUpdater.on('update-not-available', () => sendUpdate('latest'))
 autoUpdater.on('download-progress', (p) => sendUpdate('downloading', { percent: Math.round(p.percent) }))
 let pendingUpdate = false
 autoUpdater.on('update-downloaded', (i) => {
   pendingUpdate = true
   sendUpdate('ready', { version: i.version })
+  if (installNow) { quitting = true; autoUpdater.quitAndInstall(true, true); return }
   tryInstallQuietly()
 })
 
@@ -188,7 +211,36 @@ ipcMain.handle('update:install', () => {
   quitting = true
   autoUpdater.quitAndInstall(true, true)
 })
+// 맨 위 [업데이트] 버튼: 지금 바로 최신으로 (화면만 바뀐 건 즉시 새로고침, 프로그램이 바뀐 건 받아서 바로 설치·재실행)
+let installNow = false
+ipcMain.handle('update:now', async () => {
+  if (!app.isPackaged) return { state: 'latest' }
+  if (pendingUpdate) { quitting = true; autoUpdater.quitAndInstall(true, true); return { state: 'installing' } }
+  if (await shellChanged()) { installNow = true; autoUpdater.checkForUpdates().catch(() => {}); return { state: 'downloading' } }
+  await checkUi()
+  if (uiPending && win) { uiPending = false; win.loadFile(uiFile()); return { state: 'reloading' } }
+  return { state: 'latest', version: uiVersion }
+})
 ipcMain.handle('app:version', () => app.getVersion())
+
+// ---------- 창: 맨 위 고정, 투명도(플로팅) ----------
+const winOpt = { opacity: 1, dim: false, pin: false }
+function applyOpacity() {
+  if (!win) return
+  const o = Math.min(1, Math.max(0.3, Number(winOpt.opacity) || 1))
+  win.setOpacity(winOpt.dim ? (win.isFocused() ? 1 : o) : o)
+}
+ipcMain.handle('win:set', (_e, o = {}) => {
+  Object.assign(winOpt, o)
+  if (win) {
+    win.setAlwaysOnTop(!!winOpt.pin, 'floating')
+    applyOpacity()
+  }
+  return winOpt
+})
+ipcMain.handle('win:overlay', (_e, { color, symbol } = {}) => {
+  try { win?.setTitleBarOverlay({ color, symbolColor: symbol, height: 34 }) } catch {}
+})
 
 // 바탕화면 바로가기 만들기 (Windows)
 ipcMain.handle('shortcut:create', () => {
@@ -328,6 +380,8 @@ app.whenReady().then(() => {
   let lastCheck = 0
   win.on('focus', () => { if (Date.now() - lastCheck > 60 * 1000) { lastCheck = Date.now(); checkUi(); checkUpdates() } })
   win.on('hide', () => { applyUi(); tryInstallQuietly() })
+  win.on('focus', applyOpacity)
+  win.on('blur', applyOpacity)
   win.on('blur', () => setTimeout(() => { applyUi(); tryInstallQuietly() }, 5000))
 })
 

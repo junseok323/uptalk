@@ -1,7 +1,7 @@
 {
   "name": "uptalk",
   "productName": "큐엠톡",
-  "version": "0.6.7",
+  "version": "0.6.8",
   "description": "QM 사내 메신저 큐엠톡: 채팅, 캘린더, 업무 지시",
   "main": "electron/main.cjs",
   "private": true,
@@ -48,7 +48,7 @@
     "nsis": {
       "oneClick": false,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
+      "allowToChangeInstallationDirectory": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "큐엠톡",
@@ -63,7 +63,8 @@
       ],
       "language": "1042",
       "runAfterFinish": true,
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "include": "build/installer.nsh"
     },
     "publish": [
       {

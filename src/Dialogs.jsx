@@ -81,8 +81,8 @@ export function TaskDialog({ me, profiles, assignee: preset, onClose, onSave }) 
   return (
     <Modal title={other ? `${profiles[assignee]?.name ?? ''}님에게 업무 지시` : '업무 추가 · 지시'} ok={other ? (urgent ? '긴급 지시하기' : '지시하기') : '추가'} onClose={onClose}
       onSubmit={save}>
-      <label>할 일<input id="task-title" className="f" required autoFocus maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: ○○교 계측 보고서 작성" /></label>
-      <label>설명 (선택)<input id="task-memo" className="f" maxLength={50} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="참고 사항" /></label>
+      <label>할 일<input id="task-title" className="f" required autoFocus maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: ○○교 계측 보고서 작성" /></label>
+      <label>설명 (선택)<input id="task-memo" className="f" maxLength={40} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="참고 사항" /></label>
       {!preset && (
         <label>담당자<select id="task-assignee" className="f" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
           {DEPTS.map((d) => inDept(d).length > 0 && (

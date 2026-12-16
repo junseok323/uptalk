@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from './supabase.js'
 import { desktop } from './util.js'
 import { useTheme } from './theme.js'
@@ -13,6 +13,40 @@ export default function TopBar({ me, rooms, version }) {
   const [toast, setToast] = useState('')
   const [asking, setAsking] = useState(false)
   const say = (t) => { setToast(t); setTimeout(() => setToast(''), 3500) }
+
+  // 창 설정: 맨 위 고정, 투명도(플로팅), 다른 창 볼 때만 흐리게. 이 PC 에 기억한다
+  const [win, setWin] = useState(() => { try { return { opacity: 1, dim: false, pin: false, ...JSON.parse(localStorage.getItem('qm-window') || '{}') } } catch { return { opacity: 1, dim: false, pin: false } } })
+  const [winMenu, setWinMenu] = useState(false)
+  useEffect(() => { desktop?.setWindow?.(win); try { localStorage.setItem('qm-window', JSON.stringify(win)) } catch {} }, [win])
+  useEffect(() => {
+    if (!winMenu) return
+    const off = () => setWinMenu(false)
+    window.addEventListener('click', off)
+    return () => window.removeEventListener('click', off)
+  }, [winMenu])
+  // 창 버튼(최소화·닫기) 색을 화면 모드에 맞춘다
+  useEffect(() => {
+    const cs = getComputedStyle(document.documentElement)
+    desktop?.setOverlay?.({ color: cs.getPropertyValue('--side').trim() || '#26282c', symbol: cs.getPropertyValue('--side-mute').trim() || '#d4d5d8' })
+  }, [theme])
+  const patch = (o) => setWin((w) => ({ ...w, ...o }))
+
+  // [업데이트] 버튼: 누르면 바로 최신 버전으로
+  const [up, setUp] = useState('')
+  useEffect(() => desktop?.onUpdate?.((d) => {
+    if (d.state === 'downloading' && d.percent != null) setUp(`받는 중 ${d.percent}%`)
+    if (d.state === 'ready') setUp('설치하는 중…')
+  }), [])
+  const updateNow = async () => {
+    if (!desktop) return window.location.reload()
+    setUp('확인 중…')
+    if (!desktop.updateNow) { desktop.checkUpdate?.(); setUp(''); return say('새 버전을 받는 중이에요. 잠시 후 알아서 바뀌어요.') }
+    const r = await desktop.updateNow()
+    if (r.state === 'latest') { setUp(''); say(`이미 최신 버전이에요 (v${r.version || version})`) }
+    else if (r.state === 'downloading') setUp('받는 중…')
+    else if (r.state === 'installing') setUp('설치하는 중…')
+    else setUp('적용하는 중…')
+  }
 
   const shortcut = async () => say((await desktop.createShortcut()).message)
 
@@ -30,12 +64,34 @@ export default function TopBar({ me, rooms, version }) {
   }
 
   return (
-    <div className="topbar">
+    <div className={`topbar ${desktop?.frameless ? 'frameless' : ''}`} onDoubleClick={(e) => e.target === e.currentTarget && e.preventDefault()}>
       <span className="tb-brand">큐엠톡{version && ` v${version}`}</span>
       {toast && <span className="tb-toast" role="status">{toast}</span>}
       <span className="sp" />
+      <button className="tb" onClick={updateNow} disabled={!!up} title="지금 바로 최신 버전으로 바꿔요">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3v4h-4" /></svg>{up || '업데이트'}
+      </button>
       <button className="tb" onClick={() => setAsking(true)}><SparkIcon />업데이트 요청하기</button>
       {desktop?.createShortcut && <button className="tb" onClick={shortcut}><DesktopIcon />바탕화면 바로가기</button>}
+      {desktop?.setWindow && (
+        <span className="tbwrap">
+          <button className={`tb ${win.pin || win.opacity < 1 ? 'on' : ''}`} onClick={(e) => { e.stopPropagation(); setWinMenu((x) => !x) }} title="맨 위에 고정, 투명하게">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><path d="M7 3h6l-1 5 3 3H5l3-3zM10 11v6" /></svg>{win.pin ? '고정됨' : '창'}
+          </button>
+          {winMenu && (
+            <div className="winmenu" onClick={(e) => e.stopPropagation()}>
+              <label className="wrow"><input type="checkbox" checked={win.pin} onChange={(e) => patch({ pin: e.target.checked })} />항상 맨 위에 고정</label>
+              <div className="wl">투명도</div>
+              <div className="seg">
+                {[[1, '선명'], [0.9, '90%'], [0.8, '80%'], [0.65, '65%']].map(([v, n]) => (
+                  <button key={v} className={win.opacity === v ? 'on' : ''} onClick={() => patch({ opacity: v })}>{n}</button>
+                ))}
+              </div>
+              <label className="wrow"><input type="checkbox" checked={win.dim} disabled={win.opacity === 1} onChange={(e) => patch({ dim: e.target.checked })} />다른 창 볼 때만 흐리게</label>
+            </div>
+          )}
+        </span>
+      )}
       <button className="tb" onClick={toggleTheme} title="화면 모드 바꾸기 (회색 → 밝게 → 어둡게)">
         {theme === 'light' ? <SunIcon /> : <MoonIcon />}{{ gray: '회색', light: '밝게', dark: '어둡게' }[theme]}
       </button>

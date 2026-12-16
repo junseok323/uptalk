@@ -14,8 +14,8 @@ import WhatsNew from './WhatsNew.jsx'
 import { UI_VERSION } from './changelog.js'
 import ProfileDialog from './ProfileDialog.jsx'
 import { EventDialog, CategoryDialog } from './EventDialog.jsx'
-import { useTaskAlarms, AlarmBar, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
-import { parseTask, dueLabel } from './taskmeta.js'
+import { useTaskAlarms, AlarmBar, AcceptBar, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
+import { parseTask, dueLabel, withState } from './taskmeta.js'
 
 export default function App() {
   const [session, setSession] = useState(undefined)
@@ -57,7 +57,7 @@ function Workspace({ me }) {
   useEffect(() => { setVersion(UI_VERSION) }, [])
 
   const live = useRef({})
-  live.current = { view, roomId, profiles, rooms, msgs }
+  live.current = { view, roomId, profiles, rooms, msgs, tasks }
   const fail = (e) => { if (e) setError(e.message || String(e)) }
 
   const myProfile = profiles[me.id]
@@ -213,6 +213,20 @@ function Workspace({ me }) {
           const pt = parseTask(p.new)
           desktop?.notify({ title: `${who}님이 ${pt.urgent ? '긴급 ' : ''}업무를 지시했어요`, body: pt.title + (pt.dueAt ? ` (${dueLabel(p.new)})` : ''), initial: pt.urgent ? '!' : (who || 'Q')[0], color: pt.urgent ? '#d93025' : d2?.color, ink: pt.urgent ? '#fff' : d2?.ink })
         }
+        // 업무 상태 변화 알림: 수락·완료(지시한 사람에게), 보완 요청(담당자에게)
+        if (p.eventType === 'UPDATE') {
+          const old = live.current.tasks.find((x) => x.id === p.new.id)
+          if (!old) return
+          const a = parseTask(old), b = parseTask(p.new)
+          const name = (id) => live.current.profiles[id]?.name || '동료'
+          if (p.new.created_by === me.id && p.new.assignee !== me.id) {
+            if (a.status === 'wait' && b.status !== 'wait') desktop?.notify({ title: `${name(p.new.assignee)}님이 업무를 수락했어요`, body: b.title, initial: '✓' })
+            if (!old.done && p.new.done) desktop?.notify({ title: `${name(p.new.assignee)}님이 업무를 끝냈어요`, body: `${b.title} · 확인해 주세요`, initial: '✓' })
+          }
+          if (p.new.assignee === me.id && p.new.created_by !== me.id && !a.rework && b.rework) {
+            desktop?.notify({ title: `${name(p.new.created_by)}님이 보완을 요청했어요`, body: b.title, initial: '!', color: '#d93025', ink: '#fff' })
+          }
+        }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, loadProfiles)
       .subscribe((status) => {
@@ -349,9 +363,19 @@ function Workspace({ me }) {
   const delCat = async (id) => { fail((await supabase.from('event_categories').delete().eq('id', id)).error); loadCats() }
   const delEvent = async (id) => { fail((await supabase.from('events').delete().eq('id', id)).error); loadEvents() }
   const addTask = async (t) => { fail((await supabase.from('tasks').insert({ ...t, created_by: me.id })).error); loadTasks() }
-  const toggleTask = async (t) => {
-    setTasks((all) => all.map((x) => (x.id === t.id ? { ...x, done: !x.done } : x)))
-    fail((await supabase.from('tasks').update({ done: !t.done }).eq('id', t.id)).error)
+  // 업무 상태: accept(수락) → done(완료, 확인 창) / undo(되돌리기) / check(지시자 확인) / rework(보완 요청)
+  const saveTask = async (t, patch, done = t.done) => {
+    const title = withState(t, patch)
+    setTasks((all) => all.map((x) => (x.id === t.id ? { ...x, title, done } : x)))
+    fail((await supabase.from('tasks').update({ title, done }).eq('id', t.id)).error)
+  }
+  const taskAction = (kind, t) => {
+    const name = parseTask(t).title
+    if (kind === 'accept') return saveTask(t, { a: new Date() })
+    if (kind === 'done') return setDialog({ type: 'confirm', title: '업무 완료', text: `"${name}" 업무를 완료로 표시할까요? 지시한 사람에게 알려요.`, ok: '완료', run: () => saveTask(t, { c: new Date(), f: false, ...(parseTask(t).acceptedAt ? {} : { a: new Date() }) }, true) })
+    if (kind === 'undo') return saveTask(t, { c: null, k: false }, false)
+    if (kind === 'check') return saveTask(t, { k: true })
+    if (kind === 'rework') return setDialog({ type: 'confirm', title: '보완 요청', text: `"${name}" 업무를 다시 담당자에게 돌려보낼까요?`, ok: '보완 요청', run: () => saveTask(t, { c: null, k: false, f: true }, false) })
   }
   const delTask = async (id) => { fail((await supabase.from('tasks').delete().eq('id', id)).error); loadTasks() }
 
@@ -373,8 +397,9 @@ function Workspace({ me }) {
     <div className="shell">
     <TopBar me={me} rooms={rooms} version={version} />
     <WhatsNew />
-    <AlarmBar me={me} alarms={alarms} onDismiss={dismissAlarm} onDone={(t) => !t.done && toggleTask(t)} />
+    <AlarmBar me={me} alarms={alarms} onDismiss={dismissAlarm} onDone={(t) => !t.done && taskAction('done', t)} />
     <NudgeBar nudges={calls.nudges} onOpen={openRoom} onClose={calls.dropNudge} />
+    <AcceptBar tasks={tasks.filter((t) => t.assignee === me.id && parseTask(t).status === 'wait')} profiles={profiles} onAccept={(t) => taskAction('accept', t)} />
     <CallStatus out={calls.outgoing} profiles={profiles} onClose={calls.clearOutgoing} />
     <CallOverlay calls={calls.incoming} profiles={profiles} onAnswer={calls.answer} />
     <div className={`app ${menuOpen ? 'open' : ''}`}>
@@ -384,7 +409,7 @@ function Workspace({ me }) {
         onNewRoom={(type) => setDialog({ type: 'room', roomType: type })}
         onNewDm={() => setDialog({ type: 'dm' })}
         onAddTask={() => setDialog({ type: 'task' })}
-        onToggleTask={toggleTask} onDelTask={delTask}
+        onTask={taskAction} onDelTask={delTask}
         online={online} onDmWith={openDm} onProfile={() => setDialog({ type: 'profile' })}
         onAssign={(uid) => setDialog({ type: 'task', assignee: uid })}
         onCall={(uid) => setDialog({ type: 'call', to: uid })}
