@@ -1,0 +1,18 @@
+{
+  "appId": "com.qm.uptalk",
+  "appName": "업무톡",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#1a1a1a"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_uptalk",
+      "iconColor": "#FFC000"
+    },
+    "SystemBars": {
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}

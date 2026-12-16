@@ -8,6 +8,8 @@ import Chat from './Chat.jsx'
 import Calendar from './Calendar.jsx'
 import { EventDialog, TaskDialog, RoomDialog } from './Dialogs.jsx'
 import UpdateBar from './UpdateBar.jsx'
+import Mobile, { useMobile } from './mobile/Mobile.jsx'
+import { notify, onScreen } from './platform.js'
 
 export default function App() {
   const [session, setSession] = useState(undefined)
@@ -47,6 +49,7 @@ function Workspace({ me }) {
   const [dialog, setDialog] = useState(null) // {type:'event'|'task'|'room', date?}
   const [menuOpen, setMenuOpen] = useState(false)
   const [error, setError] = useState('')
+  const mobile = useMobile()
 
   // 최신 값을 realtime 콜백에서 쓰기 위한 ref
   const live = useRef({})
@@ -96,12 +99,12 @@ function Workspace({ me }) {
         })
         if (m.user_id === me.id) return
         const { view, roomId, profiles, rooms } = live.current
-        const looking = view === 'chat' && roomId === m.room_id && document.hasFocus()
+        const looking = view === 'chat' && roomId === m.room_id && onScreen()
         if (!looking) {
           setUnread((u) => ({ ...u, [m.room_id]: (u[m.room_id] || 0) + 1 }))
           const who = profiles[m.user_id]?.name || '새 메시지'
           const room = rooms.find((r) => r.id === m.room_id)?.name || ''
-          desktop?.notify(`${who} · # ${room}`, m.event_id ? '일정을 공유했습니다' : m.body || '')
+          notify(`${who} · # ${room}`, m.event_id ? '일정을 공유했습니다' : m.body || '', { roomId: m.room_id })
         }
       })
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, ({ old }) => {
@@ -112,7 +115,7 @@ function Workspace({ me }) {
         loadTasks()
         if (p.eventType === 'INSERT' && p.new.assignee === me.id && p.new.created_by !== me.id) {
           const who = live.current.profiles[p.new.created_by]?.name || '동료'
-          desktop?.notify(`${who}님이 업무를 배정했어요`, p.new.title)
+          notify(`${who}님이 업무를 배정했어요`, p.new.title, { view: 'tasks' })
         }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms' }, loadRooms)
@@ -133,11 +136,12 @@ function Workspace({ me }) {
   // 보고 있는 방은 읽음 처리
   useEffect(() => {
     const clear = () => {
-      if (view === 'chat' && roomId && document.hasFocus()) setUnread((u) => (u[roomId] ? { ...u, [roomId]: 0 } : u))
+      if (view === 'chat' && roomId && onScreen()) setUnread((u) => (u[roomId] ? { ...u, [roomId]: 0 } : u))
     }
     clear()
     window.addEventListener('focus', clear)
-    return () => window.removeEventListener('focus', clear)
+    document.addEventListener('visibilitychange', clear)
+    return () => { window.removeEventListener('focus', clear); document.removeEventListener('visibilitychange', clear) }
   }, [view, roomId])
 
   const totalUnread = Object.values(unread).reduce((a, b) => a + b, 0)
@@ -174,6 +178,17 @@ function Workspace({ me }) {
 
   const room = rooms.find((r) => r.id === roomId)
   const go = (v, rid) => { setView(v); if (rid) setRoomId(rid); setMenuOpen(false) }
+
+  if (mobile) {
+    return (
+      <Mobile
+        me={me} profiles={profiles} rooms={rooms} msgs={msgs} events={events} tasks={tasks}
+        roomId={roomId} setRoomId={setRoomId} view={view} setView={setView} unread={unread}
+        calSel={calSel} setCalSel={setCalSel} dialog={dialog} setDialog={setDialog} error={error} setError={setError}
+        actions={{ send, addEvent, delEvent, addTask, toggleTask, delTask, addRoom }}
+      />
+    )
+  }
 
   return (
     <div className={`app ${menuOpen ? 'open' : ''}`}>

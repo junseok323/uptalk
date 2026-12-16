@@ -1,0 +1,102 @@
+name: 안드로이드 앱(APK) 만들기
+
+# main 에서 package.json 의 version 이 바뀌면 Windows 설치 파일과 함께 APK 도 같은 릴리스에 올린다.
+# claude/* 브랜치에 push 하면 시험용 APK 만 만들어 Actions 결과물(artifact)로 남긴다.
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['package.json', 'android/**', 'src/**', 'capacitor.config.json', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      IS_RELEASE: ${{ github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      # main 에서는 version 이 바뀐 push 일 때만 새로 만든다 (화면 코드만 바뀐 push 는 건너뜀)
+      - name: 새 버전인지 확인
+        id: ver
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "v=$V" >> "$GITHUB_OUTPUT"
+          if [ "$IS_RELEASE" = true ] && [ "${{ github.event_name }}" = push ] && git diff --quiet HEAD~1 HEAD -- package.json; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"; echo "version 이 그대로라 건너뜁니다"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.ver.outputs.skip != 'true'
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        if: steps.ver.outputs.skip != 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: 화면 빌드
+        if: steps.ver.outputs.skip != 'true'
+        run: |
+          npm ci
+          npx vite build
+          npx cap sync android
+
+      # 서명 키: 업데이트로 덮어 설치되려면 매번 같은 키여야 한다.
+      # 저장소 Settings > Secrets > Actions 의 ANDROID_KEYSTORE_BASE64 를 쓴다.
+      - name: 서명 키 준비
+        if: steps.ver.outputs.skip != 'true'
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/uptalk.jks"
+            echo "UPTALK_KEYSTORE_PASSWORD=${KS_PW:-uptalk-qm}" >> "$GITHUB_ENV"
+          elif [ "$IS_RELEASE" = true ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 비밀값이 없어 정식 APK 를 서명할 수 없습니다"; exit 1
+          else
+            # 시험용: 일회용 키 (정식 버전 위에 덮어 설치는 안 됨)
+            keytool -genkeypair -keystore "$RUNNER_TEMP/uptalk.jks" -alias uptalk -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass test-only -keypass test-only -dname "CN=uptalk test"
+            echo "UPTALK_KEYSTORE_PASSWORD=test-only" >> "$GITHUB_ENV"
+          fi
+          echo "UPTALK_KEYSTORE=$RUNNER_TEMP/uptalk.jks" >> "$GITHUB_ENV"
+
+      - name: APK 빌드
+        if: steps.ver.outputs.skip != 'true'
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/uptalk.apk"
+          ls -la "$GITHUB_WORKSPACE/uptalk.apk"
+
+      - name: 시험용 APK 보관
+        if: steps.ver.outputs.skip != 'true' && env.IS_RELEASE != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: uptalk-apk-test
+          path: uptalk.apk
+          retention-days: 14
+
+      - name: GitHub Releases 에 올리기 (직원 휴대폰은 여기서 받고 업데이트한다)
+        if: steps.ver.outputs.skip != 'true' && env.IS_RELEASE == 'true'
+        run: |
+          V="v${{ steps.ver.outputs.v }}"
+          # Windows 빌드와 동시에 릴리스를 만들 수 있으니 이미 있으면 그대로 쓴다
+          gh release view "$V" >/dev/null 2>&1 || gh release create "$V" --title "$V" --notes "업무톡 $V" || sleep 10
+          gh release upload "$V" uptalk.apk --clobber
