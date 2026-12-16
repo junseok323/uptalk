@@ -494,7 +494,7 @@ function Workspace({ me }) {
 
   return (
     <div className="shell">
-    <TopBar me={me} rooms={rooms} version={version} />
+    <TopBar me={me} rooms={rooms} version={version} msgs={msgs} reactions={reactions} profiles={profiles} loadMsgs={loadMsgs} onReact={react} isManager={isManager} />
     <WhatsNew />
     <AlarmBar me={me} alarms={alarms} onDismiss={dismissAlarm} onDone={(t) => !t.done && taskAction('done', t)} />
     <NudgeBar nudges={calls.nudges} onOpen={openRoom} onClose={calls.dropNudge} />

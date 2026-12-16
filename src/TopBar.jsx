@@ -8,10 +8,12 @@ import { SunIcon, MoonIcon, DesktopIcon, SparkIcon } from './Icons.jsx'
 export const REQUEST_ROOM = '업데이트 요구사항'
 
 // 창 맨 위 얇은 막대: 업데이트 요청, 바탕화면 바로가기, 화면 모드
-export default function TopBar({ me, rooms, version }) {
+export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, profiles = {}, loadMsgs, onReact, isManager }) {
   const [theme, toggleTheme] = useTheme()
   const [toast, setToast] = useState('')
   const [asking, setAsking] = useState(false)
+  const reqRoom = rooms.find((r) => r.name === REQUEST_ROOM && r.type === 'open')
+  useEffect(() => { if (asking && reqRoom) loadMsgs?.(reqRoom.id) }, [asking, reqRoom?.id]) // eslint-disable-line
   const say = (t) => { setToast(t); setTimeout(() => setToast(''), 3500) }
 
   // [업데이트] 버튼: 누르면 바로 최신 버전으로
@@ -44,6 +46,7 @@ export default function TopBar({ me, rooms, version }) {
     }
     const { error } = await supabase.from('messages').insert({ room_id: room.id, user_id: me.id, body: `[업데이트 요청] ${text}` })
     say(error ? '요청을 보내지 못했어요: ' + error.message : '요청을 보냈어요. 정리해서 반영할게요.')
+    loadMsgs?.(room.id)
   }
 
   return (
@@ -60,18 +63,42 @@ export default function TopBar({ me, rooms, version }) {
       <button className="tb" onClick={toggleTheme} title="화면 모드 바꾸기 (회색 → 밝게 → 어둡게)">
         {theme === 'light' ? <SunIcon /> : <MoonIcon />}{{ gray: '회색', light: '밝게', dark: '어둡게' }[theme]}
       </button>
-      {asking && <RequestDialog onClose={() => setAsking(false)} onSend={sendRequest} />}
+      {asking && <RequestDialog onClose={() => setAsking(false)} onSend={sendRequest} room={reqRoom} msgs={reqRoom ? msgs[reqRoom.id] : null}
+        reactions={reactions} profiles={profiles} me={me} isManager={isManager} onReact={onReact} />}
     </div>
   )
 }
 
-function RequestDialog({ onClose, onSend }) {
+// 요청 상태: 경영지원부가 반응으로 표시한다 (🔧 진행 중, ✅ 완료, ⏸ 보류, 없으면 접수)
+const STATUS = [['🔧', '진행 중'], ['✅', '완료'], ['⏸', '보류']]
+const PREFIX = '[업데이트 요청] '
+function RequestDialog({ onClose, onSend, msgs, reactions, profiles, me, isManager, onReact }) {
   const [text, setText] = useState('')
+  const list = (msgs || []).filter((m) => m.body?.startsWith(PREFIX)).slice().reverse()
+  const statusOf = (m) => STATUS.find(([e]) => (reactions[m.id] || []).some((r) => r.emoji === e)) || [null, '접수']
+  const setStatus = (m, e) => {
+    for (const [x] of STATUS) if (x !== e && (reactions[m.id] || []).some((r) => r.emoji === x && r.user_id === me.id)) onReact(m.id, x)
+    if (!(reactions[m.id] || []).some((r) => r.emoji === e && r.user_id === me.id)) onReact(m.id, e)
+  }
   return (
-    <Modal title="업데이트 요청하기" ok="보내기" onClose={onClose} onSubmit={() => (text.trim() ? onSend(text.trim()) : false)}>
+    <Modal wide title="업데이트 요청하기" ok="보내기" onClose={onClose} onSubmit={() => (text.trim() ? (onSend(text.trim()), setText(''), false) : false)}>
       <p className="muted small" style={{ margin: 0 }}>바꾸고 싶은 점, 불편한 점, 새로 있었으면 하는 기능을 적어 주세요. 모아서 정리한 뒤 업데이트에 반영해요.</p>
-      <textarea id="req-text" className="f" rows={5} autoFocus maxLength={1000} value={text} onChange={(e) => setText(e.target.value)}
+      <textarea id="req-text" className="f" rows={4} autoFocus maxLength={1000} value={text} onChange={(e) => setText(e.target.value)}
         placeholder="예: 캘린더에서 현장별로 색을 따로 보고 싶어요" />
+      <div className="reqs">
+        <span className="lbl">지금까지 들어온 요청 {list.length}건</span>
+        {!list.length && <p className="muted small">아직 요청이 없어요.</p>}
+        {list.map((m) => {
+          const [, st] = statusOf(m)
+          return (
+            <div key={m.id} className="req">
+              <span className={`rst s-${st}`}>{st}</span>
+              <span className="rtx">{m.body.slice(PREFIX.length)}<small>{profiles[m.user_id]?.name ?? ''} · {new Date(m.created_at).toLocaleDateString('ko-KR')}</small></span>
+              {isManager && <span className="rset">{STATUS.map(([e, n]) => <button type="button" key={e} className={st === n ? 'on' : ''} onClick={() => setStatus(m, e)}>{n}</button>)}</span>}
+            </div>
+          )
+        })}
+      </div>
     </Modal>
   )
 }
