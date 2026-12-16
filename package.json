@@ -1,0 +1,60 @@
+{
+  "name": "uptalk",
+  "productName": "업무톡",
+  "version": "0.1.0",
+  "description": "사내 업무 메신저: 채팅, 캘린더, 업무 리스트",
+  "main": "electron/main.cjs",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "dev:app": "concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
+    "build": "vite build",
+    "dist": "vite build && electron-builder --win",
+    "release": "node scripts/release.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.1",
+    "electron-updater": "6.8.11",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "6.3.1",
+    "concurrently": "^9.0.0",
+    "cross-env": "^10.0.0",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "vite": "8.4.4",
+    "wait-on": "^9.0.0"
+  },
+  "build": {
+    "appId": "com.company.uptalk",
+    "productName": "업무톡",
+    "artifactName": "uptalk-setup-${version}.${ext}",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "업무톡"
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://YOUR-PROJECT.supabase.co/storage/v1/object/public/releases"
+      }
+    ]
+  }
+}
