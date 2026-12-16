@@ -19,6 +19,14 @@ contextBridge.exposeInMainWorld('desktop', {
   setWindow: (o) => ipcRenderer.invoke('win:set', o), // { opacity, dim, pin }
   setOverlay: (o) => ipcRenderer.invoke('win:overlay', o),
   popout: (roomId) => ipcRenderer.invoke('win:popout', roomId), // 채팅방을 따로 띄우기
+  // 공지 확인 창: showNotice({id, roomId, title, body, author, at, important}), 창에서 [읽음]을 누르면 onNoticeAck(id)
+  showNotice: (n) => ipcRenderer.invoke('notice:show', n),
+  closeNotice: (id) => ipcRenderer.invoke('notice:close', id),
+  onNoticeAck: (cb) => {
+    const h = (_e, id) => cb(id)
+    ipcRenderer.on('notice-ack', h)
+    return () => ipcRenderer.removeListener('notice-ack', h)
+  },
   onUpdate: (cb) => {
     const h = (_e, data) => cb(data)
     ipcRenderer.on('update', h)

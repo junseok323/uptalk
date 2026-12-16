@@ -12,5 +12,5 @@ export const COLORS = [['#e0a100', '회의'], ['#3a3a3a', '업무'], ['#2f6fed',
 export const SOLO = typeof location !== 'undefined' ? decodeURIComponent((location.hash.match(/pop=([^&]+)/) || [])[1] || '') || null : null
 const rawDesktop = typeof window !== 'undefined' ? window.desktop : undefined
 export const desktop = rawDesktop && SOLO
-  ? { ...rawDesktop, notify: () => {}, badge: () => {}, onOpenRoom: () => () => {} }
+  ? { ...rawDesktop, notify: () => {}, badge: () => {}, onOpenRoom: () => () => {}, showNotice: () => {}, onNoticeAck: () => () => {} }
   : rawDesktop

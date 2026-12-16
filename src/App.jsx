@@ -14,6 +14,7 @@ import WhatsNew from './WhatsNew.jsx'
 import { UI_VERSION } from './changelog.js'
 import ProfileDialog from './ProfileDialog.jsx'
 import { EventDialog, CategoryDialog } from './EventDialog.jsx'
+import NoticeBoard, { ACK, pendingNotices, parseNotice, noticeTime, NoticePopup } from './Notice.jsx'
 import { useTaskAlarms, AlarmBar, AcceptBar, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
 import { parseTask, dueLabel, withState } from './taskmeta.js'
 
@@ -162,6 +163,7 @@ function Workspace({ me }) {
         const mentioned = myName && m.body?.includes('@' + myName)
         const repliedToMe = m.reply_to && Object.values(live.current.msgs || {}).flat().some((x) => x.id === m.reply_to && x.user_id === me.id)
         if (!(room && ['dm', 'project', 'notice'].includes(room.type)) && !mentioned && !repliedToMe) return
+        if (room?.type === 'notice' && desktop?.showNotice) return // 공지는 [읽음] 창으로 따로 띄운다
         const p = profiles[m.user_id]
         const d = deptOf(p)
         const where = room?.type === 'dm' ? '' : room?.type === 'notice' ? ` · [공지] ${room.name}` : ` · ${room?.name ?? ''}`
@@ -420,6 +422,26 @@ function Workspace({ me }) {
     }
     if (rows.length) supabase.from('room_members').upsert(rows, { onConflict: 'room_id,user_id', ignoreDuplicates: true }).then(() => {})
   }, [rooms, members, profiles, me.id])
+  // 공지: 공지방 글을 미리 불러와서, 아직 [읽음]을 안 누른 공지는 확인 창으로 띄운다
+  useEffect(() => { for (const r of rooms) if (r.type === 'notice' && !msgs[r.id]) loadMsgs(r.id) }, [rooms]) // eslint-disable-line
+  const pending = SOLO ? [] : pendingNotices(rooms, msgs, reactions, me.id)
+  const ackNotice = async (id) => {
+    desktop?.closeNotice?.(id)
+    if ((reactions[id] || []).some((x) => x.user_id === me.id && x.emoji === ACK)) return
+    setReactions((all) => ({ ...all, [id]: [...(all[id] || []), { message_id: id, user_id: me.id, emoji: ACK }] }))
+    fail((await supabase.from('message_reactions').insert({ message_id: id, user_id: me.id, emoji: ACK })).error)
+  }
+  const ackRef = useRef(ackNotice)
+  ackRef.current = ackNotice
+  useEffect(() => desktop?.onNoticeAck?.((id) => ackRef.current(Number(id) || id)), [])
+  const pendingKey = pending.map((m) => m.id).join(',')
+  useEffect(() => {
+    if (!desktop?.showNotice) return
+    for (const m of pending.slice(0, 3)) {
+      const n = parseNotice(m)
+      desktop.showNotice({ id: m.id, roomId: m.room_id, title: n.title, body: n.body, important: n.important, author: profiles[m.user_id]?.name || '', at: noticeTime(m.created_at) })
+    }
+  }, [pendingKey]) // eslint-disable-line
   const [alarms, dismissAlarm] = useTaskAlarms(me, tasks, profiles)
   const calls = useCalls(me, profiles)
   const openRoom = (rid) => { setView('chat'); setRoomId(rid); calls.dropNudge(rid) }
@@ -435,7 +457,13 @@ function Workspace({ me }) {
         </div>
         {error && <div className="err" role="alert">{error}<button onClick={() => setError('')} aria-label="닫기">×</button></div>}
         <main>
-          {room ? (
+          {room ? (room.type === 'notice' ? (
+            <NoticeBoard key={room.id} me={me} room={room} title={roomName(room)} msgs={msgs[roomId]} profiles={profiles}
+              members={roomMembers} memberCount={memberCount} canPost={canPost} canManage={canManage} reactions={reactions}
+              onMenu={() => {}} onPanel={() => {}} onSend={send}
+              onDelete={(id) => setDialog({ type: 'confirm', title: '공지 삭제', text: '이 공지를 지울까요?', ok: '삭제', run: () => delMsg(id) })}
+              onAck={ackNotice} onNudge={(to, m) => calls.nudge(to, room.id, roomName(room), parseNotice(m).title)} />
+          ) : (
             <Chat
               key={room.id}
               me={me} room={room} title={roomName(room)} msgs={msgs[roomId]} profiles={profiles} events={events}
@@ -446,7 +474,7 @@ function Workspace({ me }) {
               onOpenEvent={() => {}}
               onNudge={(to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '')}
             />
-          ) : <div className="center muted">불러오는 중…</div>}
+          )) : <div className="center muted">불러오는 중…</div>}
         </main>
         {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} date={dialog.date} cats={cats} profiles={profiles}
           rooms={rooms.filter((r) => r.type !== 'notice' || isManager)} roomId={roomId} roomName={roomName}
@@ -466,6 +494,7 @@ function Workspace({ me }) {
     <AcceptBar tasks={tasks.filter((t) => t.assignee === me.id && parseTask(t).status === 'wait')} profiles={profiles} onAccept={(t) => taskAction('accept', t)} />
     <CallStatus out={calls.outgoing} profiles={profiles} onClose={calls.clearOutgoing} />
     <CallOverlay calls={calls.incoming} profiles={profiles} onAnswer={calls.answer} />
+    {!desktop?.showNotice && <NoticePopup notices={pending} profiles={profiles} onAck={ackNotice} onOpen={openRoom} />}
     <div className={`app ${menuOpen ? 'open' : ''}`}>
       <Sidebar
         me={me} profiles={profiles} rooms={rooms} members={members} tasks={tasks} events={events}
@@ -483,7 +512,13 @@ function Workspace({ me }) {
       <main>
         <UpdateBar />
         {error && <div className="err" role="alert">{error}<button onClick={() => setError('')} aria-label="닫기">×</button></div>}
-        {view === 'chat' && room && (
+        {view === 'chat' && room && (room.type === 'notice' ? (
+            <NoticeBoard key={room.id} me={me} room={room} title={roomName(room)} msgs={msgs[roomId]} profiles={profiles}
+              members={roomMembers} memberCount={memberCount} canPost={canPost} canManage={canManage} reactions={reactions}
+              onMenu={() => setMenuOpen(true)} onPanel={() => setPanel((x) => !x)} onSend={send}
+              onDelete={(id) => setDialog({ type: 'confirm', title: '공지 삭제', text: '이 공지를 지울까요?', ok: '삭제', run: () => delMsg(id) })}
+              onAck={ackNotice} onNudge={(to, m) => calls.nudge(to, room.id, roomName(room), parseNotice(m).title)} />
+          ) : (
           <Chat
             key={room.id}
             me={me} room={room} title={roomName(room)} msgs={msgs[roomId]} profiles={profiles} events={events}
@@ -495,7 +530,7 @@ function Workspace({ me }) {
             onNudge={(to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '')}
             onPopout={desktop?.popout ? () => desktop.popout(room.id) : null}
           />
-        )}
+        ))}
         {view === 'chat' && !room && (
           <div className="center muted">
             <div style={{ textAlign: 'center' }}>

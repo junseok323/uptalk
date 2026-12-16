@@ -107,7 +107,7 @@ function createTray() {
 const SHELL_API = 2
 // 프로그램(electron/ 폴더) 자체를 바꿀 때만 올린다. 이 숫자가 올라간 릴리스만 설치 파일로 업데이트하고,
 // 나머지는 화면만 바꿔서 창이 닫히지 않는다.
-const SHELL_BUILD = 6
+const SHELL_BUILD = 7
 const UI_BASE = 'https://github.com/junseok323/uptalk/releases/latest/download/'
 const uiDir = () => path.join(app.getPath('userData'), 'ui')
 const newer = (a, b) => {
@@ -285,6 +285,55 @@ function openPopout(roomId) {
   if (DEV_URL) p.loadURL(DEV_URL + '#pop=' + roomId)
   else p.loadFile(uiFile(), { hash: 'pop=' + roomId })
 }
+// ---------- 공지 확인 창: "읽음"을 누를 때까지 화면 맨 위에 떠 있는다 ----------
+const noticeWins = new Map() // messageId -> BrowserWindow
+function layoutNotices() {
+  const wa = screen.getPrimaryDisplay().workArea
+  let i = 0
+  for (const w of noticeWins.values()) if (!w.isDestroyed()) { w.setPosition(wa.x + wa.width - 412, wa.y + 16 + i * 236); i++ }
+}
+function showNotice({ id, roomId, title, body, author, at, important }) {
+  id = String(id)
+  if (noticeWins.has(id) || noticeWins.size >= 3) return
+  const w = new BrowserWindow({
+    width: 396, height: 220, frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: false, show: false,
+    minimizable: false, maximizable: false, backgroundColor: '#26282c', title: '큐엠톡 공지', icon: icon(),
+    webPreferences: { sandbox: true, contextIsolation: true, javascript: true }
+  })
+  w.setAlwaysOnTop(true, 'screen-saver')
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+    *{box-sizing:border-box;margin:0}
+    body{font:13.5px/1.5 Pretendard,"Malgun Gothic",sans-serif;background:#26282c;color:#dcdde0;height:100vh;display:flex;flex-direction:column;
+      border:1px solid #43464d;border-top:4px solid ${important ? '#e5534b' : '#e8b100'};-webkit-app-region:drag;animation:in .3s ease-out}
+    @keyframes in{from{transform:translateY(-14px);opacity:0}}
+    .h{display:flex;align-items:center;gap:8px;padding:12px 16px 4px;font-size:12px;color:#9a9ca3}
+    .tag{font-weight:700;color:${important ? '#fff' : '#1e1e1e'};background:${important ? '#e5534b' : '#e8b100'};padding:0 6px}
+    .t{padding:2px 16px;font-size:16px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .b{padding:4px 16px;flex:1;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;white-space:pre-wrap;color:#c8c9cc}
+    .f{display:flex;gap:8px;padding:10px 16px 14px;-webkit-app-region:no-drag}
+    button{font:inherit;border:0;padding:7px 14px;cursor:pointer}
+    .ok{background:#e8b100;color:#1e1e1e;font-weight:700;flex:1}
+    .op{background:#36393f;color:#dcdde0}
+  </style></head><body>
+    <div class="h"><span class="tag">${important ? '중요 공지' : '공지'}</span><span>${esc(author)} · ${esc(at)}</span></div>
+    <div class="t">${esc(title)}</div>
+    <div class="b">${esc(body)}</div>
+    <div class="f"><button class="op" onclick="location.href='qmtalk://open'">내용 보기</button><button class="ok" onclick="location.href='qmtalk://ack'">읽음</button></div>
+  </body></html>`
+  w.webContents.on('will-navigate', (e, url) => {
+    e.preventDefault()
+    if (url.startsWith('qmtalk://ack')) { win?.webContents.send('notice-ack', id); w.close() }
+    else if (url.startsWith('qmtalk://open')) openRoom(roomId)
+  })
+  w.on('closed', () => { noticeWins.delete(id); layoutNotices() })
+  noticeWins.set(id, w)
+  layoutNotices()
+  w.once('ready-to-show', () => { w.showInactive(); w.flashFrame(true) })
+  w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
+}
+ipcMain.handle('notice:show', (_e, n) => showNotice(n || {}))
+ipcMain.handle('notice:close', (_e, id) => { const w = noticeWins.get(String(id)); if (w && !w.isDestroyed()) w.close() })
+
 ipcMain.handle('win:popout', (_e, roomId) => openPopout(String(roomId || '')))
 // 알림을 눌렀을 때: 따로 띄운 창이 있으면 그 창을, 없으면 메인 창에서 방을 연다
 function openRoom(roomId) {
