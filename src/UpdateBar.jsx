@@ -1,19 +1,5 @@
-import { useEffect, useState } from 'react'
-import { desktop } from './util.js'
-
-// 새 버전을 받는 중이거나 다 받았을 때만 위에 얇은 띠를 보여준다
+// 업데이트는 버튼 없이 알아서 적용된다 (안 쓰는 순간 화면 교체 또는 조용히 설치 후 다시 실행).
+// 그래서 화면에 따로 띄우는 것은 없다.
 export default function UpdateBar() {
-  const [u, setU] = useState(null)
-  useEffect(() => desktop?.onUpdate(setU), [])
-  if (!u || !['downloading', 'ready'].includes(u.state)) return null
-  return (
-    <div className="update">
-      {u.state === 'downloading'
-        ? <span>새 버전 받는 중{u.percent != null ? ` ${u.percent}%` : ''}…</span>
-        : <>
-            <span>새 버전 {u.version} 준비 완료</span>
-            <button className="btn small" onClick={() => desktop.installUpdate()}>지금 재시작해서 업데이트</button>
-          </>}
-    </div>
-  )
+  return null
 }
