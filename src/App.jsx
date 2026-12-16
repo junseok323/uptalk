@@ -247,12 +247,15 @@ function Workspace({ me }) {
     let ch, dead = false, retry
     const join = () => {
       if (dead) return
-      if (ch) supabase.removeChannel(ch)
-      ch = supabase.channel('online', { config: { presence: { key: me.id } } })
-      const sync = () => setOnline(new Set([me.id, ...Object.values(ch.presenceState()).flat().map((x) => x.user_id)]))
-      ch.on('presence', { event: 'sync' }, sync)
+      const old = ch
+      ch = null
+      if (old) supabase.removeChannel(old)
+      const c = ch = supabase.channel('online', { config: { presence: { key: me.id } } })
+      const sync = () => setOnline(new Set([me.id, ...Object.values(c.presenceState()).flat().map((x) => x.user_id)]))
+      c.on('presence', { event: 'sync' }, sync)
         .subscribe((s) => {
-          if (s === 'SUBSCRIBED') ch.track({ user_id: me.id, at: new Date().toISOString() })
+          if (c !== ch) return // 예전 연결의 알림은 무시
+          if (s === 'SUBSCRIBED') c.track({ user_id: me.id, at: new Date().toISOString() })
           if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED') { clearTimeout(retry); retry = setTimeout(join, 5000) }
         })
     }
