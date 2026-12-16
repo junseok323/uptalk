@@ -1,0 +1,77 @@
+// 업무 마감 시각과 긴급 여부.
+// DB 의 tasks 테이블은 마감을 날짜(due)로만 가지므로, 시각이 필요한 긴급 업무는
+// title 마지막 줄에 "⏱<ISO 시각>!" 를 붙여 저장한다 (! = 긴급). 날짜만 있는 업무는 그날 18시 마감으로 본다.
+import { pd, fmt } from './util.js'
+
+const META = /\n?⏱(\S+?)(!?)$/
+export const END_HOUR = 18
+
+export function parseTask(t) {
+  const m = (t.title || '').match(META)
+  const text = m ? t.title.slice(0, m.index) : (t.title || '')
+  const [title, ...rest] = text.split('\n')
+  let dueAt = null
+  if (m && !isNaN(Date.parse(m[1]))) dueAt = new Date(m[1])
+  else if (t.due) { dueAt = pd(t.due); dueAt.setHours(END_HOUR, 0, 0, 0) }
+  return { title, memo: rest.join(' '), dueAt, urgent: !!(m && m[2]) }
+}
+
+// 저장용 title 만들기 (긴급이면 시각을 붙인다)
+export function buildTitle(title, memo, dueAt, urgent) {
+  let s = title + (memo ? `\n${memo}` : '')
+  if (urgent && dueAt) s += `\n⏱${dueAt.toISOString()}!`
+  return s
+}
+
+const MIN = 60000, HOUR = 60 * MIN
+// 마감이 얼마나 다가왔나: null(여유) → warm → hot → fire → over(지남)
+export function urgency(t, now = Date.now()) {
+  if (t.done) return null
+  const { dueAt, urgent } = parseTask(t)
+  if (!dueAt) return null
+  const ms = dueAt - now
+  if (ms < 0) return 'over'
+  if (urgent) return ms <= 30 * MIN ? 'fire' : 'hot'
+  if (ms <= 2 * HOUR) return 'fire'
+  if (ms <= 6 * HOUR) return 'hot'
+  if (ms <= 24 * HOUR) return 'warm'
+  return null
+}
+
+const dur = (ms) => {
+  const m = Math.max(1, Math.round(ms / MIN))
+  if (m < 60) return `${m}분`
+  const h = Math.floor(m / 60)
+  if (h < 24) return m % 60 ? `${h}시간 ${m % 60}분` : `${h}시간`
+  return `${Math.floor(h / 24)}일`
+}
+const pad = (n) => String(n).padStart(2, '0')
+// "2시간 10분 남음", "15분 지남", "12월 18일 (금)"
+export function dueLabel(t, now = Date.now()) {
+  const { dueAt } = parseTask(t)
+  if (!dueAt) return ''
+  const ms = dueAt - now
+  if (t.done) return fmt(t.due || `${dueAt.getFullYear()}-${pad(dueAt.getMonth() + 1)}-${pad(dueAt.getDate())}`)
+  if (ms < 0) return `${dur(-ms)} 지남`
+  if (ms < 24 * HOUR) return `${dur(ms)} 남음`
+  return fmt(`${dueAt.getFullYear()}-${pad(dueAt.getMonth() + 1)}-${pad(dueAt.getDate())}`)
+}
+
+// 알림 시점 (마감 몇 분 전). 지난 뒤에는 긴급 30분, 보통 3시간마다 최대 4번 더 알린다
+const BEFORE = { urgent: [60, 30, 10, 0], normal: [24 * 60, 120, 30, 0] }
+const AFTER = { urgent: 30, normal: 180 }
+// 지금 시점에 해당하는 가장 최근 알림 단계 (없으면 null)
+export function alertStep(t, now = Date.now()) {
+  if (t.done) return null
+  const { dueAt, urgent } = parseTask(t)
+  if (!dueAt) return null
+  const left = (dueAt - now) / MIN
+  const kind = urgent ? 'urgent' : 'normal'
+  if (left < 0) {
+    const n = Math.floor(-left / AFTER[kind])
+    return n === 0 ? { key: 'due', left } : n <= 4 ? { key: `o${n}`, left } : null
+  }
+  const passed = BEFORE[kind].filter((b) => b > 0 && left <= b)
+  return passed.length ? { key: `b${Math.min(...passed)}`, left } : null
+}
+export const leftText = (left) => (left < 0 ? `마감이 ${dur(-left * MIN)} 지났어요` : `마감까지 ${dur(left * MIN)} 남았어요`)

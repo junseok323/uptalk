@@ -1,13 +1,17 @@
 import { supabase } from './supabase.js'
 import { ChatIcon, CalIcon, HashIcon, MegaIcon, UserIcon } from './Icons.jsx'
 import Avatar from './Avatar.jsx'
-import { fmt, today } from './util.js'
+import { today } from './util.js'
+import { parseTask, urgency, dueLabel } from './taskmeta.js'
 import { deptOf } from './config.js'
 import { useEffect, useState } from 'react'
 import mark from './qm-mark.png'
 
-export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, onNewRoom, onNewDm, onAddTask, onToggleTask, onDelTask, online, onDmWith, onProfile, onAssign }) {
+export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, onNewRoom, onNewDm, onAddTask, onToggleTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall }) {
   const T = today()
+  // 남은 시간 표시가 계속 줄어들도록 30초마다 다시 그린다
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => { const i = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(i) }, [])
   const [menu, setMenu] = useState(null) // {id, x, y} 접속 중 사람 오른쪽 클릭 메뉴
   useEffect(() => {
     if (!menu) return
@@ -18,7 +22,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
   const upcoming = events.filter((e) => e.date >= T).length
   const totalUnread = rooms.reduce((a, r) => a + (unread[r.id] || 0), 0)
   const mine = tasks.filter((t) => t.assignee === me.id)
-    .sort((a, b) => a.done - b.done || (a.due || '9').localeCompare(b.due || '9'))
+    .sort((a, b) => a.done - b.done || (parseTask(a).dueAt ?? Infinity) - (parseTask(b).dueAt ?? Infinity))
   const given = tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id && !t.done)
   const myProfile = profiles[me.id]
 
@@ -42,15 +46,16 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
   }
 
   const Task = ({ t, who }) => {
-    const late = !t.done && t.due && t.due < T
+    const { title, memo, urgent } = parseTask(t)
+    const lv = urgency(t, now)
     return (
-      <label className={`task ${t.done ? 'done' : ''}`}>
+      <label className={`task ${t.done ? 'done' : ''} ${lv ? 'lv-' + lv : ''}`}>
         <input type="checkbox" checked={t.done} onChange={() => onToggleTask(t)} />
         <span>
-          {t.title.split('\n')[0]}
-          {t.title.includes('\n') && <small>{t.title.split('\n').slice(1).join(' ')}</small>}
-          <small className={late ? 'late' : ''}>
-            {[who, t.due && fmt(t.due) + (late ? ' · 지남' : t.due === T ? ' · 오늘' : '')].filter(Boolean).join(' · ')}
+          {urgent && !t.done && <em className="tag-urgent">긴급</em>}{title}
+          {memo && <small>{memo}</small>}
+          <small>
+            {who && <>{who} · </>}<b className="cd">{dueLabel(t, now)}</b>
           </small>
         </span>
         <button className="x" aria-label="업무 삭제" onClick={(e) => { e.preventDefault(); onDelTask(t.id) }}>×</button>
@@ -82,8 +87,10 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
           <button key={p.id} className="nav person"
             onClick={(e) => { e.stopPropagation(); setMenu({ id: p.id, x: e.clientX, y: e.clientY }) }}
             onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenu({ id: p.id, x: e.clientX, y: e.clientY }) }}
-            title="누르거나 오른쪽 클릭: 업무 지시, 1:1 대화">
+            title="누르거나 오른쪽 클릭: 부르기, 업무 지시, 1:1 대화">
             <Avatar p={p} small online /><span className="nm">{p.name}{p.id === me.id ? ' (나)' : ''}</span><small>{deptOf(p)?.name}</small>
+            {p.id !== me.id && <span className="callbtn" role="button" tabIndex={0} title={`${p.name}님 부르기`}
+              onClick={(e) => { e.stopPropagation(); onCall(p.id) }}>부르기</span>}
           </button>
         ))}
       </div>
@@ -97,8 +104,9 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
       </>}
 
       {menu && (
-        <div className="ctx" role="menu" style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 110) }} onClick={(e) => e.stopPropagation()}>
+        <div className="ctx" role="menu" style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 150) }} onClick={(e) => e.stopPropagation()}>
           <div className="ctxh">{profiles[menu.id]?.name}{menu.id === me.id ? ' (나)' : ''}</div>
+          {menu.id !== me.id && <button role="menuitem" onClick={() => { onCall(menu.id); setMenu(null) }}>부르기</button>}
           <button role="menuitem" onClick={() => { onAssign(menu.id); setMenu(null) }}>{menu.id === me.id ? '내 업무 추가' : '업무 지시하기'}</button>
           {menu.id !== me.id && <button role="menuitem" onClick={() => { onDmWith(menu.id); setMenu(null) }}>1:1 대화</button>}
         </div>

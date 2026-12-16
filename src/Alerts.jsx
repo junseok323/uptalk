@@ -1,0 +1,229 @@
+// 마감 알림(긴급 업무)과 부르기(○○님이 사장실로 부릅니다)
+import { useEffect, useRef, useState } from 'react'
+import { supabase } from './supabase.js'
+import { desktop } from './util.js'
+import { deptOf } from './config.js'
+import { parseTask, alertStep, leftText } from './taskmeta.js'
+import { Modal } from './Dialogs.jsx'
+
+// 짧은 "띵동" 소리 (파일 없이 Web Audio 로)
+export function chime(times = 2) {
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)()
+    for (let i = 0; i < times; i++) {
+      const t = ac.currentTime + i * 0.32
+      const o = ac.createOscillator(), g = ac.createGain()
+      o.type = 'sine'; o.frequency.setValueAtTime(i % 2 ? 660 : 880, t)
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28)
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.3)
+    }
+    setTimeout(() => ac.close(), times * 400 + 200)
+  } catch {}
+}
+
+const SENT_KEY = 'qm-task-alerts'
+const loadSent = () => { try { return new Set(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')) } catch { return new Set() } }
+
+// 30초마다 내 업무 마감을 확인해서, 단계가 바뀔 때 한 번씩 알린다
+export function useTaskAlarms(me, tasks, profiles) {
+  const [alarms, setAlarms] = useState([]) // [{id, task, text, level}]
+  const live = useRef({ tasks, profiles })
+  live.current = { tasks, profiles }
+  useEffect(() => {
+    const tick = () => {
+      const { tasks, profiles } = live.current
+      const sent = loadSent()
+      const ids = new Set(tasks.map((t) => t.id))
+      const fresh = []
+      for (const t of tasks) {
+        if (t.done) continue
+        const mine = t.assignee === me.id
+        const gave = t.created_by === me.id && !mine
+        if (!mine && !gave) continue
+        const step = alertStep(t)
+        if (!step) continue
+        if (gave && step.key !== 'due') continue // 지시한 사람에게는 마감이 지났을 때 한 번만
+        const key = `${t.id}:${step.key}`
+        if (sent.has(key)) continue
+        sent.add(key)
+        fresh.push({ t, step, gave })
+      }
+      // 오래된 기록 정리
+      const keep = [...sent].filter((k) => ids.has(k.split(':')[0]))
+      try { localStorage.setItem(SENT_KEY, JSON.stringify(keep.slice(-400))) } catch {}
+      if (!fresh.length) return
+      const add = []
+      for (const { t, step, gave } of fresh.slice(0, 3)) {
+        const { title, urgent } = parseTask(t)
+        const over = step.left < 0
+        const head = gave
+          ? `${profiles[t.assignee]?.name ?? ''}님 업무 마감이 지났어요`
+          : `${urgent ? '긴급 업무 · ' : ''}${leftText(step.left)}`
+        const d = deptOf(profiles[t.created_by])
+        desktop?.notify({ title: head, body: title, initial: urgent || over ? '!' : '⏱', color: urgent || over ? '#d93025' : d?.color, ink: '#fff' })
+        if (step.key !== 'b1440') add.push({ id: `${t.id}:${step.key}`, task: t, head, title, level: urgent || over ? 'hot' : 'warm' })
+      }
+      if (add.length) {
+        chime(add.some((a) => a.level === 'hot') ? 3 : 1)
+        setAlarms((a) => [...add, ...a.filter((x) => !add.some((y) => y.task.id === x.task.id))].slice(0, 3))
+      }
+    }
+    const first = setTimeout(tick, 4000)
+    const i = setInterval(tick, 30000)
+    return () => { clearTimeout(first); clearInterval(i) }
+  }, [me.id])
+  // 끝낸 업무의 알림은 치운다
+  useEffect(() => { setAlarms((a) => a.filter((x) => tasks.some((t) => t.id === x.task.id && !t.done))) }, [tasks])
+  return [alarms, (id) => setAlarms((a) => a.filter((x) => x.id !== id))]
+}
+
+export function AlarmBar({ me, alarms, onDismiss, onDone }) {
+  if (!alarms.length) return null
+  return (
+    <div className="alarms" role="alert">
+      {alarms.map((a) => (
+        <div key={a.id} className={`alarm ${a.level}`}>
+          <span className="dot" aria-hidden />
+          <b>{a.head}</b><span className="at">{a.title}</span>
+          {a.task.assignee === me.id && <button className="ab" onClick={() => { onDone(a.task); onDismiss(a.id) }}>완료로 표시</button>}
+          <button className="ab ghost" onClick={() => onDismiss(a.id)}>닫기</button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// ── 부르기 ──────────────────────────────────────────
+// Supabase Realtime broadcast 로 주고받는다 (DB 저장 없음). 큐엠톡이 켜져 있으면(트레이 포함) 받는다.
+// 받침에 따라 '로' / '으로' (ㄹ 받침은 '로')
+export const ro = (w) => { const c = (w || '').trim().slice(-1).charCodeAt(0) - 0xac00; if (c < 0 || c > 11171) return '(으)로'; const j = c % 28; return j === 0 || j === 8 ? '로' : '으로' }
+const PLACES = ['사장실', '회의실', '내 자리', '현장 사무실']
+const ANSWERS = ['지금 갈게요', '확인했어요', '잠시 후 갈게요']
+
+export function useCalls(me, profiles) {
+  const [incoming, setIncoming] = useState([]) // 나를 부른 것들
+  const [outgoing, setOutgoing] = useState(null) // 내가 부른 것 {id, to, place, status}
+  const [nudges, setNudges] = useState([]) // "메시지 확인해 주세요" 다시 알림
+  const ch = useRef(null)
+  const live = useRef({ profiles })
+  live.current = { profiles }
+  useEffect(() => {
+    const c = supabase.channel('qm-calls', { config: { broadcast: { self: false, ack: true } } })
+    c.on('broadcast', { event: 'call' }, ({ payload: p }) => {
+      if (p.to !== me.id) return
+      setIncoming((x) => [p, ...x.filter((y) => y.from !== p.from)])
+      chime(4)
+    })
+    c.on('broadcast', { event: 'answer' }, ({ payload: p }) => {
+      if (p.to !== me.id) return
+      setOutgoing((o) => (o && o.id === p.id ? { ...o, status: p.status } : o))
+      const who = live.current.profiles[p.from]?.name ?? ''
+      desktop?.notify({ title: `${who}님: ${p.status}`, body: '부르기에 답했어요', initial: (who || 'Q')[0] })
+      chime(1)
+    })
+    c.on('broadcast', { event: 'nudge' }, ({ payload: p }) => {
+      if (!p.to?.includes(me.id)) return
+      const who = live.current.profiles[p.from]?.name ?? '동료'
+      desktop?.notify({ title: `${who}님이 메시지를 확인해 달래요`, body: `${p.room_name}: ${p.preview}`, roomId: p.room_id, initial: '!', color: '#d93025', ink: '#fff' })
+      setNudges((x) => [{ ...p, who }, ...x.filter((y) => y.room_id !== p.room_id)].slice(0, 3))
+      chime(2)
+    })
+    c.subscribe()
+    ch.current = c
+    return () => { supabase.removeChannel(c) }
+  }, [me.id])
+
+  // 답하기 전까지 창이 안 보이면 20초마다 다시 알림 (최대 6번)
+  useEffect(() => {
+    if (!incoming.length) return
+    let n = 0
+    const ping = () => {
+      const p = incoming[0], who = live.current.profiles[p.from]?.name ?? ''
+      desktop?.notify({ title: `${who}님이 ${p.place}${ro(p.place)} 부릅니다`, body: p.memo || '큐엠톡을 열어 답해 주세요', initial: '!', color: '#d93025', ink: '#fff' })
+    }
+    ping()
+    const i = setInterval(() => { if (++n >= 6) return clearInterval(i); if (document.hidden || !document.hasFocus()) { ping(); chime(2) } }, 20000)
+    return () => clearInterval(i)
+  }, [incoming])
+
+  const call = async (to, place, memo) => {
+    const p = { id: crypto.randomUUID(), from: me.id, to, place, memo, at: new Date().toISOString() }
+    setOutgoing({ ...p, status: '' })
+    const r = await ch.current?.send({ type: 'broadcast', event: 'call', payload: p })
+    if (r !== 'ok') setOutgoing({ ...p, status: '보내지 못했어요. 잠시 후 다시 해 주세요.' })
+    setTimeout(() => setOutgoing((o) => (o && o.id === p.id && !o.status ? { ...o, status: '아직 답이 없어요' } : o)), 60000)
+  }
+  const answer = (p, status) => {
+    ch.current?.send({ type: 'broadcast', event: 'answer', payload: { id: p.id, from: me.id, to: p.from, status } })
+    setIncoming((x) => x.filter((y) => y.id !== p.id))
+  }
+  const nudge = (to, room_id, room_name, preview) =>
+    ch.current?.send({ type: 'broadcast', event: 'nudge', payload: { id: crypto.randomUUID(), from: me.id, to, room_id, room_name, preview: (preview || '').slice(0, 80) } })
+  const dropNudge = (rid) => setNudges((x) => x.filter((y) => y.room_id !== rid))
+  return { incoming, outgoing, call, answer, clearOutgoing: () => setOutgoing(null), nudge, nudges, dropNudge }
+}
+
+export function CallDialog({ to, profiles, onClose, onCall }) {
+  const [place, setPlace] = useState(PLACES[0])
+  const [custom, setCustom] = useState('')
+  const [memo, setMemo] = useState('')
+  const where = custom.trim() || place
+  return (
+    <Modal title={`${profiles[to]?.name ?? ''}님 부르기`} ok="부르기" onClose={onClose} onSubmit={() => onCall(to, where, memo.trim())}>
+      <div>
+        <span className="lbl">어디로</span>
+        <div className="chips">
+          {PLACES.map((p) => <button type="button" key={p} className={`chip ${!custom.trim() && place === p ? 'on' : ''}`} onClick={() => { setPlace(p); setCustom('') }}>{p}</button>)}
+        </div>
+      </div>
+      <label>직접 쓰기 (선택)<input id="call-place" className="f" maxLength={30} value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="예: 2층 회의실" /></label>
+      <label>한마디 (선택)<input id="call-memo" className="f" maxLength={60} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="예: 보고서 들고 와 주세요" /></label>
+      <p className="muted small" style={{ margin: 0 }}>{profiles[to]?.name}님 화면에 "{where}{ro(where)} 부릅니다" 알림이 깜빡이며 떠요.</p>
+    </Modal>
+  )
+}
+
+export function CallOverlay({ calls, profiles, onAnswer }) {
+  if (!calls.length) return null
+  const p = calls[0], who = profiles[p.from]
+  return (
+    <div className="callwrap" role="alertdialog" aria-label="부르기">
+      <div className="callcard">
+        <div className="callhead">부르기</div>
+        <p className="callmsg"><b>{who?.name ?? '동료'}</b>님이 <b className="place">{p.place}</b>{ro(p.place)} 부릅니다</p>
+        {p.memo && <p className="callmemo">“{p.memo}”</p>}
+        <p className="muted small" style={{ margin: 0 }}>{deptOf(who) ? `${deptOf(who).name} · ` : ''}{new Date(p.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}</p>
+        <div className="callbtns">
+          {ANSWERS.map((a, i) => <button key={a} className={i ? 'btn ghost' : 'btn'} autoFocus={!i} onClick={() => onAnswer(p, a)}>{a}</button>)}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function CallStatus({ out, profiles, onClose }) {
+  if (!out) return null
+  return (
+    <div className={`callstatus ${out.status ? 'done' : ''}`} role="status">
+      <span>{profiles[out.to]?.name}님을 {out.place}{ro(out.place)} {out.status ? '불렀어요' : '부르는 중…'}</span>
+      {out.status && <b>{out.status}</b>}
+      <button onClick={onClose} aria-label="닫기">×</button>
+    </div>
+  )
+}
+
+export function NudgeBar({ nudges, onOpen, onClose }) {
+  if (!nudges.length) return null
+  return (
+    <div className="alarms" role="alert">
+      {nudges.map((n) => (
+        <div key={n.id} className="alarm hot">
+          <span className="dot" aria-hidden />
+          <b>{n.who}님이 메시지를 확인해 달래요</b><span className="at">{n.room_name} · {n.preview}</span>
+          <button className="ab" onClick={() => onOpen(n.room_id)}>보기</button>
+          <button className="ab ghost" onClick={() => onClose(n.room_id)}>닫기</button>
+        </div>
+      ))}
+    </div>
+  )
+}

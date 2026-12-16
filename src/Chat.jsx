@@ -19,7 +19,7 @@ function Body({ text, names, myName }) {
   })
 }
 
-export default function Chat({ me, room, title, msgs, profiles, events, members, memberCount, canPost, canManage, reactions, onMenu, onPanel, onSend, onEdit, onDelete, onPin, onReact, onEvent, onOpenEvent }) {
+export default function Chat({ me, room, title, msgs, profiles, events, members, memberCount, canPost, canManage, reactions, onMenu, onPanel, onSend, onEdit, onDelete, onPin, onReact, onEvent, onOpenEvent, onNudge }) {
   const [text, setText] = useState('')
   const [q, setQ] = useState('')
   const [searching, setSearching] = useState(false)
@@ -30,6 +30,7 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
   const [upload, setUpload] = useState(null) // 올리는 중인 파일 이름
   const [drag, setDrag] = useState(false)
   const [note, setNote] = useState('')
+  const [readers, setReaders] = useState(null) // 읽음 현황을 펼친 메시지 id
   const box = useRef(null)
   const ta = useRef(null)
   const fileIn = useRef(null)
@@ -98,8 +99,17 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
     setTimeout(() => { el?.focus(); if (el) el.selectionStart = el.selectionEnd = pos + em.length }, 0)
   }
 
-  const showReads = room.type === 'project' || room.type === 'dm'
-  const unreadBy = (m) => members.filter((x) => x.user_id !== m.user_id && new Date(x.last_read_at) < new Date(m.created_at)).length
+  // 읽음 현황: 방 멤버(부서가 있는 직원) 중 이 메시지 이후에 방을 읽지 않은 사람
+  const staff = members.filter((x) => deptOf(profiles[x.user_id]))
+  const unreadList = (m) => staff.filter((x) => x.user_id !== m.user_id && new Date(x.last_read_at) < new Date(m.created_at)).map((x) => x.user_id)
+  const readList = (m) => staff.filter((x) => x.user_id !== m.user_id && new Date(x.last_read_at) >= new Date(m.created_at)).map((x) => x.user_id)
+  const unreadBy = (m) => unreadList(m).length
+  useEffect(() => {
+    if (!readers) return
+    const off = () => setReaders(null)
+    window.addEventListener('click', off)
+    return () => window.removeEventListener('click', off)
+  }, [readers])
 
   const list = useMemo(() => {
     const all = msgs || []
@@ -155,7 +165,7 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
             const p = profiles[m.user_id]
             const ev = m.event_id && events.find((e) => e.id === m.event_id)
             const mine = m.user_id === me.id
-            const n = showReads && mine ? unreadBy(m) : 0
+            const n = unreadBy(m)
             const rx = reactions[m.id] || []
             const grouped = REACTS.concat([...new Set(rx.map((r) => r.emoji))].filter((e) => !REACTS.includes(e)))
               .map((e) => ({ e, who: rx.filter((r) => r.emoji === e).map((r) => r.user_id) })).filter((g) => g.who.length)
@@ -171,7 +181,18 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
                       <b>{p?.name ?? '알 수 없음'}</b>{deptOf(p) && <span className="dp">{deptOf(p).name}</span>}
                       <time>{q ? `${fmt(dk)} ` : ''}{hm(m.created_at)}</time>
                       {m.edited_at && <span className="dp">(수정됨)</span>}
-                      {n > 0 && <span className="rd" title={`${n}명이 아직 안 읽음`}>{n}</span>}
+                      {n > 0 && <button className="rd" title={`${n}명이 아직 안 읽음 · 눌러서 누가 안 읽었는지 보기`} onClick={(e) => { e.stopPropagation(); setReaders(readers === m.id ? null : m.id) }}>{n}</button>}
+                      {readers === m.id && (
+                        <div className="readers" onClick={(e) => e.stopPropagation()}>
+                          <div className="rh">안 읽음 {unreadList(m).length}명</div>
+                          <div className="rl">{unreadList(m).map((u) => <span key={u} className="who un"><Avatar p={profiles[u]} small />{profiles[u]?.name}</span>)}</div>
+                          {readList(m).length > 0 && <>
+                            <div className="rh">읽음 {readList(m).length}명</div>
+                            <div className="rl">{readList(m).map((u) => <span key={u} className="who"><Avatar p={profiles[u]} small />{profiles[u]?.name}</span>)}</div>
+                          </>}
+                          {onNudge && <button className="btn" onClick={() => { onNudge(unreadList(m), m); setReaders(null); flash('안 읽은 사람들에게 다시 알렸어요.') }}>안 읽은 {unreadList(m).length}명에게 다시 알리기</button>}
+                        </div>
+                      )}
                       <span className="tools" onClick={(e) => e.stopPropagation()}>
                         {canPost && <button className="ib xs" aria-label="답장" title="답장" onClick={() => { setReply(m); ta.current?.focus() }}><ReplyIcon /></button>}
                         <button className="ib xs" aria-label="반응" title="반응" onClick={() => setPicker(picker === m.id ? null : m.id)}><SmileIcon /></button>
