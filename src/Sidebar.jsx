@@ -6,7 +6,7 @@ import { deptOf } from './config.js'
 import { useTheme } from './theme.js'
 import mark from './qm-mark.png'
 
-export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, onNewRoom, onNewDm, onAddTask, onToggleTask, onDelTask }) {
+export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, onNewRoom, onNewDm, onAddTask, onToggleTask, onDelTask, online, onDmWith, onProfile }) {
   const T = today()
   const [theme, toggleTheme] = useTheme()
   const upcoming = events.filter((e) => e.date >= T).length
@@ -16,6 +16,8 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
   const given = tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id && !t.done)
   const myProfile = profiles[me.id]
 
+  const onlineList = Object.values(profiles).filter((p) => online.has(p.id) && deptOf(p))
+    .sort((a, b) => (a.id === me.id) - (b.id === me.id) || a.name.localeCompare(b.name, 'ko'))
   const notice = rooms.filter((r) => r.type === 'notice')
   const project = rooms.filter((r) => r.type === 'project' || r.type === 'open')
   const dms = rooms.filter((r) => r.type === 'dm')
@@ -24,7 +26,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
     let ic = icon
     if (r.type === 'dm') {
       const other = (members[r.id] || []).find((m) => m.user_id !== me.id)
-      ic = <Avatar p={profiles[other?.user_id]} small />
+      ic = <Avatar p={profiles[other?.user_id]} small online={online.has(other?.user_id)} />
     }
     return (
       <button className={`nav ${view === 'chat' && roomId === r.id ? 'on' : ''}`} onClick={() => go('chat', r.id)} title={r.description || ''}>
@@ -67,6 +69,15 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
       {dms.map((r) => <RoomBtn key={r.id} r={r} icon={<UserIcon />} />)}
       {!dms.length && <p className="empty">+ 를 눌러 대화를 시작하세요</p>}
 
+      <h2>접속 중 {onlineList.length}명</h2>
+      <div className="online">
+        {onlineList.map((p) => (
+          <button key={p.id} className="nav person" onClick={() => p.id !== me.id && onDmWith(p.id)} title={p.id === me.id ? '나' : `${p.name}님과 1:1 대화`}>
+            <Avatar p={p} small online /><span className="nm">{p.name}{p.id === me.id ? ' (나)' : ''}</span><small>{deptOf(p)?.name}</small>
+          </button>
+        ))}
+      </div>
+
       <h2>내 업무 <button onClick={onAddTask} aria-label="업무 추가">+</button></h2>
       {mine.length ? mine.map((t) => <Task key={t.id} t={t} who={t.created_by !== me.id ? `${profiles[t.created_by]?.name ?? ''} 지시` : ''} />)
         : <p className="empty">맡은 업무가 없어요</p>}
@@ -76,7 +87,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
       </>}
 
       <div className="me">
-        <Avatar p={myProfile} />
+        <button className="mebtn" onClick={onProfile} title="내 프로필, 사진 바꾸기"><Avatar p={myProfile} online /></button>
         <div className="who">{myProfile?.name ?? ''}<small>{deptOf(myProfile)?.name ?? ''}</small></div>
         <button className="ib side" onClick={toggleTheme} aria-label={theme === 'dark' ? '밝은 화면' : '어두운 화면'} title={theme === 'dark' ? '밝은 화면' : '어두운 화면'}>
           {theme === 'dark' ? <SunIcon /> : <MoonIcon />}

@@ -2,7 +2,7 @@ import Avatar from './Avatar.jsx'
 import { deptOf } from './config.js'
 
 // 오른쪽 방 정보: 멤버 목록, 초대, 내보내기, 이름 변경, 나가기, 삭제
-export default function RoomPanel({ me, room, title, profiles, members, isOwner, canManage, memberCount, onClose, onInvite, onKick, onEdit, onLeave, onDeleteRoom }) {
+export default function RoomPanel({ online, me, room, title, profiles, members, isOwner, canManage, memberCount, onClose, onInvite, onKick, onEdit, onLeave, onDeleteRoom }) {
   const everyone = room.type === 'notice' || room.type === 'open'
   const list = everyone
     ? Object.values(profiles).filter(deptOf).map((p) => ({ user_id: p.id, role: p.id === room.created_by ? 'owner' : 'member' }))
@@ -27,7 +27,7 @@ export default function RoomPanel({ me, room, title, profiles, members, isOwner,
           if (!p) return null
           return (
             <div key={m.user_id} className="mrow">
-              <Avatar p={p} />
+              <Avatar p={p} online={online.has(m.user_id)} />
               <span>{p.name}{m.user_id === me.id && ' (나)'}<small>{deptOf(p)?.name}{m.role === 'owner' && room.type !== 'dm' ? ' · 방장' : ''}</small></span>
               {isOwner && !everyone && room.type !== 'dm' && m.user_id !== me.id && <button className="link" onClick={() => onKick(m.user_id)}>내보내기</button>}
             </div>

@@ -9,6 +9,7 @@ import Calendar from './Calendar.jsx'
 import RoomPanel from './RoomPanel.jsx'
 import { EventDialog, TaskDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog } from './Dialogs.jsx'
 import UpdateBar from './UpdateBar.jsx'
+import ProfileDialog from './ProfileDialog.jsx'
 
 export default function App() {
   const [session, setSession] = useState(undefined)
@@ -43,6 +44,7 @@ function Workspace({ me }) {
   const [panel, setPanel] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [error, setError] = useState('')
+  const [online, setOnline] = useState(new Set())
 
   const live = useRef({})
   live.current = { view, roomId, profiles, rooms }
@@ -170,6 +172,15 @@ function Workspace({ me }) {
 
   useEffect(() => { if (roomId && !msgs[roomId]) loadMsgs(roomId) }, [roomId, msgs, loadMsgs])
 
+  // 접속 중인 사람 (Realtime Presence, 휴대폰 앱과 같은 채널)
+  useEffect(() => {
+    const ch = supabase.channel('online', { config: { presence: { key: me.id } } })
+    const sync = () => setOnline(new Set(Object.values(ch.presenceState()).flat().map((x) => x.user_id)))
+    ch.on('presence', { event: 'sync' }, sync)
+      .subscribe((s) => { if (s === 'SUBSCRIBED') ch.track({ user_id: me.id, at: new Date().toISOString() }) })
+    return () => { supabase.removeChannel(ch) }
+  }, [me.id])
+
   // 보고 있는 방은 읽음 처리
   useEffect(() => {
     const check = () => { if (view === 'chat' && roomId && document.hasFocus()) markRead(roomId) }
@@ -264,6 +275,7 @@ function Workspace({ me }) {
         onNewDm={() => setDialog({ type: 'dm' })}
         onAddTask={() => setDialog({ type: 'task' })}
         onToggleTask={toggleTask} onDelTask={delTask}
+        online={online} onDmWith={openDm} onProfile={() => setDialog({ type: 'profile' })}
       />
       <div className="scrim" onClick={() => setMenuOpen(false)} />
       <main>
@@ -304,7 +316,7 @@ function Workspace({ me }) {
       </main>
       {panel && view === 'chat' && room && (
         <RoomPanel
-          me={me} room={room} title={roomName(room)} profiles={profiles} members={roomMembers} msgs={msgs[roomId] || []}
+          me={me} room={room} title={roomName(room)} profiles={profiles} members={roomMembers} msgs={msgs[roomId] || []} online={online}
           isOwner={isOwner} canManage={canManage} memberCount={memberCount}
           onClose={() => setPanel(false)}
           onInvite={() => setDialog({ type: 'invite' })}
@@ -321,6 +333,7 @@ function Workspace({ me }) {
       {dialog?.type === 'dm' && <DmDialog me={me} profiles={profiles} onClose={close} onSave={openDm} />}
       {dialog?.type === 'invite' && <InviteDialog profiles={profiles} exclude={roomMembers.map((m) => m.user_id)} onClose={close} onSave={invite} />}
       {dialog?.type === 'edit' && room && <EditRoomDialog room={room} onClose={close} onSave={editRoom} />}
+      {dialog?.type === 'profile' && <ProfileDialog me={me} profile={myProfile} onClose={close} onSaved={loadProfiles} />}
       {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
     </div>
   )
