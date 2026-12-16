@@ -18,7 +18,7 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
-      - name: 'android' 릴리스에 올리기
+      - name: android 릴리스에 올리기
         run: |
           V=$(cat release-apk/version.txt)
           gh release view android >/dev/null 2>&1 || gh release create android --prerelease --target "$GITHUB_SHA" --title "큐엠톡 안드로이드 v$V" --notes "큐엠톡 안드로이드 앱. 휴대폰에서 uptalk.apk 를 받아 설치하세요."
