@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase.js'
 import { notify } from './platform.js'
 import { deptOf } from './config.js'
-import { parseTask, alertStep, leftText } from './taskmeta.js'
+import { parseTask, alertStep, leftText, dueLabel } from './taskmeta.js'
 import { Modal } from './Dialogs.jsx'
 
 // 짧은 "띵동" 소리 (파일 없이 Web Audio 로)
@@ -40,6 +40,10 @@ export function useTaskAlarms(me, tasks, profiles) {
         const mine = t.assignee === me.id
         const gave = t.created_by === me.id && !mine
         if (!mine && !gave) continue
+        if (gave && parseTask(t).status === 'wait' && Date.now() - new Date(t.created_at) > 30 * 60000 && !sent.has(`${t.id}:na`)) {
+          sent.add(`${t.id}:na`)
+          desktop?.notify({ title: `${profiles[t.assignee]?.name ?? ''}님이 아직 업무를 수락하지 않았어요`, body: parseTask(t).title, initial: '!' })
+        }
         const step = alertStep(t)
         if (!step) continue
         if (gave && step.key !== 'due') continue // 지시한 사람에게는 마감이 지났을 때 한 번만
@@ -224,6 +228,26 @@ export function NudgeBar({ nudges, onOpen, onClose }) {
           <button className="ab ghost" onClick={() => onClose(n.room_id)}>닫기</button>
         </div>
       ))}
+    </div>
+  )
+}
+
+// 지시받고 아직 수락하지 않은 업무: 수락할 때까지 맨 위에 남는다
+export function AcceptBar({ tasks, profiles, onAccept }) {
+  if (!tasks.length) return null
+  return (
+    <div className="alarms" role="alert">
+      {tasks.slice(0, 3).map((t) => {
+        const pt = parseTask(t)
+        return (
+          <div key={t.id} className={`alarm ${pt.urgent ? 'hot' : ''}`}>
+            <span className="dot" aria-hidden />
+            <b>{profiles[t.created_by]?.name ?? '동료'}님이 {pt.urgent ? '긴급 ' : ''}업무를 지시했어요</b>
+            <span className="at">{pt.title} · {dueLabel(t)}</span>
+            <button className="ab" onClick={() => onAccept(t)}>수락</button>
+          </div>
+        )
+      })}
     </div>
   )
 }

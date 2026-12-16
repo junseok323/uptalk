@@ -14,6 +14,10 @@ contextBridge.exposeInMainWorld('desktop', {
   createShortcut: () => ipcRenderer.invoke('shortcut:create'),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
+  updateNow: () => ipcRenderer.invoke('update:now'),
+  frameless: true, // 맨 위 막대가 제목 표시줄 (오른쪽 138px 에 창 버튼)
+  setWindow: (o) => ipcRenderer.invoke('win:set', o), // { opacity, dim, pin }
+  setOverlay: (o) => ipcRenderer.invoke('win:overlay', o),
   onUpdate: (cb) => {
     const h = (_e, data) => cb(data)
     ipcRenderer.on('update', h)

@@ -3,17 +3,48 @@
 // title 마지막 줄에 "⏱<ISO 시각>!" 를 붙여 저장한다 (! = 긴급). 날짜만 있는 업무는 그날 18시 마감으로 본다.
 import { pd, fmt } from './util.js'
 
+// 진행 상태는 마지막 줄 "⁂a=<수락시각>,c=<완료시각>,f=1(보완 요청),k=1(지시자 확인)" 에 둔다 (시각은 초 단위 36진수)
+const STATE = /\n⁂([^\n]*)$/
 const META = /\n?⏱(\S+?)(!?)$/
 export const END_HOUR = 18
+const enc = (d) => Math.floor(d / 1000).toString(36)
+const dec = (v) => (v && v !== '1' ? new Date(parseInt(v, 36) * 1000) : null)
+
+function split(raw) {
+  let rest = raw || '', st = {}
+  const sm = rest.match(STATE)
+  if (sm) { rest = rest.slice(0, sm.index); for (const kv of sm[1].split(',')) { const [k, v] = kv.split('='); if (k) st[k] = v ?? '1' } }
+  const m = rest.match(META)
+  const text = m ? rest.slice(0, m.index) : rest
+  return { text, due: m ? m[0].replace(/^\n/, '') : '', st }
+}
 
 export function parseTask(t) {
-  const m = (t.title || '').match(META)
-  const text = m ? t.title.slice(0, m.index) : (t.title || '')
+  const { text, due, st } = split(t.title)
+  const m = due.match(/⏱(\S+?)(!?)$/)
   const [title, ...rest] = text.split('\n')
   let dueAt = null
   if (m && !isNaN(Date.parse(m[1]))) dueAt = new Date(m[1])
   else if (t.due) { dueAt = pd(t.due); dueAt.setHours(END_HOUR, 0, 0, 0) }
-  return { title, memo: rest.join(' '), dueAt, urgent: !!(m && m[2]) }
+  const self = !t.created_by || t.created_by === t.assignee
+  const acceptedAt = dec(st.a) || (self ? new Date(t.created_at || Date.now()) : null)
+  return {
+    title, memo: rest.join(' '), dueAt, urgent: !!(m && m[2]),
+    self, acceptedAt, completedAt: dec(st.c), rework: st.f === '1', checked: st.k === '1',
+    status: t.done ? 'done' : acceptedAt ? 'doing' : 'wait'
+  }
+}
+
+// 상태 바꾸기: patch = { a: Date|null, c: Date|null, f: bool, k: bool }
+export function withState(t, patch) {
+  const { text, due, st } = split(t.title)
+  const n = { ...st }
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === null || v === false || v === undefined) delete n[k]
+    else n[k] = v === true ? '1' : enc(v)
+  }
+  const line = Object.entries(n).map(([k, v]) => `${k}=${v}`).join(',')
+  return text + (due ? `\n${due}` : '') + (line ? `\n⁂${line}` : '')
 }
 
 // 저장용 title 만들기 (긴급이면 시각을 붙인다)

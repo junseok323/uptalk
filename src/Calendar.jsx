@@ -3,7 +3,7 @@ import { WD, addDays, ds, fmt, pd, today } from './util.js'
 import Avatar from './Avatar.jsx'
 
 // 구글 캘린더처럼: 왼쪽 분류 목록(켜고 끄기·추가), 가운데 월/주 보기, 오른쪽 선택한 날 일정
-export default function Calendar({ me, events, cats, profiles, isManager, sel, setSel, onAdd, onEdit, onDel, onNewCat, onEditCat }) {
+export default function Calendar({ me, events, cats, profiles, isManager, sel, setSel, onAdd, onEdit, onDel, onNewCat, onEditCat, onDelCat }) {
   const T = today()
   const S = sel || T
   const [mode, setMode] = useState('month')
@@ -56,10 +56,17 @@ export default function Calendar({ me, events, cats, profiles, isManager, sel, s
         <h4>업무 분류</h4>
         {cats ? <>
           {cats.map((c) => (
-            <div key={c.id} className="cat" title={(c.created_by === me.id || isManager) ? '더블클릭해서 이름·색 바꾸기' : ''}
+            <div key={c.id} className="cat" title={(c.created_by === me.id || isManager) ? '더블클릭하거나 연필을 눌러 이름·색 바꾸기' : ''}
               onDoubleClick={() => { if (c.created_by === me.id || isManager) onEditCat(c) }}>
               <label className="inline"><input type="checkbox" checked={!hidden.has(c.id)} onChange={() => toggle(c.id)} style={{ accentColor: c.color }} /> <i style={{ background: c.color }} />{c.name}</label>
-              {(c.created_by === me.id || isManager) && <button className="link xs" onClick={() => onEditCat(c)}>수정</button>}
+              {(c.created_by === me.id || isManager) && <span className="catacts">
+                <button className="ib xs" title="이름·색 바꾸기" aria-label={`${c.name} 수정`} onClick={() => onEditCat(c)}>
+                  <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 16h3l8-8-3-3-8 8zM11 6l3 3" /></svg>
+                </button>
+                <button className="ib xs" title="분류 지우기" aria-label={`${c.name} 지우기`} onClick={() => onDelCat(c)}>
+                  <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M5 6h10M8 6V4h4v2M6 6l1 10h6l1-10" /></svg>
+                </button>
+              </span>}
             </div>
           ))}
           <button className="link" onClick={onNewCat}>+ 분류 추가</button>

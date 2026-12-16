@@ -7,7 +7,7 @@ import { deptOf } from './config.js'
 import { useEffect, useState } from 'react'
 import mark from './qm-mark.png'
 
-export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, onNewRoom, onNewDm, onAddTask, onToggleTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall }) {
+export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall }) {
   const T = today()
   // 남은 시간 표시가 계속 줄어들도록 30초마다 다시 그린다
   const [now, setNow] = useState(Date.now())
@@ -23,7 +23,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
   const totalUnread = rooms.reduce((a, r) => a + (unread[r.id] || 0), 0)
   const mine = tasks.filter((t) => t.assignee === me.id)
     .sort((a, b) => a.done - b.done || (parseTask(a).dueAt ?? Infinity) - (parseTask(b).dueAt ?? Infinity))
-  const given = tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id && !t.done)
+  const given = tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id && !(t.done && parseTask(t).checked))
   const myProfile = profiles[me.id]
 
   const onlineList = Object.values(profiles).filter((p) => online.has(p.id) && deptOf(p))
@@ -45,21 +45,40 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
     )
   }
 
-  const Task = ({ t, who }) => {
-    const { title, memo, urgent } = parseTask(t)
+  // 업무 한 줄. 체크박스 대신 상태에 맞는 버튼 (수락 → 완료). 지시한 사람은 수락·완료 여부를 본다
+  const hm2 = (d) => d && `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  const Task = ({ t, who, gave }) => {
+    const pt = parseTask(t)
     const lv = urgency(t, now)
+    const late = lv === 'over'
+    let state
+    if (gave) {
+      state = pt.status === 'wait' ? <span className={`st ${late || now - new Date(t.created_at) > 30 * 60000 ? 'bad' : 'wait'}`}>수락 전</span>
+        : pt.status === 'doing' ? <span className="st ok">수락 {hm2(pt.acceptedAt)}</span>
+          : <span className="st done">완료 {hm2(pt.completedAt)}</span>
+    } else {
+      state = pt.status === 'wait' ? <span className="st wait">수락 대기</span>
+        : pt.status === 'done' ? <span className="st done">완료</span>
+          : pt.rework ? <span className="st bad">보완 요청</span> : null
+    }
     return (
-      <label className={`task ${t.done ? 'done' : ''} ${lv ? 'lv-' + lv : ''}`}>
-        <input type="checkbox" checked={t.done} onChange={() => onToggleTask(t)} />
-        <span>
-          {urgent && !t.done && <em className="tag-urgent">긴급</em>}{title}
-          {memo && <small>{memo}</small>}
-          <small>
-            {who && <>{who} · </>}<b className="cd">{dueLabel(t, now)}</b>
-          </small>
+      <div className={`task ${t.done ? 'done' : ''} ${lv ? 'lv-' + lv : ''}`}>
+        <span className="tbody">
+          <span className="tt">{pt.urgent && !t.done && <em className="tag-urgent">긴급</em>}{pt.title}</span>
+          {pt.memo && <small>{pt.memo}</small>}
+          <small>{state}{who && <>{who} · </>}<b className="cd">{dueLabel(t, now)}</b></small>
+          <span className="tacts">
+            {!gave && pt.status === 'wait' && <button className="ta pri" onClick={() => onTask('accept', t)}>수락</button>}
+            {!gave && pt.status === 'doing' && <button className="ta" onClick={() => onTask('done', t)}>완료</button>}
+            {!gave && pt.status === 'done' && <button className="ta ghost" onClick={() => onTask('undo', t)}>되돌리기</button>}
+            {gave && pt.status === 'done' && <>
+              <button className="ta pri" onClick={() => onTask('check', t)}>확인</button>
+              <button className="ta ghost" onClick={() => onTask('rework', t)}>보완 요청</button>
+            </>}
+          </span>
         </span>
-        <button className="x" aria-label="업무 삭제" onClick={(e) => { e.preventDefault(); onDelTask(t.id) }}>×</button>
-      </label>
+        {(t.created_by === me.id) && <button className="x" aria-label="업무 삭제" onClick={() => onDelTask(t.id)}>×</button>}
+      </div>
     )
   }
 
@@ -100,7 +119,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
         : <p className="empty">맡은 업무가 없어요</p>}
       {given.length > 0 && <>
         <h2>내가 지시한 업무</h2>
-        {given.map((t) => <Task key={t.id} t={t} who={`담당 ${profiles[t.assignee]?.name ?? ''}`} />)}
+        {given.map((t) => <Task key={t.id} t={t} gave who={`담당 ${profiles[t.assignee]?.name ?? ''}`} />)}
       </>}
 
       {menu && (

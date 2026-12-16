@@ -60,10 +60,11 @@ aside h2 button:hover{background:var(--side-hov);color:#fff}
 .n{margin-left:auto;background:var(--acc);color:var(--on-acc);font-size:12px;padding:0 6px;font-weight:600;border-radius:var(--r2);line-height:18px}
 .n.soft{background:var(--side-hov);color:var(--side-mute)}
 .nav.on .n{background:var(--acc);color:var(--on-acc)}
-.task{display:flex;align-items:flex-start;gap:8px;padding:6px 10px;font-size:14px;cursor:pointer}
+.task{display:flex;align-items:flex-start;gap:8px;padding:7px 10px;font-size:14px}
 .task:hover{background:var(--side-hov)}
 .task input{width:16px;height:16px;margin:2px 0 0;accent-color:var(--acc);flex:none}
-.task.done>span{text-decoration:line-through;color:var(--side-mute)}
+.tbody{flex:1;display:grid;gap:1px}
+.task.done .tt{text-decoration:line-through;color:var(--side-mute)}
 .task small{display:block;color:var(--side-mute);font-size:12.5px}
 .task small.late{color:var(--acc)}
 .task .x{margin-left:auto;color:var(--side-mute);opacity:0;width:22px}
@@ -358,3 +359,31 @@ header .sp,.btn.sp{flex:none}
 .callstatus span{flex:1}
 .callstatus.done b{color:var(--acc-ink)}
 .callstatus button{color:var(--mute);font-size:18px;width:26px}
+
+/* ── 업무 상태 ── */
+.st{display:inline-block;font-size:11px;font-weight:600;padding:0 5px;margin-right:6px;line-height:16px;border:1px solid var(--side-line)}
+.st.wait{color:var(--acc);border-color:var(--acc)}
+.st.ok{color:#6cc68f;border-color:#6cc68f80}
+.st.done{color:var(--side-mute)}
+.st.bad{color:#fff;background:#e5534b;border-color:#e5534b}
+.tacts{display:flex;gap:4px;margin-top:3px}
+.tacts:empty{display:none}
+.ta{font-size:12px;padding:2px 10px;border:1px solid var(--side-line);color:var(--side-ink)}
+.ta:hover{background:var(--side-hov)}
+.ta.pri{background:var(--acc);color:var(--on-acc);border-color:var(--acc);font-weight:600}
+.ta.ghost{border-color:transparent;color:var(--side-mute)}
+
+/* ── 제목 표시줄 겸 맨 위 막대 ── */
+.topbar{-webkit-app-region:drag;user-select:none}
+.topbar button,.topbar .tbwrap,.topbar .tb-toast,.winmenu{-webkit-app-region:no-drag}
+.topbar.frameless{padding-right:146px}
+.tb.on{color:var(--acc)}
+.tbwrap{position:relative;display:flex}
+.winmenu{position:absolute;top:30px;right:0;z-index:40;width:230px;background:var(--bg);color:var(--ink);border:1px solid var(--line);box-shadow:var(--shadow);padding:10px 12px;display:grid;gap:8px;font-size:13px}
+.winmenu .wrow{display:flex;align-items:center;gap:8px;cursor:pointer}
+.winmenu .wrow input{accent-color:var(--acc);width:15px;height:15px}
+.winmenu .wl{color:var(--mute);font-size:12px}
+.winmenu .seg{display:flex}
+.winmenu .seg button{flex:1;padding:4px 0;border:1px solid var(--line);font-size:12.5px}
+.catacts{display:flex;gap:2px;opacity:.35}
+.cat:hover .catacts,.catacts:focus-within{opacity:1}
