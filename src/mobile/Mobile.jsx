@@ -2,8 +2,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { supabase } from '../supabase.js'
 import Avatar from '../Avatar.jsx'
-import { CalIcon, ChatIcon, SendIcon } from '../Icons.jsx'
-import { EventDialog, TaskDialog, RoomDialog } from '../Dialogs.jsx'
+import RoomPanel from '../RoomPanel.jsx'
+import { CalIcon, ChatIcon, SendIcon, SearchIcon, UsersIcon, PinIcon, MegaIcon, UserIcon, SunIcon, MoonIcon } from '../Icons.jsx'
+import { useTheme } from '../theme.js'
 import { WD, addDays, ds, fmt, hm, pd, today } from '../util.js'
 import { deptOf } from '../config.js'
 import { APK_URL, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl } from '../platform.js'
@@ -20,9 +21,10 @@ export function useMobile() {
   return isAndroid || narrow
 }
 
-const TaskIcon = () => <svg fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 20 20" width="22" height="22"><rect x="3" y="3" width="14" height="14" rx="3" /><path d="M6.5 10l2.5 2.5 4.5-5" /></svg>
+const TaskIcon = () => <svg fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 20 20" width="22" height="22"><rect x="3" y="3" width="14" height="14" /><path d="M6.5 10l2.5 2.5 4.5-5" /></svg>
 const MoreIcon = () => <svg fill="currentColor" viewBox="0 0 20 20" width="22" height="22"><circle cx="4.5" cy="10" r="1.8" /><circle cx="10" cy="10" r="1.8" /><circle cx="15.5" cy="10" r="1.8" /></svg>
 const BackIcon = () => <svg fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 20 20" width="22" height="22"><path d="M12.5 4L6.5 10l6 6" /></svg>
+const TYPE_LABEL = { notice: '공지방', open: '전체 대화방', project: '프로젝트·현장', dm: '1:1 대화' }
 const PlusIcon = () => <svg fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 20 20" width="22" height="22"><path d="M10 4v12M4 10h12" /></svg>
 
 const when = (iso) => {
@@ -32,25 +34,30 @@ const when = (iso) => {
 }
 
 export default function Mobile(p) {
-  const { me, rooms, msgs, roomId, setRoomId, setView, unread, dialog, setDialog, error, setError, actions } = p
+  const { me, rooms, msgs, roomId, setRoomId, setView, unread, dialog, setDialog, error, setError, panel, setPanel, panelProps } = p
   const [tab, setTab] = useState('chat') // chat | cal | tasks | more
   const [inRoom, setInRoom] = useState(false)
+  const [sheet, setSheet] = useState(null) // 길게 누른 메시지
   const [update, setUpdate] = useState(null) // { cur, next, asked }
   const [last, setLast] = useState({}) // roomId -> 마지막 메시지
+  const [theme, toggleTheme] = useTheme()
 
   // 채팅방 안에 있을 때만 '보고 있음' (읽음 처리, 알림 끄기)
   useEffect(() => { setView(tab === 'chat' && inRoom ? 'chat' : tab) }, [tab, inRoom, setView])
+  // 방에서 나가거나 방이 삭제되면 목록으로
+  useEffect(() => { if (inRoom && !rooms.some((r) => r.id === roomId)) { setInRoom(false); setPanel(false) } }, [inRoom, rooms, roomId, setPanel])
 
+  // 대화상자는 .mob 밖에 그려지므로 body 에 표시
+  useEffect(() => { document.body.classList.add('is-mob'); return () => document.body.classList.remove('is-mob') }, [])
+  useEffect(() => { if (isAndroid) askNotifyPermission() }, [])
   useEffect(() => {
-    if (!isAndroid) return
-    SystemBars.setStyle({ style: SystemBarsStyle.Light }).catch(() => {})
-    askNotifyPermission()
-  }, [])
+    if (isAndroid) SystemBars.setStyle({ style: theme === 'dark' ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => {})
+  }, [theme])
 
   // 채팅방 목록의 마지막 메시지 미리보기
   useEffect(() => {
     supabase.from('messages').select('id,room_id,body,event_id,user_id,created_at')
-      .order('created_at', { ascending: false }).limit(300)
+      .order('created_at', { ascending: false }).limit(400)
       .then(({ data }) => {
         if (!data) return
         const o = {}
@@ -89,13 +96,16 @@ export default function Mobile(p) {
 
   // 알림을 누르면 그 채팅방이나 업무 화면으로
   useEffect(() => onNotifyTap((x) => {
+    setPanel(false)
     if (x.roomId) { setRoomId(x.roomId); setTab('chat'); setInRoom(true) } else if (x.view) { setTab(x.view); setInRoom(false) }
-  }), [setRoomId])
+  }), [setRoomId, setPanel])
 
   // 안드로이드 뒤로 가기 버튼
   const back = useRef(null)
   back.current = () => {
     if (dialog) return setDialog(null)
+    if (sheet) return setSheet(null)
+    if (panel) return setPanel(false)
     if (inRoom) return setInRoom(false)
     if (tab !== 'chat') return setTab('chat')
     CapApp.minimizeApp()
@@ -106,14 +116,14 @@ export default function Mobile(p) {
     return () => { h.then((x) => x.remove()) }
   }, [])
 
-  const openRoom = (id) => { setRoomId(id); setInRoom(true) }
-  const totalUnread = Object.values(unread).reduce((a, b) => a + b, 0)
+  const openRoom = (id) => { setRoomId(id); setPanel(false); setInRoom(true) }
+  const totalUnread = rooms.reduce((a, r) => a + (unread[r.id] || 0), 0)
   const myOpen = p.tasks.filter((t) => t.assignee === me.id && !t.done).length
   const room = rooms.find((r) => r.id === roomId)
 
   let screen
   if (tab === 'chat' && inRoom && room) {
-    screen = <Room {...p} room={room} onBack={() => setInRoom(false)} onEvent={() => setDialog({ type: 'event' })}
+    screen = <Room {...p} room={room} onBack={() => setInRoom(false)} onSheet={setSheet}
       onOpenEvent={(d) => { p.setCalSel(d); setInRoom(false); setTab('cal') }} />
   } else if (tab === 'chat') {
     screen = <RoomList {...p} last={last} onOpen={openRoom} />
@@ -122,7 +132,7 @@ export default function Mobile(p) {
   } else if (tab === 'tasks') {
     screen = <Tasks {...p} />
   } else {
-    screen = <More {...p} update={update} />
+    screen = <More {...p} update={update} theme={theme} toggleTheme={toggleTheme} />
   }
 
   return (
@@ -144,9 +154,17 @@ export default function Mobile(p) {
           <button className={tab === 'more' ? 'on' : ''} onClick={() => setTab('more')}><MoreIcon />더보기</button>
         </nav>
       )}
-      {dialog?.type === 'event' && <EventDialog date={dialog.date} rooms={rooms} roomId={inRoom ? roomId : null} onClose={() => setDialog(null)} onSave={actions.addEvent} />}
-      {dialog?.type === 'task' && <TaskDialog me={me} profiles={p.profiles} onClose={() => setDialog(null)} onSave={actions.addTask} />}
-      {dialog?.type === 'room' && <RoomDialog onClose={() => setDialog(null)} onSave={async (n) => { await actions.addRoom(n); setTab('chat'); setInRoom(true) }} />}
+      {panel && inRoom && panelProps && <div className="mpanel"><RoomPanel {...panelProps} /></div>}
+      {sheet && (
+        <div className="sheet-bg" onClick={() => setSheet(null)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            {sheet.body && <button onClick={() => { navigator.clipboard?.writeText(sheet.body); setSheet(null) }}>복사</button>}
+            {p.canManage && sheet.body && <button onClick={() => { p.actions.pin(sheet.id); setSheet(null) }}>상단에 고정</button>}
+            {sheet.user_id === me.id && <button className="danger" onClick={() => { p.actions.delMsg(sheet.id); setSheet(null) }}>삭제</button>}
+            <button onClick={() => setSheet(null)}>닫기</button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -161,28 +179,52 @@ function Top({ title, sub, children, onBack }) {
   )
 }
 
-function RoomList({ rooms, unread, profiles, last, onOpen, setDialog }) {
-  const sorted = [...rooms].sort((a, b) => (last[b.id]?.created_at || b.created_at).localeCompare(last[a.id]?.created_at || a.created_at))
+function RoomIcon({ r, me, members, profiles }) {
+  if (r.type === 'dm') {
+    const other = (members[r.id] || []).find((m) => m.user_id !== me.id)
+    return <span className="rav dm"><Avatar p={profiles[other?.user_id]} /></span>
+  }
+  if (r.type === 'notice') return <span className="rav notice"><MegaIcon /></span>
+  return <span className={`rav ${r.type}`}>{r.name[0]}</span>
+}
+
+const GROUPS = [['notice', '공지'], ['room', '채팅방'], ['dm', '1:1 대화']]
+
+function RoomList({ me, rooms, members, unread, profiles, last, roomName, onOpen, setDialog, isManager }) {
+  const recent = (r) => last[r.id]?.created_at || r.created_at
+  const groupOf = (r) => (r.type === 'notice' ? 'notice' : r.type === 'dm' ? 'dm' : 'room')
   return (
     <>
-      <Top title="채팅"><button className="ib" aria-label="채팅방 만들기" onClick={() => setDialog({ type: 'room' })}><PlusIcon /></button></Top>
+      <Top title="채팅">
+        <button className="ib" aria-label="1:1 대화 시작" onClick={() => setDialog({ type: 'dm' })}><UserIcon /></button>
+        <button className="ib" aria-label="채팅방 만들기" onClick={() => setDialog({ type: 'room', roomType: 'project' })}><PlusIcon /></button>
+      </Top>
       <div className="scroll">
         {!rooms.length && <p className="empty pad">채팅방이 없어요. 오른쪽 위 +로 만들어 보세요.</p>}
-        {sorted.map((r) => {
-          const m = last[r.id]
-          const who = m ? profiles[m.user_id]?.name : ''
+        {GROUPS.map(([g, label]) => {
+          const list = rooms.filter((r) => groupOf(r) === g).sort((a, b) => recent(b).localeCompare(recent(a)))
+          if (!list.length) return null
           return (
-            <button key={r.id} className="row-room" onClick={() => onOpen(r.id)}>
-              <span className="rav">{r.name[0]}</span>
-              <span className="rt">
-                <b>{r.name}</b>
-                <small>{m ? `${who ? who + ': ' : ''}${m.event_id ? '📅 일정을 공유했습니다' : m.body || ''}` : '아직 메시지가 없어요'}</small>
-              </span>
-              <span className="rm">
-                <time>{when(m?.created_at)}</time>
-                {unread[r.id] > 0 && <i>{unread[r.id] > 99 ? '99+' : unread[r.id]}</i>}
-              </span>
-            </button>
+            <section key={g}>
+              <h2 className="gh">{label}{g === 'notice' && isManager && <button onClick={() => setDialog({ type: 'room', roomType: 'notice' })}>+ 공지방</button>}</h2>
+              {list.map((r) => {
+                const m = last[r.id]
+                const who = m && r.type !== 'dm' ? profiles[m.user_id]?.name : ''
+                return (
+                  <button key={r.id} className="row-room" onClick={() => onOpen(r.id)}>
+                    <RoomIcon r={r} me={me} members={members} profiles={profiles} />
+                    <span className="rt">
+                      <b>{roomName(r)}{r.type === 'project' && <em>{(members[r.id] || []).length}</em>}</b>
+                      <small>{m ? `${who ? who + ': ' : ''}${m.event_id ? '📅 일정을 공유했습니다' : m.body || ''}` : r.description || '아직 메시지가 없어요'}</small>
+                    </span>
+                    <span className="rm">
+                      <time>{when(m?.created_at)}</time>
+                      {unread[r.id] > 0 && <i>{unread[r.id] > 99 ? '99+' : unread[r.id]}</i>}
+                    </span>
+                  </button>
+                )
+              })}
+            </section>
           )
         })}
       </div>
@@ -190,16 +232,21 @@ function RoomList({ rooms, unread, profiles, last, onOpen, setDialog }) {
   )
 }
 
-function Room({ me, room, msgs, profiles, events, actions, onBack, onEvent, onOpenEvent }) {
-  const list = msgs[room.id]
+function Room({ me, room, msgs, profiles, events, roomMembers, memberCount, canPost, canManage, roomName, actions, setDialog, setPanel, onBack, onSheet, onOpenEvent }) {
+  const all = msgs[room.id]
   const [text, setText] = useState('')
+  const [q, setQ] = useState(null) // null = 검색 안 함
   const box = useRef(null)
   const ta = useRef(null)
   const stick = useRef(true)
+  const press = useRef(null)
+
+  const k = q?.trim()
+  const list = k ? (all || []).filter((m) => m.body?.includes(k) || profiles[m.user_id]?.name?.includes(k)) : all
 
   const toEnd = () => { if (box.current) box.current.scrollTop = box.current.scrollHeight }
   useEffect(() => { stick.current = true; toEnd() }, [room.id])
-  useEffect(() => { if (stick.current) toEnd() }, [list?.length])
+  useEffect(() => { if (stick.current && !k) toEnd() }, [list?.length, k])
   // 키보드가 올라와 화면이 줄어도 맨 아래 대화가 보이게
   useEffect(() => {
     const ro = new ResizeObserver(() => { if (stick.current) toEnd() })
@@ -217,26 +264,50 @@ function Room({ me, room, msgs, profiles, events, actions, onBack, onEvent, onOp
     if (ta.current) { ta.current.style.height = ''; ta.current.focus() }
   }
 
+  // 길게 누르면 복사·고정·삭제
+  const hold = (m) => ({
+    onTouchStart: () => { press.current = setTimeout(() => { navigator.vibrate?.(15); onSheet(m) }, 450) },
+    onTouchEnd: () => clearTimeout(press.current),
+    onTouchMove: () => clearTimeout(press.current),
+    onContextMenu: (e) => { e.preventDefault(); onSheet(m) }
+  })
+
+  const showReads = room.type === 'project' || room.type === 'dm'
+  const unreadBy = (m) => roomMembers.filter((x) => x.user_id !== m.user_id && new Date(x.last_read_at) < new Date(m.created_at)).length
+  const pinned = room.pinned_message_id && (all || []).find((m) => m.id === room.pinned_message_id)
+
   let lastDay = ''
   const T = today()
-  const people = Object.values(profiles).filter(deptOf).length
   return (
     <>
-      <Top title={room.name} sub={`${people}명`} onBack={onBack}>
-        <button className="ib" aria-label="일정 등록" onClick={onEvent}><CalIcon /></button>
+      <Top title={roomName(room)} sub={`${TYPE_LABEL[room.type] || ''}${room.type === 'dm' ? '' : ` · ${memberCount}명`}`} onBack={onBack}>
+        <button className="ib" aria-label="대화 검색" onClick={() => setQ(q == null ? '' : null)}><SearchIcon /></button>
+        <button className="ib" aria-label="멤버와 방 설정" onClick={() => setPanel(true)}><UsersIcon /></button>
       </Top>
-      <div className="scroll talk" ref={box} onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80 }}>
-        {!list && <p className="empty pad">불러오는 중…</p>}
-        {list && !list.length && <p className="empty pad">첫 메시지를 보내보세요.</p>}
+      {q != null && (
+        <div className="msearch">
+          <input className="f" autoFocus placeholder="대화 검색" value={q} onChange={(e) => setQ(e.target.value)} />
+          <span>{k ? `${list.length}건` : ''}</span>
+        </div>
+      )}
+      {pinned && !k && (
+        <div className="mpin"><PinIcon /><span><b>{profiles[pinned.user_id]?.name}</b> {pinned.body}</span>
+          {canManage && <button className="link" onClick={() => actions.pin(null)}>해제</button>}
+        </div>
+      )}
+      <div className={`scroll talk ${room.type === 'notice' ? 'notice' : ''}`} ref={box} onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80 }}>
+        {!all && <p className="empty pad">불러오는 중…</p>}
+        {all && !all.length && <p className="empty pad">{room.type === 'notice' ? '아직 공지가 없어요.' : '첫 메시지를 보내보세요.'}</p>}
         {list?.map((m, i) => {
           const dk = ds(new Date(m.created_at))
-          const sep = dk !== lastDay ? <div className="day"><span>{dk === T ? '오늘' : fmt(dk)}</span></div> : null
+          const sep = dk !== lastDay && !k ? <div className="day"><span>{dk === T ? '오늘' : fmt(dk)}</span></div> : null
           lastDay = dk
           const prev = list[i - 1]
           const mine = m.user_id === me.id
-          const cont = !sep && prev && prev.user_id === m.user_id && new Date(m.created_at) - new Date(prev.created_at) < 5 * 60e3
+          const cont = !sep && !k && prev && prev.user_id === m.user_id && new Date(m.created_at) - new Date(prev.created_at) < 5 * 60e3
           const pr = profiles[m.user_id]
           const ev = m.event_id && events.find((e) => e.id === m.event_id)
+          const n = showReads && mine ? unreadBy(m) : 0
           return (
             <div key={m.id}>
               {sep}
@@ -244,7 +315,7 @@ function Room({ me, room, msgs, profiles, events, actions, onBack, onEvent, onOp
                 {!mine && (cont ? <span className="avsp" /> : <Avatar p={pr} />)}
                 <div className="bw">
                   {!mine && !cont && <b className="nm">{pr?.name ?? '알 수 없음'}{deptOf(pr) && <small>{deptOf(pr).name}</small>}</b>}
-                  <div className="bl">
+                  <div className="bl" {...hold(m)}>
                     {m.body && <p>{m.body}</p>}
                     {m.event_id && (ev ? (
                       <button className="evc" onClick={() => onOpenEvent(ev.date)}>
@@ -252,7 +323,7 @@ function Room({ me, room, msgs, profiles, events, actions, onBack, onEvent, onOp
                         <span><b>{ev.title}</b><small>{fmt(ev.date)} {ev.time || '종일'}{ev.memo ? ` · ${ev.memo}` : ''}</small></span>
                       </button>
                     ) : <p className="muted">삭제된 일정입니다</p>)}
-                    <time>{hm(m.created_at)}</time>
+                    <span className="meta">{n > 0 && <i>{n}</i>}<time>{k ? `${fmt(dk)} ` : ''}{hm(m.created_at)}</time></span>
                   </div>
                 </div>
               </div>
@@ -260,14 +331,17 @@ function Room({ me, room, msgs, profiles, events, actions, onBack, onEvent, onOp
           )
         })}
       </div>
-      <form className="comp-m" onSubmit={submit}>
-        <textarea
-          ref={ta} rows={1} value={text} placeholder="메시지 입력"
-          onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px' }}
-          onFocus={() => setTimeout(() => { stick.current = true; toEnd() }, 250)}
-        />
-        <button className="send" aria-label="보내기" disabled={!text.trim()}><SendIcon /></button>
-      </form>
+      {canPost ? (
+        <form className="comp-m" onSubmit={submit}>
+          <button type="button" className="ib" aria-label="일정 등록" onClick={() => setDialog({ type: 'event' })}><CalIcon /></button>
+          <textarea
+            ref={ta} rows={1} value={text} placeholder="메시지 입력"
+            onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px' }}
+            onFocus={() => setTimeout(() => { stick.current = true; toEnd() }, 250)}
+          />
+          <button className="send" aria-label="보내기" disabled={!text.trim()}><SendIcon /></button>
+        </form>
+      ) : <p className="locked-m">공지방은 경영지원부와 방을 만든 사람만 글을 쓸 수 있어요.</p>}
     </>
   )
 }
@@ -293,7 +367,7 @@ function Cal({ events, profiles, me, calSel, setCalSel, setDialog, actions }) {
     if (d.getMonth() !== month.getMonth()) setMonth(new Date(d.getFullYear(), d.getMonth(), 1))
   }
   const list = byDay[S] || []
-  // 스와이프로 달 넘기기
+  // 좌우로 밀어서 달 넘기기
   const sx = useRef(null)
   return (
     <>
@@ -340,10 +414,9 @@ function Cal({ events, profiles, me, calSel, setCalSel, setDialog, actions }) {
 function Tasks({ me, tasks, profiles, actions, setDialog }) {
   const T = today()
   const [seg, setSeg] = useState('mine')
-  const mine = tasks.filter((t) => t.assignee === me.id)
-    .sort((a, b) => a.done - b.done || (a.due || '9').localeCompare(b.due || '9'))
-  const given = tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id)
-    .sort((a, b) => a.done - b.done || (a.due || '9').localeCompare(b.due || '9'))
+  const sort = (a, b) => a.done - b.done || (a.due || '9').localeCompare(b.due || '9')
+  const mine = tasks.filter((t) => t.assignee === me.id).sort(sort)
+  const given = tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id).sort(sort)
   const list = seg === 'mine' ? mine : given
   return (
     <>
@@ -374,7 +447,7 @@ function Tasks({ me, tasks, profiles, actions, setDialog }) {
   )
 }
 
-function More({ me, profiles, update }) {
+function More({ me, profiles, update, theme, toggleTheme }) {
   const [ver, setVer] = useState('')
   const [checking, setChecking] = useState('')
   const [notif, setNotif] = useState(null)
@@ -403,8 +476,9 @@ function More({ me, profiles, update }) {
         </div>
         <div className="menu-l">
           {update && <button className="hl" onClick={() => openUrl(APK_URL)}>새 버전 {update.next} 설치하기<small>지금 {update.cur}</small></button>}
+          <button className="tg" onClick={toggleTheme}>{theme === 'dark' ? <MoonIcon /> : <SunIcon />}화면 모드<small>{theme === 'dark' ? '어두운 화면' : '밝은 화면'} · 눌러서 바꾸기</small></button>
           <button onClick={check}>업데이트 확인<small>버전 {ver}{checking && ` · ${checking}`}</small></button>
-          {isAndroid && <div className="it">알림<small>{notif == null ? '' : notif ? '켜짐 · 앱이 켜져 있거나 최근에 쓴 동안 새 메시지를 알려줘요' : '꺼짐 · 휴대폰 설정 > 앱 > 업무톡 > 알림에서 켜 주세요'}</small></div>}
+          {isAndroid && <div className="it">알림<small>{notif == null ? '' : notif ? '켜짐 · 앱을 쓰는 동안과 쓰고 나서 한동안 새 메시지를 알려줘요' : '꺼짐 · 휴대폰 설정 > 앱 > 업무톡 > 알림에서 켜 주세요'}</small></div>}
           <button onClick={share}>동료에게 설치 링크 보내기<small>{APK_URL.replace('https://', '')}</small></button>
           <button className="out" onClick={() => supabase.auth.signOut()}>로그아웃</button>
         </div>

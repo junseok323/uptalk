@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { COLORS, today } from './util.js'
 import { DEPTS } from './config.js'
+import PeoplePicker from './PeoplePicker.jsx'
 
-function Modal({ title, onClose, onSubmit, children, ok = '등록' }) {
+export function Modal({ title, onClose, onSubmit, children, ok = '등록', wide = false }) {
   const ref = useRef(null)
   useEffect(() => { ref.current?.showModal() }, [])
   return (
-    <dialog ref={ref} onClose={onClose} onCancel={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); onSubmit(); ref.current?.close() }}>
+    <dialog ref={ref} onClose={onClose} onCancel={onClose} className={wide ? 'wide' : ''}>
+      <form onSubmit={(e) => { e.preventDefault(); if (onSubmit() !== false) ref.current?.close() }}>
         <h3>{title}</h3>
         {children}
         <div className="acts">
@@ -19,13 +20,13 @@ function Modal({ title, onClose, onSubmit, children, ok = '등록' }) {
   )
 }
 
-export function EventDialog({ date, rooms, roomId, onClose, onSave }) {
+export function EventDialog({ date, rooms, roomId, roomName, onClose, onSave }) {
   const [f, setF] = useState({ title: '', date: date || today(), time: '10:00', color: COLORS[0][0], memo: '' })
   const [share, setShare] = useState(roomId || '')
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   return (
     <Modal title="일정 등록" onClose={onClose} onSubmit={() => f.title.trim() && onSave({ ...f, title: f.title.trim(), time: f.time || null, memo: f.memo.trim() || null }, share || null)}>
-      <label>제목<input id="ev-title" className="f" required autoFocus value={f.title} onChange={set('title')} placeholder="예: 주간 회의" /></label>
+      <label>제목<input id="ev-title" className="f" required autoFocus value={f.title} onChange={set('title')} placeholder="예: 현장 점검" /></label>
       <div className="row">
         <label>날짜<input id="ev-date" className="f" type="date" required value={f.date} onChange={set('date')} /></label>
         <label>시간 (비우면 종일)<input id="ev-time" className="f" type="time" value={f.time} onChange={set('time')} /></label>
@@ -34,7 +35,7 @@ export function EventDialog({ date, rooms, roomId, onClose, onSave }) {
         <label>분류<select id="ev-color" className="f" value={f.color} onChange={set('color')}>{COLORS.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></label>
         <label>채팅방에 공유<select id="ev-room" className="f" value={share} onChange={(e) => setShare(e.target.value)}>
           <option value="">공유 안 함</option>
-          {rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          {rooms.map((r) => <option key={r.id} value={r.id}>{roomName(r)}</option>)}
         </select></label>
       </div>
       <label>메모<input id="ev-memo" className="f" value={f.memo} onChange={set('memo')} placeholder="장소, 참석자 등" /></label>
@@ -65,11 +66,73 @@ export function TaskDialog({ me, profiles, onClose, onSave }) {
   )
 }
 
-export function RoomDialog({ onClose, onSave }) {
+const TYPES = [
+  ['project', '프로젝트·현장방', '초대한 사람만 보고 대화해요'],
+  ['open', '전체 대화방', '모든 직원이 보고 대화해요'],
+  ['notice', '공지방', '모두 보지만 경영지원부와 만든 사람만 글을 써요']
+]
+
+export function NewRoomDialog({ me, profiles, isManager, initialType = 'project', onClose, onSave }) {
+  const [type, setType] = useState(initialType)
   const [name, setName] = useState('')
+  const [desc, setDesc] = useState('')
+  const [members, setMembers] = useState([])
+  const types = TYPES.filter(([t]) => t !== 'notice' || isManager)
   return (
-    <Modal title="채팅방 만들기" ok="만들기" onClose={onClose} onSubmit={() => name.trim() && onSave(name.trim())}>
-      <label>채팅방 이름<input id="room-name" className="f" required autoFocus maxLength={40} value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 개발팀" /></label>
+    <Modal wide title="채팅방 만들기" ok="만들기" onClose={onClose}
+      onSubmit={() => name.trim() ? onSave({ type, name: name.trim(), description: desc.trim() || null }, type === 'project' ? members : []) : false}>
+      <div className="types" role="radiogroup" aria-label="방 종류">
+        {types.map(([t, n, d]) => (
+          <button type="button" key={t} role="radio" aria-checked={type === t} className={`type ${type === t ? 'on' : ''}`} onClick={() => setType(t)}>
+            <b>{n}</b><small>{d}</small>
+          </button>
+        ))}
+      </div>
+      <label>{type === 'project' ? '프로젝트명 또는 현장명' : '방 이름'}
+        <input id="room-name" className="f" required autoFocus maxLength={40} value={name} onChange={(e) => setName(e.target.value)} placeholder={type === 'project' ? '예: 부산 신항 교량 계측' : '예: 전사 공지'} />
+      </label>
+      <label>설명 (선택)<input id="room-desc" className="f" maxLength={200} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="기간, 위치, 발주처 등" /></label>
+      {type === 'project' && <>
+        <span className="lbl">초대할 사람</span>
+        <PeoplePicker profiles={profiles} exclude={[me.id]} value={members} onChange={setMembers} />
+      </>}
+    </Modal>
+  )
+}
+
+export function DmDialog({ me, profiles, onClose, onSave }) {
+  const [pick, setPick] = useState([])
+  return (
+    <Modal wide title="1:1 대화 시작" ok="대화하기" onClose={onClose} onSubmit={() => (pick[0] ? onSave(pick[0]) : false)}>
+      <PeoplePicker profiles={profiles} exclude={[me.id]} value={pick} onChange={setPick} multiple={false} />
+    </Modal>
+  )
+}
+
+export function InviteDialog({ profiles, exclude, onClose, onSave }) {
+  const [pick, setPick] = useState([])
+  return (
+    <Modal wide title="초대하기" ok="초대" onClose={onClose} onSubmit={() => (pick.length ? onSave(pick) : false)}>
+      <PeoplePicker profiles={profiles} exclude={exclude} value={pick} onChange={setPick} />
+    </Modal>
+  )
+}
+
+export function EditRoomDialog({ room, onClose, onSave }) {
+  const [name, setName] = useState(room.name)
+  const [desc, setDesc] = useState(room.description || '')
+  return (
+    <Modal title="방 정보 바꾸기" ok="저장" onClose={onClose} onSubmit={() => (name.trim() ? onSave({ name: name.trim(), description: desc.trim() || null }) : false)}>
+      <label>방 이름<input id="er-name" className="f" required autoFocus maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /></label>
+      <label>설명<input id="er-desc" className="f" maxLength={200} value={desc} onChange={(e) => setDesc(e.target.value)} /></label>
+    </Modal>
+  )
+}
+
+export function ConfirmDialog({ title, text, ok = '확인', onClose, onOk }) {
+  return (
+    <Modal title={title} ok={ok} onClose={onClose} onSubmit={onOk}>
+      <p style={{ margin: 0 }}>{text}</p>
     </Modal>
   )
 }

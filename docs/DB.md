@@ -1,0 +1,23 @@
+# 업무톡 DB 구조 (PC 앱과 안드로이드 앱 공통)
+
+Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supabase/migrations/NNN_*.sql` 로 추가하고, 예전 앱이 깨지지 않게 열만 추가한다.
+
+| 순서 | 파일 | 내용 |
+|---|---|---|
+| 1 | `supabase/schema.sql` | profiles, rooms, events, messages, tasks, 권한, 이메일 자동 확인 |
+| 2 | `supabase/migrations/002_rooms.sql` | 방 종류, room_members, 읽음 기록, 공지 고정 |
+
+## 로그인
+이메일 대신 이름. `src/config.js` 의 `nameToEmail(name)` 으로 `u<이름 UTF-8 hex>@qm.local` 을 만들어 Supabase 이메일 로그인에 쓴다.
+부서는 `profiles.color` 에 부서 색으로 저장되고 `DEPTS` 표로 이름을 찾는다. 부서 색이 없는 프로필(테스트 계정)은 목록에서 숨긴다.
+
+## 채팅방
+- `rooms.type`: `notice` 공지(모두 읽기, 경영지원부·만든 사람만 쓰기) / `open` 전체방 / `project` 프로젝트·현장(멤버만) / `dm` 1:1(두 명)
+- `rooms.description`, `rooms.pinned_message_id` (상단 고정 메시지)
+- `room_members(room_id, user_id, role 'owner'|'member', last_read_at)`
+  - 방을 볼 때 내 `last_read_at` 을 now() 로 갱신
+  - 공지·전체방은 로그인 시 자동으로 멤버 행을 만든다 (안 읽은 수 계산용)
+  - 1:1 방은 두 사람 모두 role 'owner', 이름은 상대방 이름으로 표시
+- `rpc('unread_counts')` → `[{room_id, n}]` 내 방별 안 읽은 수
+- 읽음 숫자: 프로젝트·1:1 방에서 메시지 created_at 보다 last_read_at 이 이른 멤버 수
+- 실시간: messages, rooms, room_members, events, tasks, profiles 가 supabase_realtime 에 들어 있다
