@@ -132,7 +132,7 @@ export default function Mobile(p) {
   } else if (tab === 'tasks') {
     screen = <Tasks {...p} />
   } else {
-    screen = <More {...p} update={update} theme={theme} toggleTheme={toggleTheme} />
+    screen = <More {...p} update={update} theme={theme} toggleTheme={toggleTheme} onDm={async (id) => { await p.actions.openDm(id); setTab('chat'); setInRoom(true) }} />
   }
 
   return (
@@ -179,10 +179,10 @@ function Top({ title, sub, children, onBack }) {
   )
 }
 
-function RoomIcon({ r, me, members, profiles }) {
+function RoomIcon({ r, me, members, profiles, online }) {
   if (r.type === 'dm') {
     const other = (members[r.id] || []).find((m) => m.user_id !== me.id)
-    return <span className="rav dm"><Avatar p={profiles[other?.user_id]} /></span>
+    return <span className="rav dm"><Avatar p={profiles[other?.user_id]} online={online?.has(other?.user_id)} /></span>
   }
   if (r.type === 'notice') return <span className="rav notice"><MegaIcon /></span>
   return <span className={`rav ${r.type}`}>{r.name[0]}</span>
@@ -190,7 +190,7 @@ function RoomIcon({ r, me, members, profiles }) {
 
 const GROUPS = [['notice', '공지'], ['room', '채팅방'], ['dm', '1:1 대화']]
 
-function RoomList({ me, rooms, members, unread, profiles, last, roomName, onOpen, setDialog, isManager }) {
+function RoomList({ me, rooms, members, unread, profiles, last, roomName, onOpen, setDialog, isManager, online }) {
   const recent = (r) => last[r.id]?.created_at || r.created_at
   const groupOf = (r) => (r.type === 'notice' ? 'notice' : r.type === 'dm' ? 'dm' : 'room')
   return (
@@ -212,7 +212,7 @@ function RoomList({ me, rooms, members, unread, profiles, last, roomName, onOpen
                 const who = m && r.type !== 'dm' ? profiles[m.user_id]?.name : ''
                 return (
                   <button key={r.id} className="row-room" onClick={() => onOpen(r.id)}>
-                    <RoomIcon r={r} me={me} members={members} profiles={profiles} />
+                    <RoomIcon r={r} me={me} members={members} profiles={profiles} online={online} />
                     <span className="rt">
                       <b>{roomName(r)}{r.type === 'project' && <em>{(members[r.id] || []).length}</em>}</b>
                       <small>{m ? `${who ? who + ': ' : ''}${m.event_id ? '📅 일정을 공유했습니다' : m.body || ''}` : r.description || '아직 메시지가 없어요'}</small>
@@ -232,7 +232,7 @@ function RoomList({ me, rooms, members, unread, profiles, last, roomName, onOpen
   )
 }
 
-function Room({ me, room, msgs, profiles, events, roomMembers, memberCount, canPost, canManage, roomName, actions, setDialog, setPanel, onBack, onSheet, onOpenEvent }) {
+function Room({ online, me, room, msgs, profiles, events, roomMembers, memberCount, canPost, canManage, roomName, actions, setDialog, setPanel, onBack, onSheet, onOpenEvent }) {
   const all = msgs[room.id]
   const [text, setText] = useState('')
   const [q, setQ] = useState(null) // null = 검색 안 함
@@ -312,7 +312,7 @@ function Room({ me, room, msgs, profiles, events, roomMembers, memberCount, canP
             <div key={m.id}>
               {sep}
               <div className={`bub ${mine ? 'mine' : ''} ${cont ? 'cont' : ''}`}>
-                {!mine && (cont ? <span className="avsp" /> : <Avatar p={pr} />)}
+                {!mine && (cont ? <span className="avsp" /> : <Avatar p={pr} online={online?.has(m.user_id)} />)}
                 <div className="bw">
                   {!mine && !cont && <b className="nm">{pr?.name ?? '알 수 없음'}{deptOf(pr) && <small>{deptOf(pr).name}</small>}</b>}
                   <div className="bl" {...hold(m)}>
@@ -447,12 +447,13 @@ function Tasks({ me, tasks, profiles, actions, setDialog }) {
   )
 }
 
-function More({ me, profiles, update, theme, toggleTheme }) {
+function More({ me, profiles, update, theme, toggleTheme, online, setDialog, actions, onDm }) {
   const [ver, setVer] = useState('')
   const [checking, setChecking] = useState('')
   const [notif, setNotif] = useState(null)
   useEffect(() => { appVersion().then(setVer); if (isAndroid) askNotifyPermission().then(setNotif) }, [])
   const my = profiles[me.id]
+  const people = Object.values(profiles).filter((x) => x.id !== me.id && online?.has(x.id) && deptOf(x)).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
   const check = async () => {
     setChecking('확인 중…')
     const next = await latestVersion()
@@ -469,11 +470,21 @@ function More({ me, profiles, update, theme, toggleTheme }) {
     <>
       <Top title="더보기" />
       <div className="scroll">
-        <div className="prof">
-          <Avatar p={my} />
-          <div><b>{my?.name ?? ''}</b><small>{deptOf(my)?.name ?? ''}</small></div>
+        <button className="mprof" onClick={() => setDialog({ type: 'profile' })}>
+          <Avatar p={my} online />
+          <div><b>{my?.name ?? ''}</b><small>{deptOf(my)?.name ?? ''} · 눌러서 사진 바꾸기</small></div>
           <img src={mark} alt="QM" />
-        </div>
+        </button>
+        {people.length > 0 && <>
+          <h2 className="gh">접속 중 {people.length}명</h2>
+          <div className="onl">
+            {people.map((x) => (
+              <button key={x.id} onClick={() => onDm(x.id)} aria-label={`${x.name}님과 1:1 대화`}>
+                <Avatar p={x} online /><span>{x.name}</span>
+              </button>
+            ))}
+          </div>
+        </>}
         <div className="menu-l">
           {update && <button className="hl" onClick={() => openUrl(APK_URL)}>새 버전 {update.next} 설치하기<small>지금 {update.cur}</small></button>}
           <button className="tg" onClick={toggleTheme}>{theme === 'dark' ? <MoonIcon /> : <SunIcon />}화면 모드<small>{theme === 'dark' ? '어두운 화면' : '밝은 화면'} · 눌러서 바꾸기</small></button>
