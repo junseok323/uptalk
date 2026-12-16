@@ -292,3 +292,4 @@ header .sp,.btn.sp{flex:none}
 .chat{position:relative}
 .drop{position:absolute;inset:60px 0 0;background:#000a;color:var(--acc);display:grid;place-items:center;font-size:20px;font-weight:700;border:3px dashed var(--acc);z-index:6;pointer-events:none}
 .m p .mention{display:inline}
+.cat{cursor:default;padding:2px 4px;margin:0 -4px}.cat:hover{background:var(--hov)}
