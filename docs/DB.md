@@ -41,3 +41,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 ## 업데이트 방식 (PC)
 - 화면만 바뀐 경우: 릴리스의 `ui.html`(화면 한 파일)·`ui.json` 을 앱이 3분마다 확인해서, 안 쓰는 순간 화면만 다시 불러온다. 재설치·재시작 없음.
 - `electron/` 을 바꾼 경우: `electron/main.cjs` 의 `SHELL_API` 를 1 올린다. 그러면 예전 껍데기는 새 화면을 받지 않고, 프로그램 자동 업데이트(조용히 설치 후 다시 실행)로 넘어간다.
+
+## 업데이트 안내 창
+- 새 버전을 낼 때 `src/changelog.js` 맨 위에 `{ version, items }` 를 추가한다 (package.json version 과 같게, 직원이 읽기 쉬운 말로).
+- 앱은 마지막으로 본 버전(localStorage `qm-seen-version`) 이후의 안내를 한 번 보여준다.

@@ -3,7 +3,7 @@ import { COLORS, today } from './util.js'
 import { DEPTS } from './config.js'
 import PeoplePicker from './PeoplePicker.jsx'
 
-export function Modal({ title, onClose, onSubmit, children, ok = '등록', wide = false }) {
+export function Modal({ title, onClose, onSubmit, children, ok = '등록', wide = false, hideCancel = false }) {
   const ref = useRef(null)
   useEffect(() => { ref.current?.showModal() }, [])
   return (
@@ -12,7 +12,7 @@ export function Modal({ title, onClose, onSubmit, children, ok = '등록', wide 
         <h3>{title}</h3>
         {children}
         <div className="acts">
-          <button type="button" className="btn ghost" onClick={() => ref.current?.close()}>취소</button>
+          {!hideCancel && <button type="button" className="btn ghost" onClick={() => ref.current?.close()}>취소</button>}
           <button className="btn">{ok}</button>
         </div>
       </form>
