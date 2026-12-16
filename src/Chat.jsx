@@ -231,6 +231,10 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
                           onKeyDown={(e) => { if (e.key === 'Escape') setEditing(null); if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form.requestSubmit() } }} />
                         <div><button className="btn small">저장</button> <button type="button" className="link" onClick={() => setEditing(null)}>취소</button></div>
                       </form>
+                    ) : m.body?.startsWith('📍 위치 공유\n') && /https:\/\/map\.kakao\.com\S+/.test(m.body) ? (
+                      <a className="loc" href={m.body.match(/https:\/\/map\.kakao\.com\S+/)[0]} target="_blank" rel="noreferrer">
+                        <span className="pin">📍</span><span><b>위치 공유</b><small>카카오맵에서 열기</small></span>
+                      </a>
                     ) : m.body && <p><Body text={m.body} names={names} myName={myName} /></p>}
                     {isImg && <button type="button" className="img" onClick={() => setLb(photos.findIndex((x) => x.id === m.id))} title="크게 보기"><img src={m.file_url} alt={m.file_name} loading="lazy" /></button>}
                     {m.file_url && m.file_type?.startsWith('audio/') && <div className="voice"><span>음성 메시지</span><audio controls preload="metadata" src={m.file_url} /></div>}
