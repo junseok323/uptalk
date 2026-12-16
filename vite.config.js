@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { viteSingleFile } from 'vite-plugin-singlefile'
 
-// base './' so the built files load from file:// inside Electron
-export default defineConfig({ plugins: [react()], base: './' })
+// 화면 전체를 index.html 한 파일로 만든다 → 이 파일만 내려받으면 재설치 없이 화면이 바로 바뀐다 (핫 업데이트)
+export default defineConfig({ plugins: [react(), viteSingleFile()], base: './' })

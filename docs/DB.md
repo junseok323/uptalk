@@ -37,3 +37,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 - 파일은 Storage 버킷 `files` 의 `<user id>/<시각>-<파일이름>` (공개 주소, 50MB 까지). 사진(file_type image/*)은 미리보기
 - `message_reactions(message_id, user_id, emoji)` 이모지 반응. 실시간 DELETE 도 old 행 전체가 온다 (replica identity full)
 - 멘션은 본문에 `@이름` 그대로. 받는 쪽이 자기 이름이 있는지 보고 알림
+
+## 업데이트 방식 (PC)
+- 화면만 바뀐 경우: 릴리스의 `ui.html`(화면 한 파일)·`ui.json` 을 앱이 3분마다 확인해서, 안 쓰는 순간 화면만 다시 불러온다. 재설치·재시작 없음.
+- `electron/` 을 바꾼 경우: `electron/main.cjs` 의 `SHELL_API` 를 1 올린다. 그러면 예전 껍데기는 새 화면을 받지 않고, 프로그램 자동 업데이트(조용히 설치 후 다시 실행)로 넘어간다.

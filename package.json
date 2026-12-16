@@ -1,7 +1,7 @@
 {
   "name": "uptalk",
   "productName": "큐엠톡",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "QM 사내 메신저 큐엠톡: 채팅, 캘린더, 업무 지시",
   "main": "electron/main.cjs",
   "private": true,
@@ -25,6 +25,7 @@
     "electron": "45.7.0",
     "electron-builder": "26.18.0",
     "vite": "8.4.4",
+    "vite-plugin-singlefile": "^2.3.4",
     "wait-on": "^9.0.0"
   },
   "build": {
