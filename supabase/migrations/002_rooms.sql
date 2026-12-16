@@ -1,0 +1,116 @@
+-- 002: 채팅방 종류, 멤버, 읽음 기록, 공지 고정
+-- 기존 데이터와 기존 앱(0.2.0)은 그대로 동작한다. 여러 번 실행해도 안전하다.
+
+-- 방 종류
+--   notice  : 공지방. 모두 읽고, 경영지원부(또는 방을 만든 사람)만 쓴다
+--   open    : 전체방. 모두 읽고 쓴다 (예전에 만든 방은 전부 이 종류)
+--   project : 프로젝트·현장방. 초대된 멤버만
+--   dm      : 1:1 개별 채팅. 두 사람만
+alter table public.rooms add column if not exists type text not null default 'open';
+alter table public.rooms drop constraint if exists rooms_type_check;
+alter table public.rooms add constraint rooms_type_check check (type in ('notice','open','project','dm'));
+alter table public.rooms add column if not exists description text;
+alter table public.rooms add column if not exists pinned_message_id bigint references public.messages(id) on delete set null;
+alter table public.rooms drop constraint if exists rooms_name_check;
+alter table public.rooms add constraint rooms_name_check check (char_length(name) <= 40);
+update public.rooms set type = 'notice' where name = '전체 공지' and type = 'open';
+
+-- 방 멤버와 마지막으로 읽은 시각
+create table if not exists public.room_members (
+  room_id uuid not null references public.rooms(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  role text not null default 'member' check (role in ('owner','member')),
+  last_read_at timestamptz not null default now(),
+  joined_at timestamptz not null default now(),
+  primary key (room_id, user_id)
+);
+create index if not exists room_members_user_idx on public.room_members (user_id);
+
+-- 권한 판단용 함수 (security definer: 정책 안에서 서로 부를 때 무한 반복을 막는다)
+create or replace function public.is_manager() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles where id = auth.uid() and color = '#141414') -- 경영지원부
+$$;
+
+create or replace function public.is_room_member(r uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from room_members where room_id = r and user_id = auth.uid())
+$$;
+
+create or replace function public.is_room_owner(r uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from rooms where id = r and created_by = auth.uid())
+      or exists (select 1 from room_members where room_id = r and user_id = auth.uid() and role = 'owner')
+$$;
+
+create or replace function public.can_see_room(r uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from rooms where id = r
+    and (type in ('notice','open') or created_by = auth.uid() or public.is_room_member(r)))
+$$;
+
+create or replace function public.can_post(r uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from rooms where id = r and (
+       type = 'open'
+    or (type = 'notice' and (public.is_manager() or created_by = auth.uid()))
+    or (type in ('project','dm') and (public.is_room_member(r) or created_by = auth.uid()))
+  ))
+$$;
+
+-- 내 방별 안 읽은 메시지 수
+create or replace function public.unread_counts() returns table (room_id uuid, n bigint)
+language sql stable set search_path = public as $$
+  select m.room_id, count(*)
+  from messages m
+  join room_members rm on rm.room_id = m.room_id and rm.user_id = auth.uid()
+  where m.created_at > rm.last_read_at and m.user_id <> auth.uid()
+  group by m.room_id
+$$;
+
+-- 정책 다시 만들기
+alter table public.room_members enable row level security;
+
+drop policy if exists "read rooms" on public.rooms;
+drop policy if exists "create rooms" on public.rooms;
+drop policy if exists "delete own rooms" on public.rooms;
+drop policy if exists "update rooms" on public.rooms;
+create policy "read rooms" on public.rooms for select to authenticated using (public.can_see_room(id));
+create policy "create rooms" on public.rooms for insert to authenticated
+  with check (created_by = auth.uid() and (type <> 'notice' or public.is_manager()));
+create policy "update rooms" on public.rooms for update to authenticated
+  using (public.is_room_owner(id) or (type in ('notice','open') and public.is_manager()));
+create policy "delete own rooms" on public.rooms for delete to authenticated
+  using (public.is_room_owner(id) or (type in ('notice','open') and public.is_manager()));
+
+drop policy if exists "read messages" on public.messages;
+drop policy if exists "send messages" on public.messages;
+create policy "read messages" on public.messages for select to authenticated using (public.can_see_room(room_id));
+create policy "send messages" on public.messages for insert to authenticated
+  with check (user_id = auth.uid() and public.can_post(room_id));
+
+drop policy if exists "read members" on public.room_members;
+drop policy if exists "add members" on public.room_members;
+drop policy if exists "update members" on public.room_members;
+drop policy if exists "remove members" on public.room_members;
+create policy "read members" on public.room_members for select to authenticated
+  using (user_id = auth.uid() or public.can_see_room(room_id));
+-- 방장·멤버는 초대할 수 있고, 공지·전체방에는 스스로 들어갈 수 있다
+create policy "add members" on public.room_members for insert to authenticated
+  with check (
+    public.is_room_owner(room_id) or public.is_room_member(room_id)
+    or (user_id = auth.uid() and exists (select 1 from public.rooms where id = room_id and type in ('notice','open')))
+  );
+create policy "update members" on public.room_members for update to authenticated
+  using (user_id = auth.uid() or public.is_room_owner(room_id));
+-- 나가기(본인) 또는 내보내기(방장)
+create policy "remove members" on public.room_members for delete to authenticated
+  using (user_id = auth.uid() or public.is_room_owner(room_id));
+
+grant select, insert, update, delete on public.room_members to authenticated;
+grant execute on function public.is_manager(), public.is_room_member(uuid), public.is_room_owner(uuid),
+  public.can_see_room(uuid), public.can_post(uuid), public.unread_counts() to authenticated;
+
+do $$ begin
+  alter publication supabase_realtime add table public.room_members;
+exception when duplicate_object then null; end $$;

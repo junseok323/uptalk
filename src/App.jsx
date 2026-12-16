@@ -6,7 +6,8 @@ import Login from './Login.jsx'
 import Sidebar from './Sidebar.jsx'
 import Chat from './Chat.jsx'
 import Calendar from './Calendar.jsx'
-import { EventDialog, TaskDialog, RoomDialog } from './Dialogs.jsx'
+import RoomPanel from './RoomPanel.jsx'
+import { EventDialog, TaskDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog } from './Dialogs.jsx'
 import UpdateBar from './UpdateBar.jsx'
 
 export default function App() {
@@ -20,14 +21,7 @@ export default function App() {
   }, [])
 
   if (!configured) {
-    return (
-      <div className="center">
-        <div className="card">
-          <h1>설정이 필요해요</h1>
-          <p>.env 파일에 VITE_SUPABASE_URL 과 VITE_SUPABASE_ANON_KEY 를 넣고 다시 빌드해 주세요.</p>
-        </div>
-      </div>
-    )
+    return <div className="center"><div className="card"><h1>설정이 필요해요</h1><p>.env 파일에 Supabase 값을 넣고 다시 빌드해 주세요.</p></div></div>
   }
   if (session === undefined) return <div className="center muted">불러오는 중…</div>
   if (!session) return <Login />
@@ -37,6 +31,7 @@ export default function App() {
 function Workspace({ me }) {
   const [profiles, setProfiles] = useState({})
   const [rooms, setRooms] = useState([])
+  const [members, setMembers] = useState({}) // roomId -> [{user_id, role, last_read_at}]
   const [msgs, setMsgs] = useState({}) // roomId -> messages[]
   const [events, setEvents] = useState([])
   const [tasks, setTasks] = useState([])
@@ -44,15 +39,25 @@ function Workspace({ me }) {
   const [roomId, setRoomId] = useState(null)
   const [unread, setUnread] = useState({})
   const [calSel, setCalSel] = useState(null)
-  const [dialog, setDialog] = useState(null) // {type:'event'|'task'|'room', date?}
+  const [dialog, setDialog] = useState(null)
+  const [panel, setPanel] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [error, setError] = useState('')
 
-  // 최신 값을 realtime 콜백에서 쓰기 위한 ref
   const live = useRef({})
   live.current = { view, roomId, profiles, rooms }
-
   const fail = (e) => { if (e) setError(e.message || String(e)) }
+
+  const myProfile = profiles[me.id]
+  const isManager = deptOf(myProfile)?.name === '경영지원부'
+
+  // 1:1 방 이름은 상대방 이름
+  const roomName = useCallback((r) => {
+    if (!r) return ''
+    if (r.type !== 'dm') return r.name
+    const other = (members[r.id] || []).find((m) => m.user_id !== me.id)
+    return other ? profiles[other.user_id]?.name ?? '알 수 없음' : '(나간 대화)'
+  }, [members, profiles, me.id])
 
   const loadProfiles = useCallback(async () => {
     const { data, error } = await supabase.from('profiles').select('*')
@@ -60,12 +65,29 @@ function Workspace({ me }) {
     if (data) setProfiles(Object.fromEntries(data.map((p) => [p.id, p])))
   }, [])
   const loadRooms = useCallback(async () => {
-    const { data, error } = await supabase.from('rooms').select('*').order('created_at')
-    fail(error)
-    if (data) {
-      setRooms(data)
-      setRoomId((cur) => (cur && data.some((r) => r.id === cur) ? cur : data[0]?.id ?? null))
+    const [r, m] = await Promise.all([
+      supabase.from('rooms').select('*').order('created_at'),
+      supabase.from('room_members').select('room_id,user_id,role,last_read_at')
+    ])
+    fail(r.error || m.error)
+    if (m.data) {
+      const g = {}
+      for (const x of m.data) (g[x.room_id] ||= []).push(x)
+      setMembers(g)
     }
+    if (r.data) {
+      setRooms(r.data)
+      setRoomId((cur) => (cur && r.data.some((x) => x.id === cur) ? cur : r.data[0]?.id ?? null))
+      // 공지·전체방은 자동으로 멤버가 된다 (안 읽은 수 계산용)
+      const mine = new Set((m.data || []).filter((x) => x.user_id === me.id).map((x) => x.room_id))
+      const join = r.data.filter((x) => ['notice', 'open'].includes(x.type) && !mine.has(x.id))
+        .map((x) => ({ room_id: x.id, user_id: me.id }))
+      if (join.length) await supabase.from('room_members').upsert(join, { onConflict: 'room_id,user_id', ignoreDuplicates: true })
+    }
+  }, [me.id])
+  const loadUnread = useCallback(async () => {
+    const { data } = await supabase.rpc('unread_counts')
+    if (data) setUnread(Object.fromEntries(data.map((x) => [x.room_id, Number(x.n)])))
   }, [])
   const loadEvents = useCallback(async () => {
     const { data, error } = await supabase.from('events').select('*').order('date').order('time')
@@ -84,29 +106,49 @@ function Workspace({ me }) {
     if (data) setMsgs((m) => ({ ...m, [rid]: data.reverse() }))
   }, [])
 
-  // 처음 불러오기 + 실시간 구독
+  // 읽음 처리 (서버에 저장 → 다른 PC, 휴대폰에서도 유지)
+  const markRead = useCallback(async (rid) => {
+    if (!rid) return
+    setUnread((u) => (u[rid] ? { ...u, [rid]: 0 } : u))
+    await supabase.from('room_members').update({ last_read_at: new Date().toISOString() })
+      .eq('room_id', rid).eq('user_id', me.id)
+  }, [me.id])
+
   useEffect(() => {
-    loadProfiles(); loadRooms(); loadEvents(); loadTasks()
+    loadProfiles(); loadRooms().then(loadUnread); loadEvents(); loadTasks()
     const ch = supabase.channel('uptalk')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, ({ new: m }) => {
         setMsgs((all) => {
-          if (!all[m.room_id]) return all
-          if (all[m.room_id].some((x) => x.id === m.id)) return all
+          if (!all[m.room_id] || all[m.room_id].some((x) => x.id === m.id)) return all
           return { ...all, [m.room_id]: [...all[m.room_id], m] }
         })
         if (m.user_id === me.id) return
         const { view, roomId, profiles, rooms } = live.current
         const looking = view === 'chat' && roomId === m.room_id && document.hasFocus()
-        if (!looking) {
-          setUnread((u) => ({ ...u, [m.room_id]: (u[m.room_id] || 0) + 1 }))
-          const who = profiles[m.user_id]?.name || '새 메시지'
-          const room = rooms.find((r) => r.id === m.room_id)?.name || ''
-          desktop?.notify(`${who} · # ${room}`, m.event_id ? '일정을 공유했습니다' : m.body || '')
-        }
+        if (looking) { markRead(m.room_id); return }
+        setUnread((u) => ({ ...u, [m.room_id]: (u[m.room_id] || 0) + 1 }))
+        const who = profiles[m.user_id]?.name || '새 메시지'
+        const room = rooms.find((r) => r.id === m.room_id)
+        const where = room?.type === 'dm' ? '1:1' : room?.type === 'notice' ? `[공지] ${room.name}` : `# ${room?.name ?? ''}`
+        desktop?.notify(`${who} · ${where}`, m.event_id ? '일정을 공유했습니다' : m.body || '')
       })
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, ({ old }) => {
         setMsgs((all) => Object.fromEntries(Object.entries(all).map(([k, v]) => [k, v.filter((x) => x.id !== old.id)])))
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_members' }, (p) => {
+        // 읽음 시각만 바뀐 경우는 그 줄만 고친다
+        if (p.eventType === 'UPDATE') {
+          setMembers((g) => {
+            const list = g[p.new.room_id]
+            if (!list) return g
+            return { ...g, [p.new.room_id]: list.map((x) => (x.user_id === p.new.user_id ? { ...x, ...p.new } : x)) }
+          })
+          return
+        }
+        loadRooms()
+        if (p.eventType === 'INSERT' && p.new.user_id === me.id) setTimeout(() => loadMsgs(p.new.room_id), 300)
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms' }, loadRooms)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'events' }, loadEvents)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, (p) => {
         loadTasks()
@@ -115,46 +157,82 @@ function Workspace({ me }) {
           desktop?.notify(`${who}님이 업무를 배정했어요`, p.new.title)
         }
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms' }, loadRooms)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, loadProfiles)
       .subscribe((status) => {
-        // 연결이 끊겼다 다시 붙으면 놓친 메시지를 다시 불러온다
         if (status === 'SUBSCRIBED') {
           const rid = live.current.roomId
           if (rid) loadMsgs(rid)
-          loadEvents(); loadTasks()
+          loadRooms().then(loadUnread); loadEvents(); loadTasks()
         }
       })
     return () => { supabase.removeChannel(ch) }
-  }, [me.id, loadProfiles, loadRooms, loadEvents, loadTasks, loadMsgs])
+  }, [me.id, loadProfiles, loadRooms, loadUnread, loadEvents, loadTasks, loadMsgs, markRead])
 
   useEffect(() => { if (roomId && !msgs[roomId]) loadMsgs(roomId) }, [roomId, msgs, loadMsgs])
 
   // 보고 있는 방은 읽음 처리
   useEffect(() => {
-    const clear = () => {
-      if (view === 'chat' && roomId && document.hasFocus()) setUnread((u) => (u[roomId] ? { ...u, [roomId]: 0 } : u))
-    }
-    clear()
-    window.addEventListener('focus', clear)
-    return () => window.removeEventListener('focus', clear)
-  }, [view, roomId])
+    const check = () => { if (view === 'chat' && roomId && document.hasFocus()) markRead(roomId) }
+    check()
+    window.addEventListener('focus', check)
+    return () => window.removeEventListener('focus', check)
+  }, [view, roomId, markRead])
 
-  const totalUnread = Object.values(unread).reduce((a, b) => a + b, 0)
+  const totalUnread = Object.entries(unread).filter(([k]) => rooms.some((r) => r.id === k)).reduce((a, [, b]) => a + b, 0)
   useEffect(() => { desktop?.badge(totalUnread) }, [totalUnread])
 
   // ---------- 쓰기 ----------
-  const send = async (body) => {
-    const { error } = await supabase.from('messages').insert({ room_id: roomId, body, user_id: me.id })
-    fail(error)
+  const send = async (body) => fail((await supabase.from('messages').insert({ room_id: roomId, body, user_id: me.id })).error)
+  const delMsg = async (id) => fail((await supabase.from('messages').delete().eq('id', id)).error)
+
+  const createRoom = async (fields, invite) => {
+    const { data, error } = await supabase.from('rooms').insert({ ...fields, created_by: me.id }).select().single()
+    if (error) return fail(error)
+    const rows = [{ room_id: data.id, user_id: me.id, role: 'owner' }, ...invite.map((u) => ({ room_id: data.id, user_id: u }))]
+    fail((await supabase.from('room_members').insert(rows)).error)
+    if (invite.length) await supabase.from('messages').insert({ room_id: data.id, user_id: me.id, body: `${invite.map((u) => profiles[u]?.name).join(', ')}님을 초대했어요.` })
+    await loadRooms()
+    setRoomId(data.id); setView('chat')
   }
+  const openDm = async (other) => {
+    const mine = new Set((Object.entries(members)).filter(([, l]) => l.some((x) => x.user_id === me.id)).map(([k]) => k))
+    const existing = rooms.find((r) => r.type === 'dm' && mine.has(r.id) && (members[r.id] || []).some((x) => x.user_id === other))
+    if (existing) { setRoomId(existing.id); setView('chat'); return }
+    const { data, error } = await supabase.from('rooms').insert({ type: 'dm', name: '1:1', created_by: me.id }).select().single()
+    if (error) return fail(error)
+    fail((await supabase.from('room_members').insert([
+      { room_id: data.id, user_id: me.id, role: 'owner' }, { room_id: data.id, user_id: other, role: 'owner' }
+    ])).error)
+    await loadRooms()
+    setRoomId(data.id); setView('chat')
+  }
+  const invite = async (ids) => {
+    fail((await supabase.from('room_members').insert(ids.map((u) => ({ room_id: roomId, user_id: u })))).error)
+    await supabase.from('messages').insert({ room_id: roomId, user_id: me.id, body: `${ids.map((u) => profiles[u]?.name).join(', ')}님을 초대했어요.` })
+    loadRooms()
+  }
+  const kick = async (uid) => {
+    fail((await supabase.from('room_members').delete().eq('room_id', roomId).eq('user_id', uid)).error)
+    await supabase.from('messages').insert({ room_id: roomId, user_id: me.id, body: `${profiles[uid]?.name}님을 내보냈어요.` })
+    loadRooms()
+  }
+  const leave = async () => {
+    const r = rooms.find((x) => x.id === roomId)
+    if (r && r.type !== 'dm') await supabase.from('messages').insert({ room_id: roomId, user_id: me.id, body: '방에서 나갔어요.' })
+    fail((await supabase.from('room_members').delete().eq('room_id', roomId).eq('user_id', me.id)).error)
+    setPanel(false); setRoomId(null); loadRooms()
+  }
+  const deleteRoom = async () => {
+    fail((await supabase.from('rooms').delete().eq('id', roomId)).error)
+    setPanel(false); setRoomId(null); loadRooms()
+  }
+  const editRoom = async (f) => { fail((await supabase.from('rooms').update(f).eq('id', roomId)).error); loadRooms() }
+  const pin = async (msgId) => { fail((await supabase.from('rooms').update({ pinned_message_id: msgId }).eq('id', roomId)).error); loadRooms() }
+
   const addEvent = async (ev, shareRoom) => {
     const { data, error } = await supabase.from('events').insert({ ...ev, created_by: me.id }).select().single()
     if (error) return fail(error)
-    if (shareRoom) {
-      const r = await supabase.from('messages').insert({ room_id: shareRoom, event_id: data.id, user_id: me.id })
-      fail(r.error)
-    }
+    if (shareRoom) fail((await supabase.from('messages').insert({ room_id: shareRoom, event_id: data.id, user_id: me.id })).error)
     setCalSel(ev.date)
     loadEvents()
   }
@@ -165,58 +243,85 @@ function Workspace({ me }) {
     fail((await supabase.from('tasks').update({ done: !t.done }).eq('id', t.id)).error)
   }
   const delTask = async (id) => { fail((await supabase.from('tasks').delete().eq('id', id)).error); loadTasks() }
-  const addRoom = async (name) => {
-    const { data, error } = await supabase.from('rooms').insert({ name, created_by: me.id }).select().single()
-    if (error) return fail(error)
-    await loadRooms()
-    setRoomId(data.id); setView('chat')
-  }
 
   const room = rooms.find((r) => r.id === roomId)
+  const roomMembers = members[roomId] || []
+  const isOwner = !!room && (room.created_by === me.id || roomMembers.some((m) => m.user_id === me.id && m.role === 'owner'))
+  const canPost = !!room && (room.type === 'open' || (room.type === 'notice' ? isManager || room.created_by === me.id : true))
+  const canManage = isOwner || (!!room && ['notice', 'open'].includes(room.type) && isManager)
   const go = (v, rid) => { setView(v); if (rid) setRoomId(rid); setMenuOpen(false) }
+  const memberCount = room && ['notice', 'open'].includes(room.type)
+    ? Object.values(profiles).filter(deptOf).length
+    : roomMembers.length
+  const close = () => setDialog(null)
 
   return (
     <div className={`app ${menuOpen ? 'open' : ''}`}>
       <Sidebar
-        me={me} profiles={profiles} rooms={rooms} tasks={tasks} events={events}
-        view={view} roomId={roomId} unread={unread} go={go}
-        onAddRoom={() => setDialog({ type: 'room' })}
+        me={me} profiles={profiles} rooms={rooms} members={members} tasks={tasks} events={events}
+        view={view} roomId={roomId} unread={unread} go={go} roomName={roomName} isManager={isManager}
+        onNewRoom={(type) => setDialog({ type: 'room', roomType: type })}
+        onNewDm={() => setDialog({ type: 'dm' })}
         onAddTask={() => setDialog({ type: 'task' })}
         onToggleTask={toggleTask} onDelTask={delTask}
       />
       <div className="scrim" onClick={() => setMenuOpen(false)} />
       <main>
         <UpdateBar />
-        <header>
-          <button className="menu" aria-label="메뉴 열기" onClick={() => setMenuOpen(true)}>
-            <svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="2" /></svg>
-          </button>
-          <div>
-            <h1>{view === 'chat' ? `# ${room?.name ?? ''}` : '캘린더'}</h1>
-            <p>{view === 'chat' ? `${Object.values(profiles).filter(deptOf).length}명` : `다가오는 일정 ${events.filter((e) => e.date >= today()).length}건`}</p>
-          </div>
-          <button className="btn sp" onClick={() => setDialog({ type: 'event', date: view === 'cal' ? calSel : null })}>일정 등록</button>
-        </header>
         {error && <div className="err" role="alert">{error}<button onClick={() => setError('')} aria-label="닫기">×</button></div>}
         {view === 'chat' && room && (
           <Chat
-            me={me} room={room} msgs={msgs[roomId]} profiles={profiles} events={events}
-            onSend={send}
+            key={room.id}
+            me={me} room={room} title={roomName(room)} msgs={msgs[roomId]} profiles={profiles} events={events}
+            members={roomMembers} memberCount={memberCount} canPost={canPost} canManage={canManage}
+            onMenu={() => setMenuOpen(true)} onPanel={() => setPanel((x) => !x)}
+            onSend={send} onDelete={delMsg} onPin={pin}
             onEvent={() => setDialog({ type: 'event' })}
             onOpenEvent={(d) => { setCalSel(d); setView('cal') }}
           />
         )}
+        {view === 'chat' && !room && (
+          <div className="center muted">
+            <div style={{ textAlign: 'center' }}>
+              <p>왼쪽에서 채팅방을 고르거나 새로 만들어 보세요.</p>
+              <button className="btn" onClick={() => setDialog({ type: 'room', roomType: 'project' })}>프로젝트·현장방 만들기</button>
+            </div>
+          </div>
+        )}
         {view === 'cal' && (
-          <Calendar
-            events={events} profiles={profiles} me={me} sel={calSel} setSel={setCalSel}
-            onAdd={(d) => setDialog({ type: 'event', date: d })} onDel={delEvent}
-          />
+          <>
+            <header>
+              <button className="menu" aria-label="메뉴 열기" onClick={() => setMenuOpen(true)}>
+                <svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="2" /></svg>
+              </button>
+              <div><h1>캘린더</h1><p>다가오는 일정 {events.filter((e) => e.date >= today()).length}건</p></div>
+              <button className="btn sp" onClick={() => setDialog({ type: 'event', date: calSel })}>일정 등록</button>
+            </header>
+            <Calendar events={events} profiles={profiles} me={me} sel={calSel} setSel={setCalSel}
+              onAdd={(d) => setDialog({ type: 'event', date: d })} onDel={delEvent} />
+          </>
         )}
       </main>
-      {dialog?.type === 'event' && <EventDialog date={dialog.date} rooms={rooms} roomId={roomId} onClose={() => setDialog(null)} onSave={addEvent} />}
-      {dialog?.type === 'task' && <TaskDialog me={me} profiles={profiles} onClose={() => setDialog(null)} onSave={addTask} />}
-      {dialog?.type === 'room' && <RoomDialog onClose={() => setDialog(null)} onSave={addRoom} />}
+      {panel && view === 'chat' && room && (
+        <RoomPanel
+          me={me} room={room} title={roomName(room)} profiles={profiles} members={roomMembers} msgs={msgs[roomId] || []}
+          isOwner={isOwner} canManage={canManage} memberCount={memberCount}
+          onClose={() => setPanel(false)}
+          onInvite={() => setDialog({ type: 'invite' })}
+          onKick={(uid) => setDialog({ type: 'confirm', title: '내보내기', text: `${profiles[uid]?.name}님을 이 방에서 내보낼까요?`, ok: '내보내기', run: () => kick(uid) })}
+          onEdit={() => setDialog({ type: 'edit' })}
+          onLeave={() => setDialog({ type: 'confirm', title: '방 나가기', text: '이 방에서 나갈까요? 다시 들어오려면 초대를 받아야 해요.', ok: '나가기', run: leave })}
+          onDeleteRoom={() => setDialog({ type: 'confirm', title: '방 삭제', text: '방과 모든 대화가 삭제돼요. 되돌릴 수 없어요.', ok: '삭제', run: deleteRoom })}
+          onUnpin={() => pin(null)}
+        />
+      )}
+      {dialog?.type === 'event' && <EventDialog date={dialog.date} rooms={rooms.filter((r) => r.type !== 'notice' || isManager)} roomId={view === 'chat' ? roomId : null} roomName={roomName} onClose={close} onSave={addEvent} />}
+      {dialog?.type === 'task' && <TaskDialog me={me} profiles={profiles} onClose={close} onSave={addTask} />}
+      {dialog?.type === 'room' && <NewRoomDialog me={me} profiles={profiles} isManager={isManager} initialType={dialog.roomType} onClose={close} onSave={createRoom} />}
+      {dialog?.type === 'dm' && <DmDialog me={me} profiles={profiles} onClose={close} onSave={openDm} />}
+      {dialog?.type === 'invite' && <InviteDialog profiles={profiles} exclude={roomMembers.map((m) => m.user_id)} onClose={close} onSave={invite} />}
+      {dialog?.type === 'edit' && room && <EditRoomDialog room={room} onClose={close} onSave={editRoom} />}
+      {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
     </div>
   )
 }
-
