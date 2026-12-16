@@ -451,7 +451,8 @@ function Workspace({ me }) {
               onAdd={(d) => setDialog({ type: 'event', date: d })}
               onEdit={(e) => setDialog(e.created_by === me.id ? { type: 'event', ev: e } : null)}
               onDel={(id) => setDialog({ type: 'confirm', title: '일정 삭제', text: '이 일정을 지울까요?', ok: '삭제', run: () => delEvent(id) })}
-              onNewCat={() => setDialog({ type: 'cat' })} onEditCat={(c) => setDialog({ type: 'cat', cat: c })} />
+              onNewCat={() => setDialog({ type: 'cat' })} onEditCat={(c) => setDialog({ type: 'cat', cat: c })}
+              onDelCat={(c) => setDialog({ type: 'confirm', title: '분류 지우기', text: `"${c.name}" 분류를 지울까요? 이 분류의 일정은 남아 있고 색만 기본으로 돌아가요.`, ok: '지우기', run: () => delCat(c.id) })} />
           </>
         )}
       </main>

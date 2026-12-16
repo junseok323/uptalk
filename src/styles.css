@@ -385,3 +385,5 @@ header .sp,.btn.sp{flex:none}
 .winmenu .wl{color:var(--mute);font-size:12px}
 .winmenu .seg{display:flex}
 .winmenu .seg button{flex:1;padding:4px 0;border:1px solid var(--line);font-size:12.5px}
+.catacts{display:flex;gap:2px;opacity:.35}
+.cat:hover .catacts,.catacts:focus-within{opacity:1}
