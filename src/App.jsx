@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase, configured } from './supabase.js'
-import { desktop, today } from './util.js'
+import { desktop, today, SOLO } from './util.js'
 import { deptOf, DEPTS } from './config.js'
 import Login from './Login.jsx'
 import Sidebar from './Sidebar.jsx'
@@ -9,7 +9,7 @@ import Calendar from './Calendar.jsx'
 import RoomPanel from './RoomPanel.jsx'
 import { teamOf, TaskDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog } from './Dialogs.jsx'
 import UpdateBar from './UpdateBar.jsx'
-import TopBar from './TopBar.jsx'
+import TopBar, { WindowButton } from './TopBar.jsx'
 import WhatsNew from './WhatsNew.jsx'
 import { UI_VERSION } from './changelog.js'
 import ProfileDialog from './ProfileDialog.jsx'
@@ -45,7 +45,7 @@ function Workspace({ me }) {
   const [cats, setCats] = useState(null) // null = 서버에 분류 표가 아직 없음
   const [tasks, setTasks] = useState([])
   const [view, setView] = useState('chat')
-  const [roomId, setRoomId] = useState(null)
+  const [roomId, setRoomId] = useState(SOLO)
   const [unread, setUnread] = useState({})
   const [calSel, setCalSel] = useState(null)
   const [dialog, setDialog] = useState(null)
@@ -424,6 +424,39 @@ function Workspace({ me }) {
   const calls = useCalls(me, profiles)
   const openRoom = (rid) => { setView('chat'); setRoomId(rid); calls.dropNudge(rid) }
 
+  // 따로 띄운 채팅방 창: 그 방 대화만 보여준다
+  if (SOLO) {
+    return (
+      <div className="shell solo">
+        <div className={`topbar ${desktop?.frameless ? 'frameless' : ''}`}>
+          <span className="tb-brand">{room ? roomName(room) : '큐엠톡'}</span>
+          <span className="sp" />
+          <WindowButton storeKey="qm-window-pop" />
+        </div>
+        {error && <div className="err" role="alert">{error}<button onClick={() => setError('')} aria-label="닫기">×</button></div>}
+        <main>
+          {room ? (
+            <Chat
+              key={room.id}
+              me={me} room={room} title={roomName(room)} msgs={msgs[roomId]} profiles={profiles} events={events}
+              members={roomMembers} memberCount={memberCount} canPost={canPost} canManage={canManage}
+              onMenu={() => {}} onPanel={() => {}}
+              onSend={send} onEdit={editMsg} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions}
+              onEvent={() => setDialog({ type: 'event' })}
+              onOpenEvent={() => {}}
+              onNudge={(to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '')}
+            />
+          ) : <div className="center muted">불러오는 중…</div>}
+        </main>
+        {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} date={dialog.date} cats={cats} profiles={profiles}
+          rooms={rooms.filter((r) => r.type !== 'notice' || isManager)} roomId={roomId} roomName={roomName}
+          onClose={close} onSave={(ev, share) => (dialog.ev ? updateEvent(dialog.ev.id, ev) : addEvent(ev, share))}
+          onNewCat={() => setDialog({ type: 'cat', back: dialog })} />}
+        {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
+      </div>
+    )
+  }
+
   return (
     <div className="shell">
     <TopBar me={me} rooms={rooms} version={version} />
@@ -444,6 +477,7 @@ function Workspace({ me }) {
         online={online} onDmWith={openDm} onProfile={() => setDialog({ type: 'profile' })}
         onAssign={(uid) => setDialog({ type: 'task', assignee: uid })}
         onCall={(uid) => setDialog({ type: 'call', to: uid })}
+        onPopout={desktop?.popout}
       />
       <div className="scrim" onClick={() => setMenuOpen(false)} />
       <main>
@@ -459,6 +493,7 @@ function Workspace({ me }) {
             onEvent={() => setDialog({ type: 'event' })}
             onOpenEvent={(d) => { setCalSel(d); setView('cal') }}
             onNudge={(to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '')}
+            onPopout={desktop?.popout ? () => desktop.popout(room.id) : null}
           />
         )}
         {view === 'chat' && !room && (

@@ -377,6 +377,9 @@ header .sp,.btn.sp{flex:none}
 .topbar{-webkit-app-region:drag;user-select:none}
 .topbar button,.topbar .tbwrap,.topbar .tb-toast,.winmenu{-webkit-app-region:no-drag}
 .topbar.frameless{padding-right:146px}
+.shell.solo main{display:flex;flex-direction:column;min-height:0;flex:1}
+.shell.solo header .menu{display:none}
+.shell.solo .tb-brand{color:var(--side-ink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tb.on{color:var(--acc)}
 .tbwrap{position:relative;display:flex}
 .winmenu{position:absolute;top:30px;right:0;z-index:40;width:230px;background:var(--bg);color:var(--ink);border:1px solid var(--line);box-shadow:var(--shadow);padding:10px 12px;display:grid;gap:8px;font-size:13px}

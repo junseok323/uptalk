@@ -107,7 +107,7 @@ function createTray() {
 const SHELL_API = 2
 // 프로그램(electron/ 폴더) 자체를 바꿀 때만 올린다. 이 숫자가 올라간 릴리스만 설치 파일로 업데이트하고,
 // 나머지는 화면만 바꿔서 창이 닫히지 않는다.
-const SHELL_BUILD = 5
+const SHELL_BUILD = 6
 const UI_BASE = 'https://github.com/junseok323/uptalk/releases/latest/download/'
 const uiDir = () => path.join(app.getPath('userData'), 'ui')
 const newer = (a, b) => {
@@ -159,6 +159,7 @@ function applyUi() {
   if (busy) return
   uiPending = false
   win.loadFile(uiFile())
+  for (const [rid, p] of pops) if (!p.isDestroyed()) p.loadFile(uiFile(), { hash: 'pop=' + rid })
 }
 ipcMain.handle('app:ui-version', () => uiVersion)
 
@@ -238,23 +239,60 @@ ipcMain.handle('update:now', async () => {
 ipcMain.handle('app:version', () => app.getVersion())
 
 // ---------- 창: 맨 위 고정, 투명도(플로팅) ----------
-const winOpt = { opacity: 1, dim: false, pin: false }
-function applyOpacity() {
-  if (!win) return
-  const o = Math.min(1, Math.max(0.3, Number(winOpt.opacity) || 1))
-  win.setOpacity(winOpt.dim ? (win.isFocused() ? 1 : o) : o)
+const winOpts = new WeakMap() // 창마다 { opacity, dim, pin }
+function applyOpacity(w) {
+  if (!w || w.isDestroyed()) return
+  const o0 = winOpts.get(w) || {}
+  const o = Math.min(1, Math.max(0.3, Number(o0.opacity) || 1))
+  w.setOpacity(o0.dim ? (w.isFocused() ? 1 : o) : o)
 }
-ipcMain.handle('win:set', (_e, o = {}) => {
-  Object.assign(winOpt, o)
-  if (win) {
-    win.setAlwaysOnTop(!!winOpt.pin, 'floating')
-    applyOpacity()
-  }
-  return winOpt
+ipcMain.handle('win:set', (e, o = {}) => {
+  const w = BrowserWindow.fromWebContents(e.sender)
+  if (!w) return
+  const cur = { ...(winOpts.get(w) || {}), ...o }
+  winOpts.set(w, cur)
+  w.setAlwaysOnTop(!!cur.pin, 'floating')
+  applyOpacity(w)
+  return cur
 })
-ipcMain.handle('win:overlay', (_e, { color, symbol } = {}) => {
-  try { win?.setTitleBarOverlay({ color, symbolColor: symbol, height: 34 }) } catch {}
+ipcMain.handle('win:overlay', (e, { color, symbol } = {}) => {
+  try { BrowserWindow.fromWebContents(e.sender)?.setTitleBarOverlay({ color, symbolColor: symbol, height: 34 }) } catch {}
 })
+
+// ---------- 채팅방 따로 띄우기 (카카오톡처럼 방마다 작은 창) ----------
+const pops = new Map() // roomId -> BrowserWindow
+const boundsFile = () => path.join(app.getPath('userData'), 'popout-bounds.json')
+const readBounds = () => { try { return JSON.parse(fs.readFileSync(boundsFile(), 'utf8')) } catch { return {} } }
+function openPopout(roomId) {
+  if (!roomId) return
+  const had = pops.get(roomId)
+  if (had && !had.isDestroyed()) { if (had.isMinimized()) had.restore(); had.show(); had.focus(); return }
+  const b = readBounds()[roomId] || {}
+  const p = new BrowserWindow({
+    width: b.width || 420, height: b.height || 640, x: b.x, y: b.y, minWidth: 340, minHeight: 400,
+    title: '큐엠톡', icon: icon(), autoHideMenuBar: true, show: false, backgroundColor: '#2f3136',
+    titleBarStyle: 'hidden', titleBarOverlay: { color: '#26282c', symbolColor: '#d4d5d8', height: 34 },
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
+  })
+  if (process.platform === 'win32') { try { p.setAppDetails({ appId: 'com.company.uptalk', appIconPath: process.execPath, appIconIndex: 0 }) } catch {} }
+  p.once('ready-to-show', () => p.show())
+  p.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' } })
+  const save = () => { try { const all = readBounds(); all[roomId] = p.getNormalBounds(); fs.writeFileSync(boundsFile(), JSON.stringify(all)) } catch {} }
+  p.on('resized', save); p.on('moved', save)
+  p.on('focus', () => applyOpacity(p)); p.on('blur', () => applyOpacity(p))
+  p.on('closed', () => pops.delete(roomId))
+  pops.set(roomId, p)
+  if (DEV_URL) p.loadURL(DEV_URL + '#pop=' + roomId)
+  else p.loadFile(uiFile(), { hash: 'pop=' + roomId })
+}
+ipcMain.handle('win:popout', (_e, roomId) => openPopout(String(roomId || '')))
+// 알림을 눌렀을 때: 따로 띄운 창이 있으면 그 창을, 없으면 메인 창에서 방을 연다
+function openRoom(roomId) {
+  const p = roomId && pops.get(roomId)
+  if (p && !p.isDestroyed()) { if (p.isMinimized()) p.restore(); p.show(); p.focus(); return }
+  showWindow()
+  if (roomId) win?.webContents.send('open-room', roomId)
+}
 
 // 바탕화면 바로가기 만들기 (Windows)
 ipcMain.handle('shortcut:create', () => {
@@ -313,8 +351,7 @@ function showToast({ title, body, roomId, initial, color, ink }) {
     e.preventDefault()
     if (url.startsWith('qmtalk://open/')) {
       const rid = decodeURIComponent(url.slice('qmtalk://open/'.length))
-      showWindow()
-      if (rid) win?.webContents.send('open-room', rid)
+      openRoom(rid)
     }
     if (!t.isDestroyed()) t.close()
   })
@@ -338,11 +375,13 @@ function showToast({ title, body, roomId, initial, color, ink }) {
 const live = new Set() // 알림 객체를 잡아 둬야 클릭이 동작한다
 function nativeToast({ title, body, roomId }) {
   if (win && win.isVisible() && win.isFocused()) return
+  const pp = roomId && pops.get(roomId)
+  if (pp && !pp.isDestroyed() && pp.isFocused()) return
   if (!Notification.isSupported()) return showToast({ title, body, roomId })
   const n = new Notification({ title: String(title || '큐엠톡').slice(0, 80), body: String(body || '').slice(0, 250), icon: icon(), silent: false })
   live.add(n)
   const done = () => live.delete(n)
-  n.on('click', () => { showWindow(); if (roomId) win?.webContents.send('open-room', roomId); done() })
+  n.on('click', () => { openRoom(roomId); done() })
   n.on('close', done)
   n.on('failed', () => { done(); showToast({ title, body, roomId }) })
   n.show()
@@ -410,8 +449,8 @@ app.whenReady().then(() => {
   win.on('focus', () => { if (Date.now() - lastCheck > 60 * 1000) { lastCheck = Date.now(); checkUi(); checkUpdates() } })
   win.on('hide', () => { applyUi(); tryInstallQuietly() })
   win.on('minimize', () => setTimeout(() => { applyUi(); tryInstallQuietly() }, 3000))
-  win.on('focus', applyOpacity)
-  win.on('blur', applyOpacity)
+  win.on('focus', () => applyOpacity(win))
+  win.on('blur', () => applyOpacity(win))
   win.on('blur', () => setTimeout(() => { applyUi(); tryInstallQuietly() }, 5000))
 })
 

@@ -8,7 +8,7 @@ import { deptOf } from './config.js'
 import { useEffect, useState } from 'react'
 import mark from './qm-mark.png'
 
-export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall }) {
+export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout }) {
   const T = today()
   // 남은 시간 표시가 계속 줄어들도록 30초마다 다시 그린다
   const [now, setNow] = useState(Date.now())
@@ -41,7 +41,8 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
       ic = <Avatar p={profiles[other?.user_id]} small online={online.has(other?.user_id)} />
     }
     return (
-      <button className={`nav ${view === 'chat' && roomId === r.id ? 'on' : ''}`} onClick={() => go('chat', r.id)} title={r.description || ''}>
+      <button className={`nav ${view === 'chat' && roomId === r.id ? 'on' : ''}`} onClick={() => go('chat', r.id)}
+        onDoubleClick={() => onPopout?.(r.id)} title={(r.description ? r.description + ' · ' : '') + (onPopout ? '더블클릭하면 따로 띄워요' : '')}>
         {ic}<span className="nm">{roomName(r)}</span>{unread[r.id] > 0 && <span className="n">{unread[r.id] > 99 ? '99+' : unread[r.id]}</span>}
       </button>
     )
