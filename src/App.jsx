@@ -7,9 +7,10 @@ import Sidebar from './Sidebar.jsx'
 import Chat from './Chat.jsx'
 import Calendar from './Calendar.jsx'
 import RoomPanel from './RoomPanel.jsx'
-import { EventDialog, TaskDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog } from './Dialogs.jsx'
+import { TaskDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog } from './Dialogs.jsx'
 import UpdateBar from './UpdateBar.jsx'
 import ProfileDialog from './ProfileDialog.jsx'
+import { EventDialog, CategoryDialog } from './EventDialog.jsx'
 
 export default function App() {
   const [session, setSession] = useState(undefined)
@@ -35,6 +36,7 @@ function Workspace({ me }) {
   const [members, setMembers] = useState({}) // roomId -> [{user_id, role, last_read_at}]
   const [msgs, setMsgs] = useState({}) // roomId -> messages[]
   const [events, setEvents] = useState([])
+  const [cats, setCats] = useState(null) // null = 서버에 분류 표가 아직 없음
   const [tasks, setTasks] = useState([])
   const [view, setView] = useState('chat')
   const [roomId, setRoomId] = useState(null)
@@ -96,6 +98,10 @@ function Workspace({ me }) {
     fail(error)
     if (data) setEvents(data)
   }, [])
+  const loadCats = useCallback(async () => {
+    const { data, error } = await supabase.from('event_categories').select('*').order('created_at')
+    setCats(error ? null : data)
+  }, [])
   const loadTasks = useCallback(async () => {
     const { data, error } = await supabase.from('tasks').select('*').order('created_at', { ascending: false }).limit(500)
     fail(error)
@@ -117,7 +123,7 @@ function Workspace({ me }) {
   }, [me.id])
 
   useEffect(() => {
-    loadProfiles(); loadRooms().then(loadUnread); loadEvents(); loadTasks()
+    loadProfiles(); loadRooms().then(loadUnread); loadEvents(); loadTasks(); loadCats()
     const ch = supabase.channel('uptalk')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, ({ new: m }) => {
         setMsgs((all) => {
@@ -152,6 +158,7 @@ function Workspace({ me }) {
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms' }, loadRooms)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'events' }, loadEvents)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'event_categories' }, loadCats)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, (p) => {
         loadTasks()
         if (p.eventType === 'INSERT' && p.new.assignee === me.id && p.new.created_by !== me.id) {
@@ -168,7 +175,7 @@ function Workspace({ me }) {
         }
       })
     return () => { supabase.removeChannel(ch) }
-  }, [me.id, loadProfiles, loadRooms, loadUnread, loadEvents, loadTasks, loadMsgs, markRead])
+  }, [me.id, loadProfiles, loadRooms, loadUnread, loadEvents, loadTasks, loadMsgs, markRead, loadCats])
 
   useEffect(() => { if (roomId && !msgs[roomId]) loadMsgs(roomId) }, [roomId, msgs, loadMsgs])
 
@@ -247,6 +254,13 @@ function Workspace({ me }) {
     setCalSel(ev.date)
     loadEvents()
   }
+  const updateEvent = async (id, ev) => { fail((await supabase.from('events').update(ev).eq('id', id)).error); loadEvents() }
+  const saveCat = async (id, c) => {
+    const r = id ? await supabase.from('event_categories').update(c).eq('id', id)
+      : await supabase.from('event_categories').insert({ ...c, created_by: me.id })
+    fail(r.error); loadCats()
+  }
+  const delCat = async (id) => { fail((await supabase.from('event_categories').delete().eq('id', id)).error); loadCats() }
   const delEvent = async (id) => { fail((await supabase.from('events').delete().eq('id', id)).error); loadEvents() }
   const addTask = async (t) => { fail((await supabase.from('tasks').insert({ ...t, created_by: me.id })).error); loadTasks() }
   const toggleTask = async (t) => {
@@ -309,8 +323,11 @@ function Workspace({ me }) {
               <div><h1>캘린더</h1><p>다가오는 일정 {events.filter((e) => e.date >= today()).length}건</p></div>
               <button className="btn sp" onClick={() => setDialog({ type: 'event', date: calSel })}>일정 등록</button>
             </header>
-            <Calendar events={events} profiles={profiles} me={me} sel={calSel} setSel={setCalSel}
-              onAdd={(d) => setDialog({ type: 'event', date: d })} onDel={delEvent} />
+            <Calendar events={events} cats={cats} profiles={profiles} me={me} isManager={isManager} sel={calSel} setSel={setCalSel}
+              onAdd={(d) => setDialog({ type: 'event', date: d })}
+              onEdit={(e) => setDialog(e.created_by === me.id ? { type: 'event', ev: e } : null)}
+              onDel={(id) => setDialog({ type: 'confirm', title: '일정 삭제', text: '이 일정을 지울까요?', ok: '삭제', run: () => delEvent(id) })}
+              onNewCat={() => setDialog({ type: 'cat' })} onEditCat={(c) => setDialog({ type: 'cat', cat: c })} />
           </>
         )}
       </main>
@@ -327,7 +344,13 @@ function Workspace({ me }) {
           onUnpin={() => pin(null)}
         />
       )}
-      {dialog?.type === 'event' && <EventDialog date={dialog.date} rooms={rooms.filter((r) => r.type !== 'notice' || isManager)} roomId={view === 'chat' ? roomId : null} roomName={roomName} onClose={close} onSave={addEvent} />}
+      {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} date={dialog.date} cats={cats} profiles={profiles}
+        rooms={rooms.filter((r) => r.type !== 'notice' || isManager)} roomId={view === 'chat' ? roomId : null} roomName={roomName}
+        onClose={close} onSave={(ev, share) => (dialog.ev ? updateEvent(dialog.ev.id, ev) : addEvent(ev, share))}
+        onNewCat={() => setDialog({ type: 'cat', back: dialog })} />}
+      {dialog?.type === 'cat' && <CategoryDialog cat={dialog.cat} onClose={() => setDialog(dialog.back || null)}
+        onSave={(c) => saveCat(dialog.cat?.id, c)}
+        onDelete={dialog.cat ? () => { delCat(dialog.cat.id); setDialog(null) } : null} />}
       {dialog?.type === 'task' && <TaskDialog me={me} profiles={profiles} onClose={close} onSave={addTask} />}
       {dialog?.type === 'room' && <NewRoomDialog me={me} profiles={profiles} isManager={isManager} initialType={dialog.roomType} onClose={close} onSave={createRoom} />}
       {dialog?.type === 'dm' && <DmDialog me={me} profiles={profiles} onClose={close} onSave={openDm} />}
