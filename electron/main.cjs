@@ -37,7 +37,7 @@ function showWindow() {
 
 function createWindow() {
   win = new BrowserWindow({
-    show: !startHidden,
+    show: false,
     width: 1200,
     height: 800,
     minWidth: 760,
@@ -57,6 +57,9 @@ function createWindow() {
     }
   })
 
+  // 윈도우 시작 때(--hidden)는 작업표시줄에만 최소화해서 띄운다
+  win.once('ready-to-show', () => { if (startHidden) { win.showInactive(); win.minimize() } else win.show() })
+
   if (DEV_URL) win.loadURL(DEV_URL)
   else win.loadFile(uiFile())
 
@@ -70,7 +73,8 @@ function createWindow() {
   win.on('close', (e) => {
     if (!quitting) {
       e.preventDefault()
-      win.hide()
+      // 닫아도 작업표시줄에는 남겨 둔다 (최소화). 완전히 끄려면 트레이 메뉴 > 종료
+      win.minimize()
     }
   })
 }
@@ -93,7 +97,7 @@ function createTray() {
 const SHELL_API = 2
 // 프로그램(electron/ 폴더) 자체를 바꿀 때만 올린다. 이 숫자가 올라간 릴리스만 설치 파일로 업데이트하고,
 // 나머지는 화면만 바꿔서 창이 닫히지 않는다.
-const SHELL_BUILD = 3
+const SHELL_BUILD = 4
 const UI_BASE = 'https://github.com/junseok323/uptalk/releases/latest/download/'
 const uiDir = () => path.join(app.getPath('userData'), 'ui')
 const newer = (a, b) => {
@@ -380,6 +384,7 @@ app.whenReady().then(() => {
   let lastCheck = 0
   win.on('focus', () => { if (Date.now() - lastCheck > 60 * 1000) { lastCheck = Date.now(); checkUi(); checkUpdates() } })
   win.on('hide', () => { applyUi(); tryInstallQuietly() })
+  win.on('minimize', () => setTimeout(() => { applyUi(); tryInstallQuietly() }, 3000))
   win.on('focus', applyOpacity)
   win.on('blur', applyOpacity)
   win.on('blur', () => setTimeout(() => { applyUi(); tryInstallQuietly() }, 5000))
