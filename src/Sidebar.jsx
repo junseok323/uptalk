@@ -4,14 +4,21 @@ import Avatar from './Avatar.jsx'
 import { fmt, today } from './util.js'
 import { deptOf } from './config.js'
 import { useTheme } from './theme.js'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { desktop } from './util.js'
 import mark from './qm-mark.png'
 
-export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, onNewRoom, onNewDm, onAddTask, onToggleTask, onDelTask, online, onDmWith, onProfile }) {
+export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, onNewRoom, onNewDm, onAddTask, onToggleTask, onDelTask, online, onDmWith, onProfile, onAssign }) {
   const T = today()
   const [theme, toggleTheme] = useTheme()
   const [toast, setToast] = useState('')
+  const [menu, setMenu] = useState(null) // {id, x, y} 접속 중 사람 오른쪽 클릭 메뉴
+  useEffect(() => {
+    if (!menu) return
+    const off = () => setMenu(null)
+    window.addEventListener('click', off); window.addEventListener('keydown', off)
+    return () => { window.removeEventListener('click', off); window.removeEventListener('keydown', off) }
+  }, [menu])
   const makeShortcut = async () => {
     const r = await desktop.createShortcut()
     setToast(r.message); setTimeout(() => setToast(''), 3000)
@@ -48,7 +55,8 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
       <label className={`task ${t.done ? 'done' : ''}`}>
         <input type="checkbox" checked={t.done} onChange={() => onToggleTask(t)} />
         <span>
-          {t.title}
+          {t.title.split('\n')[0]}
+          {t.title.includes('\n') && <small>{t.title.split('\n').slice(1).join(' ')}</small>}
           <small className={late ? 'late' : ''}>
             {[who, t.due && fmt(t.due) + (late ? ' · 지남' : t.due === T ? ' · 오늘' : '')].filter(Boolean).join(' · ')}
           </small>
@@ -79,7 +87,10 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
       <h2>접속 중 {onlineList.length}명</h2>
       <div className="online">
         {onlineList.map((p) => (
-          <button key={p.id} className="nav person" onClick={() => p.id !== me.id && onDmWith(p.id)} title={p.id === me.id ? '나' : `${p.name}님과 1:1 대화`}>
+          <button key={p.id} className="nav person"
+            onClick={(e) => { e.stopPropagation(); setMenu({ id: p.id, x: e.clientX, y: e.clientY }) }}
+            onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenu({ id: p.id, x: e.clientX, y: e.clientY }) }}
+            title="누르거나 오른쪽 클릭: 업무 지시, 1:1 대화">
             <Avatar p={p} small online /><span className="nm">{p.name}{p.id === me.id ? ' (나)' : ''}</span><small>{deptOf(p)?.name}</small>
           </button>
         ))}
@@ -97,6 +108,13 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
         <button className="nav shortcut" onClick={makeShortcut}><DesktopIcon />바탕화면 바로가기 만들기</button>
       )}
       {toast && <p className="toast" role="status">{toast}</p>}
+      {menu && (
+        <div className="ctx" role="menu" style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 110) }} onClick={(e) => e.stopPropagation()}>
+          <div className="ctxh">{profiles[menu.id]?.name}{menu.id === me.id ? ' (나)' : ''}</div>
+          <button role="menuitem" onClick={() => { onAssign(menu.id); setMenu(null) }}>{menu.id === me.id ? '내 업무 추가' : '업무 지시하기'}</button>
+          {menu.id !== me.id && <button role="menuitem" onClick={() => { onDmWith(menu.id); setMenu(null) }}>1:1 대화</button>}
+        </div>
+      )}
       <div className="me">
         <button className="mebtn" onClick={onProfile} title="내 프로필, 사진 바꾸기"><Avatar p={myProfile} online /></button>
         <div className="who">{myProfile?.name ?? ''}<small>{deptOf(myProfile)?.name ?? ''}</small></div>

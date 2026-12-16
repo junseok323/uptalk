@@ -472,7 +472,8 @@ function Tasks({ me, tasks, profiles, actions, setDialog }) {
             <label key={t.id} className={`mtask ${t.done ? 'done' : ''}`}>
               <input type="checkbox" checked={t.done} onChange={() => actions.toggleTask(t)} />
               <span>
-                {t.title}
+                {t.title.split('\n')[0]}
+                {t.title.includes('\n') && <small className="desc">{t.title.split('\n').slice(1).join(' ')}</small>}
                 <small className={late ? 'late' : ''}>{[who, t.due && fmt(t.due) + (late ? ' · 지남' : t.due === T ? ' · 오늘' : '')].filter(Boolean).join(' · ')}</small>
               </span>
               <button className="x" aria-label="업무 삭제" onClick={(e) => { e.preventDefault(); actions.delTask(t.id) }}>×</button>
@@ -489,6 +490,7 @@ function More({ me, profiles, update, theme, toggleTheme, online, setDialog, act
   const [ver, setVer] = useState('')
   const [checking, setChecking] = useState('')
   const [notif, setNotif] = useState(null)
+  const [who, setWho] = useState(null) // 누른 사람: 업무 지시 / 1:1 대화
   useEffect(() => { appVersion().then(setVer); if (isAndroid) askNotifyPermission().then(setNotif) }, [])
   const my = profiles[me.id]
   const people = Object.values(profiles).filter((x) => x.id !== me.id && online?.has(x.id) && deptOf(x)).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
@@ -517,7 +519,7 @@ function More({ me, profiles, update, theme, toggleTheme, online, setDialog, act
           <h2 className="gh">접속 중 {people.length}명</h2>
           <div className="onl">
             {people.map((x) => (
-              <button key={x.id} onClick={() => onDm(x.id)} aria-label={`${x.name}님과 1:1 대화`}>
+              <button key={x.id} onClick={() => setWho(x)} aria-label={`${x.name}님에게 업무 지시 또는 1:1 대화`}>
                 <Avatar p={x} online /><span>{x.name}</span>
               </button>
             ))}
@@ -532,6 +534,16 @@ function More({ me, profiles, update, theme, toggleTheme, online, setDialog, act
           <button className="out" onClick={() => supabase.auth.signOut()}>로그아웃</button>
         </div>
       </div>
+      {who && (
+        <div className="sheet-bg" onClick={() => setWho(null)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="sh-h"><Avatar p={who} online /><b>{who.name}</b><small>{deptOf(who)?.name}</small></div>
+            <button onClick={() => { setDialog({ type: 'task', assignee: who.id }); setWho(null) }}>업무 지시하기</button>
+            <button onClick={() => { onDm(who.id); setWho(null) }}>1:1 대화</button>
+            <button onClick={() => setWho(null)}>닫기</button>
+          </div>
+        </div>
+      )}
     </>
   )
 }

@@ -189,3 +189,6 @@
 .mob .li .lib{flex:1}
 .mob .li .lib small{display:block}
 .mob .att{display:flex;gap:3px;margin:3px 0}
+.sh-h{display:flex;align-items:center;gap:10px;padding:12px 22px 8px;border-bottom:1px solid var(--line)}
+.sh-h small{color:var(--mute)}
+.mtask small.desc{color:var(--ink);opacity:.75;white-space:pre-wrap}
