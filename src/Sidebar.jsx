@@ -1,6 +1,7 @@
 import { supabase } from './supabase.js'
 import { ChatIcon, CalIcon, HashIcon, MegaIcon, UserIcon, UsersIcon } from './Icons.jsx'
 import { teamOf } from './Dialogs.jsx'
+import { REQUEST_ROOM } from './TopBar.jsx'
 import Avatar from './Avatar.jsx'
 import { today } from './util.js'
 import { parseTask, urgency, dueLabel } from './taskmeta.js'
@@ -31,7 +32,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
     .sort((a, b) => (a.id === me.id) - (b.id === me.id) || a.name.localeCompare(b.name, 'ko'))
   const notice = rooms.filter((r) => r.type === 'notice')
   const teams = rooms.filter((r) => teamOf(r))
-  const project = rooms.filter((r) => (r.type === 'project' || r.type === 'open') && !teamOf(r))
+  const project = rooms.filter((r) => (r.type === 'project' || r.type === 'open') && !teamOf(r) && r.name !== REQUEST_ROOM) // 업데이트 요청은 맨 위 버튼으로만
   const dms = rooms.filter((r) => r.type === 'dm')
 
   const RoomBtn = ({ r, icon }) => {

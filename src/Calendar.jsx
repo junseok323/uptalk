@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { WD, addDays, ds, fmt, pd, today } from './util.js'
 import Avatar from './Avatar.jsx'
 
@@ -11,6 +11,16 @@ export default function Calendar({ me, events, cats, profiles, isManager, sel, s
   const [hidden, setHidden] = useState(() => new Set())
   const [mineOnly, setMineOnly] = useState(false)
 
+  // 날짜를 끌어서(예: 27일 → 31일) 기간 일정 만들기
+  const [drag, setDrag] = useState(null) // { a, b }
+  const lo = drag && (drag.a < drag.b ? drag.a : drag.b), hi = drag && (drag.a < drag.b ? drag.b : drag.a)
+  const inDrag = (k) => !!drag && drag.a !== drag.b && k >= lo && k <= hi
+  useEffect(() => {
+    if (!drag) return
+    const up = () => { if (drag.a !== drag.b) onAdd(lo, hi); setDrag(null) }
+    window.addEventListener('mouseup', up)
+    return () => window.removeEventListener('mouseup', up)
+  }, [drag]) // eslint-disable-line
   const catOf = (e) => cats?.find((c) => c.id === e.category_id)
   const colorOf = (e) => catOf(e)?.color || e.color
   const visible = events.filter((e) => !hidden.has(e.category_id || 'none') &&
@@ -91,7 +101,9 @@ export default function Calendar({ me, events, cats, profiles, isManager, sel, s
             const max = mode === 'month' ? 3 : 12
             return (
               <div key={k} role="button" tabIndex={0}
-                className={`c ${mode === 'month' && d.getMonth() !== month.getMonth() ? 'out' : ''} ${k === T ? 'today' : ''} ${k === S ? 'sel' : ''}`}
+                className={`c ${mode === 'month' && d.getMonth() !== month.getMonth() ? 'out' : ''} ${k === T ? 'today' : ''} ${k === S ? 'sel' : ''} ${inDrag(k) ? 'drag' : ''}`}
+                onMouseDown={(e) => { if (e.button === 0 && !e.target.closest('.e')) setDrag({ a: k, b: k }) }}
+                onMouseEnter={() => setDrag((x) => (x ? { ...x, b: k } : x))}
                 onClick={() => pick(k)} onDoubleClick={() => onAdd(k)} onKeyDown={(e) => { if (e.key === 'Enter') pick(k) }}
                 aria-label={`${fmt(k)} 일정 ${es.length}건`}>
                 <span className="num">{d.getDate()}</span>

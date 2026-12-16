@@ -1,7 +1,7 @@
 {
   "name": "uptalk",
   "productName": "큐엠톡",
-  "version": "0.7.5",
+  "version": "0.8.0",
   "description": "QM 사내 메신저 큐엠톡: 채팅, 캘린더, 업무 지시",
   "main": "electron/main.cjs",
   "private": true,
@@ -78,6 +78,12 @@
         "owner": "junseok323",
         "repo": "uptalk",
         "releaseType": "release"
+      }
+    ],
+    "extraResources": [
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
       }
     ]
   }

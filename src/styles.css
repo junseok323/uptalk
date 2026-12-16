@@ -199,7 +199,8 @@ aside:not(.panel){position:fixed;inset:0 auto 0 0;width:280px;z-index:20;transfo
 .av .on{position:absolute;right:-2px;bottom:-2px;width:10px;height:10px;background:#2ecc71;border:2px solid var(--side)}
 .av.sm .on{width:8px;height:8px;right:-3px;bottom:-3px}
 .panel .av .on,.m .av .on{border-color:var(--bg)}
-.online{max-height:180px;overflow:auto}
+.online{max-height:220px;overflow:auto;flex:none}
+aside>*{flex-shrink:0}
 .nav.person small{color:var(--side-mute);font-size:11.5px}
 .mebtn{padding:0}
 .prof{display:flex;gap:16px;align-items:center}
@@ -423,3 +424,17 @@ header .sp,.btn.sp{flex:none}
 .callcard.notice.imp{border-color:#e5534b}
 .callcard.notice .callhead{color:var(--acc-ink)}
 .callcard.notice .nbody{max-height:200px;overflow:auto}
+
+/* ── 업데이트 요청 목록 ── */
+.reqs{display:grid;gap:6px;max-height:300px;overflow:auto}
+.req{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px}
+.rst{flex:none;font-size:11.5px;font-weight:600;padding:1px 7px;border:1px solid var(--line);color:var(--mute)}
+.rst.s-진행{color:var(--acc-ink);border-color:var(--acc)}
+.rst.s-완료{color:#6cc68f;border-color:#6cc68f80}
+.rtx{flex:1;white-space:pre-wrap;overflow-wrap:anywhere}
+.rtx small{display:block;color:var(--mute);font-size:12px}
+.rset{display:flex;gap:2px;flex:none}
+.rset button{font-size:11.5px;padding:2px 6px;border:1px solid var(--line);color:var(--mute)}
+.rset button.on{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}
+.grid{user-select:none}
+.c.drag{background:var(--accs);box-shadow:inset 0 0 0 1px var(--acc)}
