@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import Avatar from './Avatar.jsx'
 import { CalIcon, SendIcon } from './Icons.jsx'
 import { ds, fmt, hm, pd, today } from './util.js'
+import { deptOf } from './config.js'
 
 export default function Chat({ me, room, msgs, profiles, events, onSend, onEvent, onOpenEvent }) {
   const [text, setText] = useState('')
@@ -39,7 +40,7 @@ export default function Chat({ me, room, msgs, profiles, events, onSend, onEvent
                 <div className={`m ${m.user_id === me.id ? 'mine' : ''}`}>
                   <Avatar p={p} />
                   <div>
-                    <b>{p?.name ?? '알 수 없음'}</b><time>{hm(m.created_at)}</time>
+                    <b>{p?.name ?? '알 수 없음'}</b>{deptOf(p) && <span className="dp">{deptOf(p).name}</span>}<time>{hm(m.created_at)}</time>
                     {m.body && <p>{m.body}</p>}
                     {m.event_id && (ev ? (
                       <div className="ev">

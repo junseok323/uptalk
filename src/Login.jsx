@@ -1,42 +1,76 @@
 import { useState } from 'react'
 import { supabase } from './supabase.js'
+import { DEPTS, nameToEmail } from './config.js'
+import logo from './qm-logo.png'
 
 export default function Login() {
   const [mode, setMode] = useState('in')
-  const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
+  const [name, setName] = useState(() => { try { return localStorage.getItem('qm-name') || '' } catch { return '' } })
+  const [dept, setDept] = useState('')
   const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
 
   const submit = async (e) => {
     e.preventDefault()
-    setBusy(true); setMsg('')
-    const r = mode === 'in'
-      ? await supabase.auth.signInWithPassword({ email, password: pw })
-      : await supabase.auth.signUp({ email, password: pw, options: { data: { name: name.trim() } } })
-    // 가입 직후 세션이 없으면 (이메일 자동 확인 상태) 바로 로그인 시도
-    if (mode === 'up' && !r.error && !r.data.session) {
-      const s = await supabase.auth.signInWithPassword({ email, password: pw })
-      if (!s.error) { setBusy(false); return }
+    setMsg('')
+    const n = name.trim()
+    if (mode === 'up') {
+      if (!dept) return setMsg('부서를 골라 주세요.')
+      if (pw !== pw2) return setMsg('비밀번호 두 개가 서로 달라요.')
+    }
+    setBusy(true)
+    const email = nameToEmail(n)
+    let r
+    if (mode === 'in') {
+      r = await supabase.auth.signInWithPassword({ email, password: pw })
+    } else {
+      const d = DEPTS.find((x) => x.name === dept)
+      r = await supabase.auth.signUp({ email, password: pw, options: { data: { name: n, dept: d.name } } })
+      if (!r.error) {
+        if (!r.data.session) r = await supabase.auth.signInWithPassword({ email, password: pw })
+        const uid = r.data?.user?.id
+        if (uid) await supabase.from('profiles').update({ name: n, color: d.color }).eq('id', uid)
+      }
     }
     setBusy(false)
-    if (r.error) return setMsg(r.error.message === 'Invalid login credentials' ? '이메일 또는 비밀번호가 맞지 않아요.' : r.error.message)
-    if (mode === 'up' && !r.data.session) setMsg('가입 확인 메일을 보냈어요. 메일의 링크를 누른 뒤 로그인해 주세요.')
+    if (r.error) {
+      const m = r.error.message
+      if (m === 'Invalid login credentials') return setMsg('이름 또는 비밀번호가 맞지 않아요. 처음이면 아래 "처음이에요"를 눌러 가입하세요.')
+      if (/already registered|already exists/i.test(m)) return setMsg('같은 이름이 이미 있어요. 이름 뒤에 구분을 붙여 주세요 (예: 김철수B).')
+      if (/at least 6|Password should/i.test(m)) return setMsg('비밀번호는 6자 이상으로 해 주세요.')
+      return setMsg(m)
+    }
+    try { localStorage.setItem('qm-name', n) } catch {}
   }
 
+  const up = mode === 'up'
   return (
     <div className="center">
       <form className="card login" onSubmit={submit}>
-        <div className="brand"><span className="logo">톡</span>업무톡</div>
-        <h1>{mode === 'in' ? '로그인' : '처음 오셨나요? 가입하기'}</h1>
-        {mode === 'up' && <label>이름<input id="l-name" className="f" value={name} onChange={(e) => setName(e.target.value)} required placeholder="홍길동" /></label>}
-        <label>회사 이메일<input id="l-email" className="f" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" /></label>
-        <label>비밀번호<input id="l-pw" className="f" type="password" value={pw} onChange={(e) => setPw(e.target.value)} required minLength={6} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} /></label>
+        <div className="brand"><img src={logo} alt="QM Qualified Measurement" /></div>
+        <h1>{up ? '업무톡 가입' : '업무톡 로그인'}</h1>
+        <label>이름<input id="l-name" className="f" value={name} onChange={(e) => setName(e.target.value)} required maxLength={20} autoComplete="username" placeholder="홍길동" /></label>
+        {up && (
+          <div>
+            <span className="lbl">부서</span>
+            <div className="depts" role="radiogroup" aria-label="부서">
+              {DEPTS.map((d) => (
+                <button type="button" key={d.name} role="radio" aria-checked={dept === d.name}
+                  className={`dept ${dept === d.name ? 'on' : ''}`} onClick={() => setDept(d.name)}>
+                  <i style={{ background: d.color }} />{d.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <label>비밀번호<input id="l-pw" className="f" type="password" value={pw} onChange={(e) => setPw(e.target.value)} required minLength={6} autoComplete={up ? 'new-password' : 'current-password'} /></label>
+        {up && <label>비밀번호 확인<input id="l-pw2" className="f" type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} required minLength={6} autoComplete="new-password" /></label>}
         {msg && <p className="note">{msg}</p>}
-        <button className="btn" disabled={busy}>{busy ? '잠시만요…' : mode === 'in' ? '로그인' : '가입하기'}</button>
-        <button type="button" className="link" onClick={() => { setMode(mode === 'in' ? 'up' : 'in'); setMsg('') }}>
-          {mode === 'in' ? '계정이 없으면 가입하기' : '이미 계정이 있으면 로그인'}
+        <button className="btn" disabled={busy}>{busy ? '잠시만요…' : up ? '가입하고 시작하기' : '로그인'}</button>
+        <button type="button" className="link" onClick={() => { setMode(up ? 'in' : 'up'); setMsg('') }}>
+          {up ? '이미 가입했어요. 로그인하기' : '처음이에요. 가입하기'}
         </button>
       </form>
     </div>

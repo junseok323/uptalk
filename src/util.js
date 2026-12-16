@@ -7,5 +7,5 @@ export const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() 
 export const today = () => ds(new Date())
 export const fmt = (s) => { const d = pd(s); return `${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})` }
 export const hm = (iso) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}` }
-export const COLORS = [['#ff4f00', '회의'], ['#2f6fed', '업무'], ['#0f9d76', '외근'], ['#8a5cf6', '휴가']]
+export const COLORS = [['#e0a100', '회의'], ['#3a3a3a', '업무'], ['#2f6fed', '외근'], ['#0f9d76', '휴가']]
 export const desktop = typeof window !== 'undefined' ? window.desktop : undefined

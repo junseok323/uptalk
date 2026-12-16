@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase, configured } from './supabase.js'
 import { desktop, today } from './util.js'
+import { deptOf } from './config.js'
 import Login from './Login.jsx'
 import Sidebar from './Sidebar.jsx'
 import Chat from './Chat.jsx'
@@ -192,7 +193,7 @@ function Workspace({ me }) {
           </button>
           <div>
             <h1>{view === 'chat' ? `# ${room?.name ?? ''}` : '캘린더'}</h1>
-            <p>{view === 'chat' ? `${Object.keys(profiles).length}명` : `다가오는 일정 ${events.filter((e) => e.date >= today()).length}건`}</p>
+            <p>{view === 'chat' ? `${Object.values(profiles).filter(deptOf).length}명` : `다가오는 일정 ${events.filter((e) => e.date >= today()).length}건`}</p>
           </div>
           <button className="btn sp" onClick={() => setDialog({ type: 'event', date: view === 'cal' ? calSel : null })}>일정 등록</button>
         </header>

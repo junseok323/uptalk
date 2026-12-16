@@ -1,7 +1,7 @@
 {
   "name": "uptalk",
   "productName": "업무톡",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "사내 업무 메신저: 채팅, 캘린더, 업무 리스트",
   "main": "electron/main.cjs",
   "private": true,
@@ -42,13 +42,27 @@
     ],
     "win": {
       "target": "nsis",
-      "icon": "build/icon.png"
+      "icon": "build/icon.ico"
     },
     "nsis": {
-      "oneClick": true,
+      "oneClick": false,
       "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "shortcutName": "업무톡"
+      "createStartMenuShortcut": true,
+      "shortcutName": "업무톡",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/uninstallerSidebar.bmp",
+      "installerHeader": "build/installerHeader.bmp",
+      "installerLanguages": [
+        "ko_KR"
+      ],
+      "language": "1042",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
     },
     "publish": [
       {

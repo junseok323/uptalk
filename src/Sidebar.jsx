@@ -2,6 +2,8 @@ import { supabase } from './supabase.js'
 import { ChatIcon, CalIcon, HashIcon } from './Icons.jsx'
 import Avatar from './Avatar.jsx'
 import { fmt, today } from './util.js'
+import { deptOf } from './config.js'
+import mark from './qm-mark.png'
 
 export default function Sidebar({ me, profiles, rooms, tasks, events, view, roomId, unread, go, onAddRoom, onAddTask, onToggleTask, onDelTask }) {
   const T = today()
@@ -31,7 +33,7 @@ export default function Sidebar({ me, profiles, rooms, tasks, events, view, room
 
   return (
     <aside>
-      <div className="brand"><span className="logo">톡</span>업무톡</div>
+      <div className="brand"><span className="logo"><img src={mark} alt="QM" /></span><span>업무톡<small>Qualified Measurement</small></span></div>
       <h2>앱</h2>
       <button className={`nav ${view === 'chat' ? 'on' : ''}`} onClick={() => go('chat')}><ChatIcon />채팅{totalUnread > 0 && <span className="n">{totalUnread}</span>}</button>
       <button className={`nav ${view === 'cal' ? 'on' : ''}`} onClick={() => go('cal')}><CalIcon />캘린더{upcoming > 0 && <span className="n soft">{upcoming}</span>}</button>
@@ -53,7 +55,7 @@ export default function Sidebar({ me, profiles, rooms, tasks, events, view, room
 
       <div className="me">
         <Avatar p={myProfile} />
-        <div>{myProfile?.name ?? me.email}<br /><small className="muted">{me.email}</small></div>
+        <div>{myProfile?.name ?? ''}<br /><small>{deptOf(myProfile)?.name ?? ''}</small></div>
         <button className="link sp" onClick={() => supabase.auth.signOut()}>로그아웃</button>
       </div>
     </aside>

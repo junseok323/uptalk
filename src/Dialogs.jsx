@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { COLORS, today } from './util.js'
+import { DEPTS } from './config.js'
 
 function Modal({ title, onClose, onSubmit, children, ok = '등록' }) {
   const ref = useRef(null)
@@ -46,12 +47,17 @@ export function TaskDialog({ me, profiles, onClose, onSave }) {
   const [due, setDue] = useState(today())
   const [assignee, setAssignee] = useState(me.id)
   const people = Object.values(profiles).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
+  const inDept = (d) => people.filter((p) => p.color === d.color)
   return (
     <Modal title="업무 추가 · 지시" ok="추가" onClose={onClose} onSubmit={() => title.trim() && onSave({ title: title.trim(), due: due || null, assignee })}>
       <label>할 일<input id="task-title" className="f" required autoFocus value={title} onChange={(e) => setTitle(e.target.value)} /></label>
       <div className="row">
         <label>담당자<select id="task-assignee" className="f" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
-          {people.map((p) => <option key={p.id} value={p.id}>{p.id === me.id ? `${p.name} (나)` : p.name}</option>)}
+          {DEPTS.map((d) => inDept(d).length > 0 && (
+            <optgroup key={d.name} label={d.name}>
+              {inDept(d).map((p) => <option key={p.id} value={p.id}>{p.id === me.id ? `${p.name} (나)` : p.name}</option>)}
+            </optgroup>
+          ))}
         </select></label>
         <label>마감일<input id="task-due" className="f" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
       </div>
