@@ -11,6 +11,7 @@ import { TaskDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, Conf
 import UpdateBar from './UpdateBar.jsx'
 import Mobile, { useMobile } from './mobile/Mobile.jsx'
 import { notify, onScreen } from './platform.js'
+import TopBar from './TopBar.jsx'
 import ProfileDialog from './ProfileDialog.jsx'
 import { EventDialog, CategoryDialog } from './EventDialog.jsx'
 
@@ -50,6 +51,8 @@ function Workspace({ me }) {
   const [error, setError] = useState('')
   const mobile = useMobile()
   const [online, setOnline] = useState(new Set())
+  const [version, setVersion] = useState('')
+  useEffect(() => { desktop?.version().then(setVersion) }, [])
 
   const live = useRef({})
   live.current = { view, roomId, profiles, rooms }
@@ -332,6 +335,8 @@ function Workspace({ me }) {
   }
 
   return (
+    <div className="shell">
+    <TopBar me={me} rooms={rooms} version={version} />
     <div className={`app ${menuOpen ? 'open' : ''}`}>
       <Sidebar
         me={me} profiles={profiles} rooms={rooms} members={members} tasks={tasks} events={events}
@@ -385,6 +390,7 @@ function Workspace({ me }) {
       </main>
       {panel && view === 'chat' && room && <RoomPanel {...panelProps} />}
       {dialogs}
+    </div>
     </div>
   )
 }

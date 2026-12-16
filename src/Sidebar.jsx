@@ -1,17 +1,13 @@
 import { supabase } from './supabase.js'
-import { ChatIcon, CalIcon, HashIcon, MegaIcon, UserIcon, SunIcon, MoonIcon, DesktopIcon } from './Icons.jsx'
+import { ChatIcon, CalIcon, HashIcon, MegaIcon, UserIcon } from './Icons.jsx'
 import Avatar from './Avatar.jsx'
 import { fmt, today } from './util.js'
 import { deptOf } from './config.js'
-import { useTheme } from './theme.js'
 import { useEffect, useState } from 'react'
-import { desktop } from './util.js'
 import mark from './qm-mark.png'
 
 export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, onNewRoom, onNewDm, onAddTask, onToggleTask, onDelTask, online, onDmWith, onProfile, onAssign }) {
   const T = today()
-  const [theme, toggleTheme] = useTheme()
-  const [toast, setToast] = useState('')
   const [menu, setMenu] = useState(null) // {id, x, y} 접속 중 사람 오른쪽 클릭 메뉴
   useEffect(() => {
     if (!menu) return
@@ -19,10 +15,6 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
     window.addEventListener('click', off); window.addEventListener('keydown', off)
     return () => { window.removeEventListener('click', off); window.removeEventListener('keydown', off) }
   }, [menu])
-  const makeShortcut = async () => {
-    const r = await desktop.createShortcut()
-    setToast(r.message); setTimeout(() => setToast(''), 3000)
-  }
   const upcoming = events.filter((e) => e.date >= T).length
   const totalUnread = rooms.reduce((a, r) => a + (unread[r.id] || 0), 0)
   const mine = tasks.filter((t) => t.assignee === me.id)
@@ -104,10 +96,6 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
         {given.map((t) => <Task key={t.id} t={t} who={`담당 ${profiles[t.assignee]?.name ?? ''}`} />)}
       </>}
 
-      {desktop?.createShortcut && (
-        <button className="nav shortcut" onClick={makeShortcut}><DesktopIcon />바탕화면 바로가기 만들기</button>
-      )}
-      {toast && <p className="toast" role="status">{toast}</p>}
       {menu && (
         <div className="ctx" role="menu" style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 110) }} onClick={(e) => e.stopPropagation()}>
           <div className="ctxh">{profiles[menu.id]?.name}{menu.id === me.id ? ' (나)' : ''}</div>
@@ -118,9 +106,6 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
       <div className="me">
         <button className="mebtn" onClick={onProfile} title="내 프로필, 사진 바꾸기"><Avatar p={myProfile} online /></button>
         <div className="who">{myProfile?.name ?? ''}<small>{deptOf(myProfile)?.name ?? ''}</small></div>
-        <button className="ib side" onClick={toggleTheme} aria-label={theme === 'dark' ? '밝은 화면' : '어두운 화면'} title={theme === 'dark' ? '밝은 화면' : '어두운 화면'}>
-          {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
-        </button>
         <button className="link" onClick={() => supabase.auth.signOut()}>로그아웃</button>
       </div>
     </aside>

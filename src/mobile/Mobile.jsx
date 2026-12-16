@@ -10,6 +10,7 @@ import { deptOf } from '../config.js'
 import { APK_URL, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl } from '../platform.js'
 import { SystemBars, SystemBarsStyle } from '@capacitor/core'
 import mark from '../qm-mark.png'
+import { REQUEST_ROOM } from '../TopBar.jsx'
 import './mobile.css'
 
 const mq = typeof window !== 'undefined' ? window.matchMedia('(max-width: 640px)') : null
@@ -486,11 +487,27 @@ function Tasks({ me, tasks, profiles, actions, setDialog }) {
   )
 }
 
-function More({ me, profiles, update, theme, toggleTheme, online, setDialog, actions, onDm }) {
+function More({ me, profiles, rooms, update, theme, toggleTheme, online, setDialog, onDm }) {
   const [ver, setVer] = useState('')
   const [checking, setChecking] = useState('')
   const [notif, setNotif] = useState(null)
   const [who, setWho] = useState(null) // 누른 사람: 업무 지시 / 1:1 대화
+  const [req, setReq] = useState(null) // 업데이트 요청 글
+  // PC 상단 막대와 같은 방식: '업데이트 요구사항' 전체방에 "[업데이트 요청] ..." 으로 남긴다
+  const sendRequest = async () => {
+    const text = req?.trim()
+    if (!text) return
+    setReq(null)
+    let room = rooms.find((r) => r.name === REQUEST_ROOM && r.type === 'open')
+    if (!room) {
+      const { data, error } = await supabase.from('rooms')
+        .insert({ name: REQUEST_ROOM, type: 'open', description: '업무톡 개선 요청을 남겨 주세요', created_by: me.id }).select().single()
+      if (error) return setChecking('요청을 보내지 못했어요: ' + error.message)
+      room = data
+    }
+    const { error } = await supabase.from('messages').insert({ room_id: room.id, user_id: me.id, body: `[업데이트 요청] ${text}` })
+    setChecking(error ? '요청을 보내지 못했어요: ' + error.message : '요청을 보냈어요. 정리해서 반영할게요.')
+  }
   useEffect(() => { appVersion().then(setVer); if (isAndroid) askNotifyPermission().then(setNotif) }, [])
   const my = profiles[me.id]
   const people = Object.values(profiles).filter((x) => x.id !== me.id && online?.has(x.id) && deptOf(x)).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
@@ -528,12 +545,22 @@ function More({ me, profiles, update, theme, toggleTheme, online, setDialog, act
         <div className="menu-l">
           {update && <button className="hl" onClick={() => openUrl(APK_URL)}>새 버전 {update.next} 설치하기<small>지금 {update.cur}</small></button>}
           <button className="tg" onClick={toggleTheme}>{theme === 'dark' ? <MoonIcon /> : <SunIcon />}화면 모드<small>{theme === 'dark' ? '어두운 화면' : '밝은 화면'} · 눌러서 바꾸기</small></button>
+          <button onClick={() => setReq('')}>업데이트 요청하기<small>바꾸고 싶은 점, 있었으면 하는 기능을 보내 주세요</small></button>
           <button onClick={check}>업데이트 확인<small>버전 {ver}{checking && ` · ${checking}`}</small></button>
           {isAndroid && <div className="it">알림<small>{notif == null ? '' : notif ? '켜짐 · 앱을 쓰는 동안과 쓰고 나서 한동안 새 메시지를 알려줘요' : '꺼짐 · 휴대폰 설정 > 앱 > 업무톡 > 알림에서 켜 주세요'}</small></div>}
           <button onClick={share}>동료에게 설치 링크 보내기<small>{APK_URL.replace('https://', '')}</small></button>
           <button className="out" onClick={() => supabase.auth.signOut()}>로그아웃</button>
         </div>
       </div>
+      {req != null && (
+        <div className="sheet-bg" onClick={() => setReq(null)}>
+          <form className="sheet req" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); sendRequest() }}>
+            <b>업데이트 요청하기</b>
+            <textarea className="f" rows={5} autoFocus maxLength={1000} value={req} onChange={(e) => setReq(e.target.value)} placeholder="예: 캘린더에서 현장별로 색을 따로 보고 싶어요" />
+            <div className="acts"><button type="button" className="btn ghost" onClick={() => setReq(null)}>취소</button><button className="btn" disabled={!req.trim()}>보내기</button></div>
+          </form>
+        </div>
+      )}
       {who && (
         <div className="sheet-bg" onClick={() => setWho(null)}>
           <div className="sheet" onClick={(e) => e.stopPropagation()}>

@@ -192,3 +192,5 @@
 .sh-h{display:flex;align-items:center;gap:10px;padding:12px 22px 8px;border-bottom:1px solid var(--line)}
 .sh-h small{color:var(--mute)}
 .mtask small.desc{color:var(--ink);opacity:.75;white-space:pre-wrap}
+.sheet.req{padding:16px 16px calc(16px + var(--sb));gap:10px}
+.sheet.req .acts button{text-align:center;padding:8px 18px}
