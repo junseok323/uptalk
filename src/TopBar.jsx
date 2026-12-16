@@ -37,8 +37,8 @@ export default function TopBar({ me, rooms, version }) {
       <span className="sp" />
       <button className="tb" onClick={() => setAsking(true)}><SparkIcon />업데이트 요청하기</button>
       {desktop?.createShortcut && <button className="tb" onClick={shortcut}><DesktopIcon />바탕화면 바로가기</button>}
-      <button className="tb icon" onClick={toggleTheme} aria-label={theme === 'dark' ? '밝은 화면으로' : '어두운 화면으로'} title={theme === 'dark' ? '밝은 화면으로' : '어두운 화면으로'}>
-        {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
+      <button className="tb" onClick={toggleTheme} title="화면 모드 바꾸기 (회색 → 밝게 → 어둡게)">
+        {theme === 'light' ? <SunIcon /> : <MoonIcon />}{{ gray: '회색', light: '밝게', dark: '어둡게' }[theme]}
       </button>
       {asking && <RequestDialog onClose={() => setAsking(false)} onSend={sendRequest} />}
     </div>

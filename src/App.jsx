@@ -163,8 +163,8 @@ function Workspace({ me }) {
         const where = room?.type === 'dm' ? '' : room?.type === 'notice' ? ` · [공지] ${room.name}` : ` · ${room?.name ?? ''}`
         const what = m.body || (m.file_type?.startsWith('image/') ? '사진을 보냈어요' : m.file_name ? `파일: ${m.file_name}` : m.event_id ? '일정을 공유했어요' : '')
         desktop?.notify({
-          title: `${p?.name || '새 메시지'}${where}`,
-          body: (mentioned ? '[나를 언급] ' : repliedToMe ? '[답장] ' : '') + what,
+          title: room?.type === 'dm' ? `${p?.name || ''} (1:1)` : room?.type === 'notice' ? `[공지] ${room.name}` : room?.name || '큐엠톡',
+          body: `${p?.name || ''}: ` + (mentioned ? '(나를 언급) ' : repliedToMe ? '(답장) ' : '') + what,
           roomId: m.room_id, initial: (p?.name || 'Q')[0], color: d?.color, ink: d?.ink
         })
       })
