@@ -88,8 +88,9 @@
 /* 캘린더 */
 .mgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:0 8px;touch-action:pan-y}
 .mgrid .w{text-align:center;font-size:12px;color:var(--mute);padding:4px 0 6px}
-.mgrid .sun{color:var(--danger)}
-.mgrid .sat{color:#2f6fed}
+.mgrid .red .num,.mgrid .w.red,.dayl h3.red{color:#e5534b}
+.mgrid .blue .num,.mgrid .w.blue,.dayl h3.blue{color:#4a8fe7}
+.mgrid .hol{display:block;font-size:9px;line-height:1.1;color:#e5534b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .mgrid .c{min-height:76px;border:0;padding:3px 1px;display:flex;flex-direction:column;align-items:stretch;gap:2px;border-radius:0;border-top:1px solid var(--line)}
 .mgrid .c .num{align-self:center}
 .mgrid .c:hover{background:none}
@@ -247,3 +248,25 @@
 .mnotice{flex:1;min-height:0;display:flex;flex-direction:column}
 .mnotice .menu{display:inline-flex}
 .onl .devtag{margin:0}
+/* + 메뉴, 녹음, 사진 보기, 위치·음성 메시지 */
+.comp-m .plus span{display:inline-block;font-size:26px;line-height:1;font-weight:300;transition:transform .15s}
+.comp-m .plus.open span{transform:rotate(45deg)}
+.comp-m .send.mic{background:var(--card);color:var(--ink, inherit);border:1px solid var(--line)}
+.mattach{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 8px;padding:16px 12px calc(16px + var(--sb));background:var(--bg);border-top:1px solid var(--line)}
+.mattach button{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12.5px;background:none;border:0;color:inherit}
+.mattach i{font-style:normal;width:52px;height:52px;display:grid;place-items:center;font-size:24px;border-radius:var(--r2);background:var(--card);border:1px solid var(--line)}
+.mrec{display:flex;align-items:center;gap:10px;padding:12px 14px calc(12px + var(--sb));background:var(--bg);border-top:1px solid var(--line)}
+.mrec b{flex:1;font-weight:600}
+.mrec .dot{width:10px;height:10px;border-radius:50%;background:#e5534b;animation:recb 1s infinite}
+.mrec button{padding:8px 14px;border:1px solid var(--line);background:var(--card);color:inherit;border-radius:var(--r2)}
+.mrec .go{background:var(--acc);color:#111;border-color:var(--acc);font-weight:600}
+@keyframes recb{50%{opacity:.25}}
+.mviewer{position:fixed;inset:0;z-index:300;background:#000;display:flex;flex-direction:column;justify-content:center;padding-top:var(--st)}
+.mviewer img{max-width:100%;max-height:calc(100% - 70px);object-fit:contain;margin:auto;display:block}
+.mviewer .vbar{display:flex;align-items:center;gap:8px;padding:10px 14px calc(10px + var(--sb));color:#ddd;font-size:13px}
+.mviewer .vbar span{flex:1}
+.mviewer .vbar button{padding:8px 12px;background:#222;color:#fff;border:1px solid #444;border-radius:var(--r2)}
+.mloc{display:flex;align-items:center;gap:10px;padding:10px 12px;min-width:180px;background:none;border:0;color:inherit;text-align:left}
+.mloc .pin{font-size:26px}
+.mloc small{display:block;opacity:.7}
+.maud{display:block;width:240px;max-width:100%;height:40px;margin:2px 0}

@@ -11,10 +11,12 @@ import { parseTask, urgency, dueLabel } from '../taskmeta.js'
 import { useTheme } from '../theme.js'
 import { WD, addDays, ds, fmt, hm, pd, today } from '../util.js'
 import { deptOf } from '../config.js'
+import { HOLIDAYS, holidayOf, dayKind } from '../holidays.js'
 import { APK_URL, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl, widget, onAppLink } from '../platform.js'
 import { SystemBars, SystemBarsStyle } from '@capacitor/core'
 import mark from '../qm-mark.png'
 import { REQUEST_ROOM } from '../TopBar.jsx'
+import { shrinkImage, getLocation, locBody, parseLoc, startRecording } from './media.js'
 import './mobile.css'
 
 const mq = typeof window !== 'undefined' ? window.matchMedia('(max-width: 640px)') : null
@@ -109,7 +111,7 @@ export default function Mobile(p) {
     events: p.events.filter((e) => (e.end_date || e.date) >= today()).map((e) => ({
       d: e.date, e: e.end_date || e.date, t: e.time ? e.time.slice(0, 5) : '', title: e.title,
       c: p.cats?.find((c) => c.id === e.category_id)?.color || e.color || '#FFC000'
-    })),
+    })).concat(Object.entries(HOLIDAYS).filter(([d]) => d >= today()).slice(0, 12).map(([d, name]) => ({ d, e: d, t: '', title: name, c: '#e5534b', h: 1 }))),
     tasks: p.tasks.filter((t) => t.assignee === me.id && !t.done).slice(0, 20).map((t) => ({
       title: parseTask(t).title, due: dueLabel(t).replace(/ 남음$/, ''), u: ['over', 'fire', 'hot'].includes(urgency(t))
     }))
@@ -243,7 +245,7 @@ function RoomList({ me, rooms, members, unread, profiles, last, roomName, onOpen
                     <RoomIcon r={r} me={me} members={members} profiles={profiles} online={online} />
                     <span className="rt">
                       <b>{roomName(r)}{r.type === 'project' && <em>{(members[r.id] || []).length}</em>}</b>
-                      <small>{m ? `${who ? who + ': ' : ''}${m.event_id ? '📅 일정을 공유했습니다' : m.body || (m.file_type?.startsWith('image/') ? '📷 사진' : m.file_name ? `📎 ${m.file_name}` : '')}` : teamOf(r) ? `${teamOf(r)} 팀 채팅방` : r.description || '아직 메시지가 없어요'}</small>
+                      <small>{m ? `${who ? who + ': ' : ''}${m.event_id ? '📅 일정을 공유했습니다' : (parseLoc(m.body) && '📍 위치 공유') || m.body || (m.file_type?.startsWith('audio/') ? '🎤 음성 메시지' : m.file_type?.startsWith('image/') ? '📷 사진' : m.file_name ? `📎 ${m.file_name}` : '')}` : teamOf(r) ? `${teamOf(r)} 팀 채팅방` : r.description || '아직 메시지가 없어요'}</small>
                     </span>
                     <span className="rm">
                       <time>{when(m?.created_at)}</time>
@@ -262,9 +264,13 @@ function RoomList({ me, rooms, members, unread, profiles, last, roomName, onOpen
 
 const REACTS = ['👍', '❤️', '😂', '😮', '🙏', '✅']
 const EMOJIS = ['😀', '😂', '😊', '😍', '🤔', '😅', '😭', '😡', '👍', '👏', '🙏', '💪', '🔥', '🎉', '✅', '❌', '⚠️', '📌', '📎', '📅', '☕', '🚗', '🏗️', '📏']
-const snippet = (m) => m ? (m.body || (m.file_type?.startsWith('image/') ? '사진' : m.file_name ? `파일: ${m.file_name}` : m.event_id ? '일정' : '')) : '삭제된 메시지'
+const snippet = (m) => m ? ((parseLoc(m.body) && '위치 공유') || m.body || (m.file_type?.startsWith('audio/') ? '음성 메시지' : m.file_type?.startsWith('image/') ? '사진' : m.file_name ? `파일: ${m.file_name}` : m.event_id ? '일정' : '')) : '삭제된 메시지'
 
 // 본문 안의 링크와 @멘션 표시
+const MicIcon = () => (
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+)
+
 function Body({ text, names, myName }) {
   return text.split(/(https?:\/\/[^\s]+|@[^\s@]+)/g).map((x, i) => {
     if (/^https?:\/\//.test(x)) return <a key={i} href={x} onClick={(e) => { e.preventDefault(); openUrl(x) }}>{x}</a>
@@ -283,6 +289,11 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
   const [emoji, setEmoji] = useState(false)
   const [mention, setMention] = useState(null)
   const [upload, setUpload] = useState(null)
+  const [attach, setAttach] = useState(false) // + 메뉴 (앨범·카메라·파일·위치·음성)
+  const [viewer, setViewer] = useState(null) // 크게 보는 사진
+  const [rec, setRec] = useState(null) // 녹음 중 { r, started }
+  const [, tickRec] = useState(0)
+  const camIn = useRef(null), albumIn = useRef(null)
   const [note, setNote] = useState('')
   const box = useRef(null)
   const ta = useRef(null)
@@ -319,7 +330,8 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
     if (ta.current) { ta.current.style.height = ''; ta.current.focus() }
   }
   const sendFiles = async (files) => {
-    for (const f of files) {
+    for (let f of files) {
+      f = await shrinkImage(f)
       if (f.size > 50 * 1024 * 1024) { flash(`${f.name}: 50MB 보다 큰 파일은 보낼 수 없어요.`); continue }
       setUpload(f.name)
       try {
@@ -330,6 +342,28 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
       setUpload(null)
     }
   }
+
+  const shareLoc = async () => {
+    setAttach(false); setUpload('내 위치')
+    try { const at = await getLocation(); await actions.send({ body: locBody(at), reply_to: reply?.id ?? null }); setReply(null); stick.current = true }
+    catch (err) { flash(err.message || '위치를 보내지 못했어요') }
+    setUpload(null)
+  }
+  const recStart = async () => {
+    setAttach(false)
+    try { const r = await startRecording(); setRec(r); navigator.vibrate?.(20) }
+    catch { flash('마이크 권한을 허용해 주세요 (설정 > 앱 > 큐엠톡 > 권한)') }
+  }
+  useEffect(() => { if (!rec) return; const t = setInterval(() => tickRec((x) => x + 1), 500); return () => clearInterval(t) }, [rec])
+  const recSend = async () => {
+    const r = rec; setRec(null)
+    const { file, secs } = await r.finish()
+    if (secs < 1) return flash('너무 짧아요. 1초 이상 녹음해 주세요.')
+    sendFiles([file])
+  }
+  const recRef = useRef(null)
+  recRef.current = rec
+  useEffect(() => () => recRef.current?.cancel(), []) // 방을 나가면 녹음 취소
 
   // @ 를 치면 사람 추천
   const onType = (e) => {
@@ -423,9 +457,12 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
                           <b>{profiles[byId[m.reply_to]?.user_id]?.name ?? ''}</b>{snippet(byId[m.reply_to])}
                         </button>
                       )}
-                      {m.body && <p><Body text={m.body} names={names} myName={myName} /></p>}
-                      {isImg && <button className="mimg" onClick={() => openUrl(m.file_url)}><img src={m.file_url} alt={m.file_name} loading="lazy" /></button>}
-                      {m.file_url && !isImg && (
+                      {m.body && (parseLoc(m.body) ? (
+                        <button className="mloc" onClick={() => openUrl(parseLoc(m.body).url)}><span className="pin">📍</span><span><b>위치 공유</b><small>눌러서 지도 보기</small></span></button>
+                      ) : <p><Body text={m.body} names={names} myName={myName} /></p>)}
+                      {m.file_url && m.file_type?.startsWith('audio/') && <audio className="maud" controls preload="none" src={m.file_url} />}
+                      {isImg && <button className="mimg" onClick={() => setViewer(m)}><img src={m.file_url} alt={m.file_name} loading="lazy" /></button>}
+                      {m.file_url && !isImg && !m.file_type?.startsWith('audio/') && (
                         <button className="mfile" onClick={() => openUrl(m.file_url)}><ClipIcon /><span><b>{m.file_name}</b><small>{sizeText(m.file_size)} · 열기</small></span></button>
                       )}
                       {m.event_id && (ev ? (
@@ -461,16 +498,37 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
       {canPost ? (
         <>
           <form className="comp-m" onSubmit={submit}>
-            <button type="button" className="ib" aria-label="파일·사진 보내기" onClick={() => fileIn.current?.click()}><ClipIcon /></button>
+            <button type="button" className={`ib plus ${attach ? 'open' : ''}`} aria-label="사진·카메라·파일·위치·음성 보내기" onClick={() => { setAttach((x) => !x); setEmoji(false) }}><span>+</span></button>
             <input ref={fileIn} type="file" multiple hidden onChange={(e) => { sendFiles([...e.target.files]); e.target.value = '' }} />
+            <input ref={albumIn} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { sendFiles([...e.target.files]); e.target.value = '' }} />
+            <input ref={camIn} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { sendFiles([...e.target.files]); e.target.value = '' }} />
             <textarea
               ref={ta} rows={1} value={text} placeholder="메시지 입력"
               onChange={onType}
               onFocus={() => { setEmoji(false); setTimeout(() => { stick.current = true; toEnd() }, 250) }}
             />
             <button type="button" className={`ib ${emoji ? 'on' : ''}`} aria-label="이모지" onClick={() => setEmoji((x) => !x)}><SmileIcon /></button>
-            <button className="send" aria-label="보내기" disabled={!text.trim()}><SendIcon /></button>
+            {text.trim() || !navigator.mediaDevices
+              ? <button className="send" aria-label="보내기" disabled={!text.trim()}><SendIcon /></button>
+              : <button type="button" className="send mic" aria-label="음성 메시지 녹음" onClick={recStart}><MicIcon /></button>}
           </form>
+          {rec && (
+            <div className="mrec">
+              <span className="dot" /><b>녹음 중 {Math.floor((Date.now() - rec.started) / 60000)}:{String(Math.floor((Date.now() - rec.started) / 1000) % 60).padStart(2, '0')}</b>
+              <button type="button" onClick={() => { rec.cancel(); setRec(null) }}>취소</button>
+              <button type="button" className="go" onClick={recSend}>보내기</button>
+            </div>
+          )}
+          {attach && (
+            <div className="mattach">
+              <button type="button" onClick={() => { setAttach(false); albumIn.current?.click() }}><i className="a1">🖼️</i>앨범</button>
+              <button type="button" onClick={() => { setAttach(false); camIn.current?.click() }}><i className="a2">📷</i>카메라</button>
+              <button type="button" onClick={() => { setAttach(false); fileIn.current?.click() }}><i className="a3">📎</i>파일</button>
+              <button type="button" onClick={shareLoc}><i className="a4">📍</i>위치</button>
+              <button type="button" onClick={recStart}><i className="a5">🎤</i>음성</button>
+              <button type="button" onClick={() => { setAttach(false); setDialog({ type: 'event' }) }}><i className="a6">📅</i>일정</button>
+            </div>
+          )}
           {emoji && (
             <div className="memoji">
               {EMOJIS.map((em) => <button type="button" key={em} onClick={() => insertEmoji(em)}>{em}</button>)}
@@ -479,6 +537,17 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
           )}
         </>
       ) : <p className="locked-m">공지방은 경영지원부와 방을 만든 사람만 글을 쓸 수 있어요.</p>}
+
+      {viewer && (
+        <div className="mviewer" onClick={() => setViewer(null)}>
+          <img src={viewer.file_url} alt={viewer.file_name} />
+          <div className="vbar" onClick={(e) => e.stopPropagation()}>
+            <span>{profiles[viewer.user_id]?.name} · {hm(viewer.created_at)}</span>
+            <button onClick={() => openUrl(viewer.file_url)}>저장·공유</button>
+            <button onClick={() => setViewer(null)}>닫기</button>
+          </div>
+        </div>
+      )}
 
       {menu && (
         <div className="sheet-bg" onClick={() => setMenu(null)}>
@@ -567,13 +636,14 @@ function Cal({ events, cats, profiles, me, isManager, calSel, setCalSel, setDial
         <div className="mgrid"
           onTouchStart={(e) => { sx.current = e.touches[0].clientX }}
           onTouchEnd={(e) => { const dx = e.changedTouches[0].clientX - (sx.current ?? 0); if (Math.abs(dx) > 60) shift(dx < 0 ? 1 : -1); sx.current = null }}>
-          {WD.map((w, n) => <span key={w} className={`w ${n === 0 ? 'sun' : n === 6 ? 'sat' : ''}`}>{w}</span>)}
+          {WD.map((w, n) => <span key={w} className={`w ${n === 0 ? 'red' : n === 6 ? 'blue' : ''}`}>{w}</span>)}
           {cells.map((d) => {
             const k = ds(d), es = byDay[k] || []
             return (
-              <button key={k} className={`c ${d.getMonth() !== month.getMonth() ? 'out' : ''} ${k === T ? 'today' : ''} ${k === S ? 'sel' : ''} ${d.getDay() === 0 ? 'sun' : d.getDay() === 6 ? 'sat' : ''}`}
-                onClick={() => pick(k)} aria-label={`${fmt(k)} 일정 ${es.length}건`}>
+              <button key={k} className={`c ${d.getMonth() !== month.getMonth() ? 'out' : ''} ${k === T ? 'today' : ''} ${k === S ? 'sel' : ''} ${dayKind(k)}`}
+                onClick={() => pick(k)} aria-label={`${fmt(k)}${holidayOf(k) ? ' ' + holidayOf(k) : ''} 일정 ${es.length}건`}>
                 <span className="num">{d.getDate()}</span>
+                {holidayOf(k) && <span className="hol">{holidayOf(k)}</span>}
                 {es.slice(0, 3).map((e) => {
                   const multi = e.end_date && e.end_date > e.date
                   return <span key={e.id} className={`eb ${multi || !e.time ? 'bar' : ''}`} style={{ '--c': colorOf(e) }}>{multi && k !== e.date && d.getDay() !== 0 ? ' ' : e.title}</span>
@@ -584,7 +654,7 @@ function Cal({ events, cats, profiles, me, isManager, calSel, setCalSel, setDial
           })}
         </div>
         <div className="dayl">
-          <h3>{fmt(S)}{S === T ? ' · 오늘' : ''}</h3>
+          <h3 className={dayKind(S)}>{fmt(S)}{S === T ? ' · 오늘' : ''}{holidayOf(S) ? ` · ${holidayOf(S)}` : ''}</h3>
           {list.length ? list.map((e) => {
             const c = catOf(e)
             const mine = e.created_by === me.id

@@ -63,6 +63,19 @@ public class CalendarWidget extends AppWidgetProvider {
         }
     }
 
+    /** 일요일·공휴일 빨강, 토요일 파랑 */
+    private static int dayColor(String d, java.util.Set<String> hols) {
+        if (hols.contains(d)) return 0xFFE5534B;
+        try {
+            Calendar c = Calendar.getInstance();
+            c.setTime(new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(d));
+            int w = c.get(Calendar.DAY_OF_WEEK);
+            if (w == Calendar.SUNDAY) return 0xFFE5534B;
+            if (w == Calendar.SATURDAY) return 0xFF4A8FE7;
+        } catch (Exception ignored) {}
+        return 0xFFAAAAAA;
+    }
+
     private static PendingIntent open(Context ctx, String path, int code) {
         Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("qmtalk://" + path), ctx, MainActivity.class);
         i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -105,6 +118,8 @@ public class CalendarWidget extends AppWidgetProvider {
             // 진행 중이거나 다가오는 일정: 하루짜리는 그날, 여러 날짜는 오늘(또는 시작일)에 표시
             JSONArray evs = data.optJSONArray("events");
             List<String[]> list = new ArrayList<>(); // {sortKey, day, time, title, color, date}
+            java.util.Set<String> hols = new java.util.HashSet<>();
+            for (int i = 0; evs != null && i < evs.length(); i++) if (evs.getJSONObject(i).optInt("h") == 1) hols.add(evs.getJSONObject(i).optString("d"));
             for (int i = 0; evs != null && i < evs.length(); i++) {
                 JSONObject e = evs.getJSONObject(i);
                 String d = e.optString("d"), ed = e.optString("e", d);
@@ -128,7 +143,7 @@ public class CalendarWidget extends AppWidgetProvider {
                     if (rows + 1 >= evRows) break;
                     RemoteViews dh = new RemoteViews(pkg, R.layout.widget_day);
                     dh.setTextViewText(R.id.w_day, label(r[1], today, tomorrow));
-                    dh.setTextColor(R.id.w_day, r[1].equals(today) ? 0xFFFFC000 : 0xFFAAAAAA);
+                    dh.setTextColor(R.id.w_day, r[1].equals(today) ? 0xFFFFC000 : dayColor(r[1], hols));
                     v.addView(R.id.w_rows, dh);
                     prev = r[1];
                     rows++;
