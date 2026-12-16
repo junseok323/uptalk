@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('desktop', {
   notify: (title, body) => ipcRenderer.invoke('notify', { title, body }),
   badge: (count) => ipcRenderer.invoke('badge', count),
   version: () => ipcRenderer.invoke('app:version'),
+  createShortcut: () => ipcRenderer.invoke('shortcut:create'),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
   onUpdate: (cb) => {

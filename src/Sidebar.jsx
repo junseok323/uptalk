@@ -1,14 +1,21 @@
 import { supabase } from './supabase.js'
-import { ChatIcon, CalIcon, HashIcon, MegaIcon, UserIcon, SunIcon, MoonIcon } from './Icons.jsx'
+import { ChatIcon, CalIcon, HashIcon, MegaIcon, UserIcon, SunIcon, MoonIcon, DesktopIcon } from './Icons.jsx'
 import Avatar from './Avatar.jsx'
 import { fmt, today } from './util.js'
 import { deptOf } from './config.js'
 import { useTheme } from './theme.js'
+import { useState } from 'react'
+import { desktop } from './util.js'
 import mark from './qm-mark.png'
 
 export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, onNewRoom, onNewDm, onAddTask, onToggleTask, onDelTask, online, onDmWith, onProfile }) {
   const T = today()
   const [theme, toggleTheme] = useTheme()
+  const [toast, setToast] = useState('')
+  const makeShortcut = async () => {
+    const r = await desktop.createShortcut()
+    setToast(r.message); setTimeout(() => setToast(''), 3000)
+  }
   const upcoming = events.filter((e) => e.date >= T).length
   const totalUnread = rooms.reduce((a, r) => a + (unread[r.id] || 0), 0)
   const mine = tasks.filter((t) => t.assignee === me.id)
@@ -86,6 +93,10 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
         {given.map((t) => <Task key={t.id} t={t} who={`담당 ${profiles[t.assignee]?.name ?? ''}`} />)}
       </>}
 
+      {desktop?.createShortcut && (
+        <button className="nav shortcut" onClick={makeShortcut}><DesktopIcon />바탕화면 바로가기 만들기</button>
+      )}
+      {toast && <p className="toast" role="status">{toast}</p>}
       <div className="me">
         <button className="mebtn" onClick={onProfile} title="내 프로필, 사진 바꾸기"><Avatar p={myProfile} online /></button>
         <div className="who">{myProfile?.name ?? ''}<small>{deptOf(myProfile)?.name ?? ''}</small></div>

@@ -1,66 +1,138 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { WD, addDays, ds, fmt, pd, today } from './util.js'
+import Avatar from './Avatar.jsx'
 
-export default function Calendar({ events, profiles, me, sel, setSel, onAdd, onDel }) {
+// 구글 캘린더처럼: 왼쪽 분류 목록(켜고 끄기·추가), 가운데 월/주 보기, 오른쪽 선택한 날 일정
+export default function Calendar({ me, events, cats, profiles, isManager, sel, setSel, onAdd, onEdit, onDel, onNewCat, onEditCat }) {
   const T = today()
   const S = sel || T
-  const [month, setMonth] = useState(() => { const d = pd(S); return new Date(d.getFullYear(), d.getMonth(), 1) })
-  const shift = (n) => setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1))
-  const byDay = {}
-  for (const e of events) (byDay[e.date] ||= []).push(e)
-  for (const k in byDay) byDay[k].sort((a, b) => (a.time || '').localeCompare(b.time || ''))
+  const [mode, setMode] = useState('month')
+  const [anchor, setAnchor] = useState(() => pd(S))
+  const [hidden, setHidden] = useState(() => new Set())
+  const [mineOnly, setMineOnly] = useState(false)
 
-  const start = addDays(month, -month.getDay())
-  const cells = []
-  for (let i = 0; i < 42; i++) {
-    const d = addDays(start, i)
-    if (i === 35 && d.getMonth() !== month.getMonth()) break
-    cells.push(d)
+  const catOf = (e) => cats?.find((c) => c.id === e.category_id)
+  const colorOf = (e) => catOf(e)?.color || e.color
+  const visible = events.filter((e) => !hidden.has(e.category_id || 'none') &&
+    (!mineOnly || e.created_by === me.id || (e.attendees || []).includes(me.id)))
+
+  // 여러 날 일정은 날짜마다 펼친다
+  const byDay = useMemo(() => {
+    const g = {}
+    for (const e of visible) {
+      const end = e.end_date && e.end_date > e.date ? e.end_date : e.date
+      for (let d = pd(e.date), i = 0; ds(d) <= end && i < 62; d = addDays(d, 1), i++) (g[ds(d)] ||= []).push(e)
+    }
+    for (const k in g) g[k].sort((a, b) => (a.time ? 1 : 0) - (b.time ? 1 : 0) || (a.time || '').localeCompare(b.time || ''))
+    return g
+  }, [visible])
+
+  const month = new Date(anchor.getFullYear(), anchor.getMonth(), 1)
+  const days = []
+  if (mode === 'month') {
+    const start = addDays(month, -month.getDay())
+    for (let i = 0; i < 42; i++) {
+      const d = addDays(start, i)
+      if (i === 35 && d.getMonth() !== month.getMonth()) break
+      days.push(d)
+    }
+  } else {
+    const start = addDays(anchor, -anchor.getDay())
+    for (let i = 0; i < 7; i++) days.push(addDays(start, i))
   }
-  const pick = (k) => {
-    setSel(k)
-    const d = pd(k)
-    if (d.getMonth() !== month.getMonth()) setMonth(new Date(d.getFullYear(), d.getMonth(), 1))
-  }
+  const shift = (n) => setAnchor(mode === 'month' ? new Date(anchor.getFullYear(), anchor.getMonth() + n, 1) : addDays(anchor, 7 * n))
+  const pick = (k) => { setSel(k); if (mode === 'month' && pd(k).getMonth() !== month.getMonth()) setAnchor(pd(k)) }
+  const label = mode === 'month'
+    ? `${month.getFullYear()}년 ${month.getMonth() + 1}월`
+    : `${days[0].getMonth() + 1}월 ${days[0].getDate()}일 – ${days[6].getMonth() + 1}월 ${days[6].getDate()}일`
   const list = byDay[S] || []
+  const toggle = (id) => setHidden((h) => { const n = new Set(h); n.has(id) ? n.delete(id) : n.add(id); return n })
 
   return (
-    <section className="cal">
-      <div>
+    <section className="cal3">
+      <div className="cats">
+        <button className="btn wide" onClick={() => onAdd(S)}>+ 일정 만들기</button>
+        <label className="inline"><input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} /> 내 일정만</label>
+        <h4>업무 분류</h4>
+        {cats ? <>
+          {cats.map((c) => (
+            <div key={c.id} className="cat">
+              <label className="inline"><input type="checkbox" checked={!hidden.has(c.id)} onChange={() => toggle(c.id)} style={{ accentColor: c.color }} /> <i style={{ background: c.color }} />{c.name}</label>
+              {(c.created_by === me.id || isManager) && <button className="link xs" onClick={() => onEditCat(c)}>수정</button>}
+            </div>
+          ))}
+          <button className="link" onClick={onNewCat}>+ 분류 추가</button>
+        </> : <p className="muted small">분류 기능은 서버 준비 후 켜져요.</p>}
+      </div>
+
+      <div className="calmain">
         <div className="calbar">
-          <button className="btn ghost" onClick={() => shift(-1)} aria-label="이전 달">‹</button>
-          <button className="btn ghost" onClick={() => { const n = new Date(); setMonth(new Date(n.getFullYear(), n.getMonth(), 1)); setSel(T) }}>오늘</button>
-          <button className="btn ghost" onClick={() => shift(1)} aria-label="다음 달">›</button>
-          <strong>{month.getFullYear()}년 {month.getMonth() + 1}월</strong>
+          <button className="btn ghost" onClick={() => { setAnchor(new Date()); setSel(T) }}>오늘</button>
+          <button className="ib" onClick={() => shift(-1)} aria-label="이전">‹</button>
+          <button className="ib" onClick={() => shift(1)} aria-label="다음">›</button>
+          <strong>{label}</strong>
+          <div className="seg" role="tablist">
+            <button role="tab" aria-selected={mode === 'month'} className={mode === 'month' ? 'on' : ''} onClick={() => setMode('month')}>월</button>
+            <button role="tab" aria-selected={mode === 'week'} className={mode === 'week' ? 'on' : ''} onClick={() => { setMode('week'); setAnchor(pd(S)) }}>주</button>
+          </div>
         </div>
-        <div className="grid">
-          {WD.map((w, i) => <div key={w} className="w" style={i === 0 ? { color: 'var(--acc)' } : null}>{w}</div>)}
-          {cells.map((d) => {
+        <div className={`grid ${mode}`}>
+          {WD.map((w, i) => <div key={w} className={`w ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}`}>{w}</div>)}
+          {days.map((d) => {
             const k = ds(d), es = byDay[k] || []
+            const max = mode === 'month' ? 3 : 12
             return (
-              <button key={k} className={`c ${d.getMonth() !== month.getMonth() ? 'out' : ''} ${k === T ? 'today' : ''} ${k === S ? 'sel' : ''}`}
-                onClick={() => pick(k)} onDoubleClick={() => onAdd(k)} aria-label={`${fmt(k)} 일정 ${es.length}건`}>
+              <div key={k} role="button" tabIndex={0}
+                className={`c ${mode === 'month' && d.getMonth() !== month.getMonth() ? 'out' : ''} ${k === T ? 'today' : ''} ${k === S ? 'sel' : ''}`}
+                onClick={() => pick(k)} onDoubleClick={() => onAdd(k)} onKeyDown={(e) => { if (e.key === 'Enter') pick(k) }}
+                aria-label={`${fmt(k)} 일정 ${es.length}건`}>
                 <span className="num">{d.getDate()}</span>
-                {es.slice(0, 2).map((e) => <span key={e.id} className="e" style={{ background: e.color }}>{e.time ? e.time + ' ' : ''}{e.title}</span>)}
-                {es.length > 2 && <span className="more">+{es.length - 2}</span>}
-              </button>
+                {es.slice(0, max).map((e) => {
+                  const multi = e.end_date && e.end_date > e.date
+                  return (
+                    <button key={e.id + k} className={`e ${e.time && !multi ? 'timed' : 'bar'}`} style={{ '--c': colorOf(e) }}
+                      onClick={(x) => { x.stopPropagation(); setSel(k); onEdit(e) }} title={`${e.title}${e.location ? ' · ' + e.location : ''}`}>
+                      {e.time && !multi && <i />}{e.time && !multi ? `${e.time} ` : ''}{e.title}
+                    </button>
+                  )
+                })}
+                {es.length > max && <span className="more">+{es.length - max}개</span>}
+              </div>
             )
           })}
         </div>
       </div>
+
       <div className="side">
         <h3>{fmt(S)}{S === T ? ' · 오늘' : ''}</h3>
-        {list.length ? list.map((e) => (
-          <div className="li" key={e.id}>
-            <i style={{ background: e.color }} />
-            <div>
-              <b>{e.title}</b>
-              <small>{e.time || '종일'}{e.memo ? ` · ${e.memo}` : ''} · {profiles[e.created_by]?.name ?? ''}</small>
+        {list.length ? list.map((e) => {
+          const c = catOf(e)
+          const mine = e.created_by === me.id
+          return (
+            <div className="li" key={e.id}>
+              <i style={{ background: colorOf(e) }} />
+              <div className="lib">
+                <b>{e.title}</b>
+                <small>
+                  {e.end_date && e.end_date > e.date ? `${fmt(e.date)} ~ ${fmt(e.end_date)} · ` : ''}
+                  {e.time ? `${e.time}${e.end_time ? ' ~ ' + e.end_time : ''}` : '종일'}
+                  {c ? ` · ${c.name}` : ''}
+                </small>
+                {e.location && <small>장소 {e.location}</small>}
+                {e.memo && <small>{e.memo}</small>}
+                {(e.attendees || []).length > 0 && (
+                  <div className="att">{e.attendees.map((u) => profiles[u] && <Avatar key={u} p={profiles[u]} small />)}</div>
+                )}
+                <small>등록 {profiles[e.created_by]?.name ?? ''}</small>
+              </div>
+              {mine && <div className="liacts">
+                <button className="link xs" onClick={() => onEdit(e)}>수정</button>
+                <button className="link xs" onClick={() => onDel(e.id)}>삭제</button>
+              </div>}
             </div>
-            {e.created_by === me.id && <button className="x" aria-label="일정 삭제" onClick={() => onDel(e.id)}>×</button>}
-          </div>
-        )) : <p className="empty">등록된 일정이 없어요.</p>}
-        <button className="btn wide" onClick={() => onAdd(S)}>이 날짜에 일정 추가</button>
+          )
+        }) : <p className="empty">등록된 일정이 없어요.</p>}
+        <button className="btn ghost wide" onClick={() => onAdd(S)}>이 날짜에 일정 추가</button>
       </div>
     </section>
   )

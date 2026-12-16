@@ -92,11 +92,13 @@
 /* 캘린더 */
 .mgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:0 8px;touch-action:pan-y}
 .mgrid .w{text-align:center;font-size:12px;color:var(--mute);padding:4px 0 6px}
-.mgrid .sun{color:#e8432e}
-.mgrid .c{min-height:54px;border:0;padding:4px 0;display:flex;flex-direction:column;align-items:center;gap:3px;border-radius:var(--r)}
+.mgrid .sun{color:var(--danger)}
+.mgrid .sat{color:#2f6fed}
+.mgrid .c{min-height:76px;border:0;padding:3px 1px;display:flex;flex-direction:column;align-items:stretch;gap:2px;border-radius:0;border-top:1px solid var(--line)}
+.mgrid .c .num{align-self:center}
 .mgrid .c:hover{background:none}
 .mgrid .c.sel{background:var(--accs)}
-.mgrid .c .num{width:30px;height:30px;font-size:15px;border-radius:var(--r)}
+.mgrid .c .num{width:24px;height:24px;font-size:13px;border-radius:var(--r2);display:grid;place-items:center}
 .mgrid .c.today .num{background:var(--acc);color:var(--on-acc)}
 .mgrid .c.out{opacity:.35}
 .dots{display:flex;gap:3px;height:6px}
@@ -174,3 +176,16 @@
 .mob .av .on{border-color:var(--bg)}
 .mob .talk .av .on{border-color:var(--m-talk)}
 .mprof .av .on{border-color:var(--side)}
+.mgrid .eb{font-size:10.5px;line-height:15px;white-space:nowrap;overflow:hidden;text-overflow:clip;padding:0 2px;color:var(--ink);border-left:2px solid var(--c);text-align:left}
+.mgrid .eb.bar{background:var(--c);color:#fff;border-left:0;border-radius:var(--r2)}
+.mgrid .c.out .eb{opacity:.6}
+.mgrid .more{font-size:10.5px;color:var(--mute);text-align:center}
+.mob .chips{flex-wrap:nowrap;display:flex;gap:6px;overflow-x:auto;padding:0 12px 8px;scrollbar-width:none}
+.chips button{flex:none;display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:var(--r);padding:4px 10px;font-size:13px;min-height:32px;white-space:nowrap}
+.chips button i{width:10px;height:10px;background:var(--c);border-radius:var(--r2)}
+.chips button.off{opacity:.45;text-decoration:line-through}
+.chips button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chips .add{color:var(--acc-ink);border-style:dashed}
+.mob .li .lib{flex:1}
+.mob .li .lib small{display:block}
+.mob .att{display:flex;gap:3px;margin:3px 0}

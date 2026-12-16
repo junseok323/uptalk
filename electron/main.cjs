@@ -1,5 +1,5 @@
 // 업무톡 데스크톱 앱: 창, 트레이 아이콘, 알림, 자동 업데이트
-const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, nativeImage, shell } = require('electron')
+const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, nativeImage, shell, powerMonitor } = require('electron')
 const path = require('path')
 const { autoUpdater } = require('electron-updater')
 
@@ -7,6 +7,12 @@ const DEV_URL = process.env.VITE_DEV_SERVER_URL
 let win = null
 let tray = null
 let quitting = false
+// 윈도우 시작할 때 자동 실행된 경우에는 창 없이 트레이에만 띄운다
+// 조용한 업데이트 뒤 다시 켜질 때도 이전처럼 숨긴 상태로 시작한다 (표시 파일 사용)
+const fs = require('fs')
+const hiddenFlag = () => path.join(app.getPath('userData'), 'start-hidden.flag')
+let startHidden = process.argv.includes('--hidden')
+try { if (fs.existsSync(hiddenFlag())) { startHidden = true; fs.unlinkSync(hiddenFlag()) } } catch {}
 
 // 한 PC에서 업무톡은 하나만 실행
 if (!app.requestSingleInstanceLock()) {
@@ -30,6 +36,7 @@ function showWindow() {
 
 function createWindow() {
   win = new BrowserWindow({
+    show: !startHidden,
     width: 1200,
     height: 800,
     minWidth: 760,
@@ -89,7 +96,24 @@ autoUpdater.on('checking-for-update', () => sendUpdate('checking'))
 autoUpdater.on('update-available', (i) => sendUpdate('downloading', { version: i.version }))
 autoUpdater.on('update-not-available', () => sendUpdate('latest'))
 autoUpdater.on('download-progress', (p) => sendUpdate('downloading', { percent: Math.round(p.percent) }))
-autoUpdater.on('update-downloaded', (i) => sendUpdate('ready', { version: i.version }))
+let pendingUpdate = false
+autoUpdater.on('update-downloaded', (i) => {
+  pendingUpdate = true
+  sendUpdate('ready', { version: i.version })
+  tryInstallQuietly()
+})
+
+// 새 버전을 다 받았으면, 직원이 안 쓰고 있을 때(창이 숨겨져 있거나 2분 이상 입력 없음) 알아서 설치하고 다시 켠다
+function tryInstallQuietly() {
+  if (!pendingUpdate) return
+  const away = !win || !win.isVisible() || win.isMinimized() || powerMonitor.getSystemIdleTime() >= 120
+  if (!away) return
+  quitting = true
+  const visible = win && win.isVisible() && !win.isMinimized()
+  if (!visible) { try { fs.writeFileSync(hiddenFlag(), '1') } catch {} }
+  autoUpdater.quitAndInstall(true, true) // 조용히 설치하고 자동으로 다시 실행
+}
+setInterval(tryInstallQuietly, 60 * 1000)
 autoUpdater.on('error', (err) => sendUpdate('error', { message: String(err?.message || err) }))
 
 function checkUpdates(manual = false) {
@@ -106,6 +130,20 @@ ipcMain.handle('update:install', () => {
   autoUpdater.quitAndInstall(true, true)
 })
 ipcMain.handle('app:version', () => app.getVersion())
+
+// 바탕화면 바로가기 만들기 (Windows)
+ipcMain.handle('shortcut:create', () => {
+  if (process.platform !== 'win32') return { ok: false, message: 'Windows에서만 쓸 수 있어요.' }
+  const link = path.join(app.getPath('desktop'), '업무톡.lnk')
+  const ok = shell.writeShortcutLink(link, 'create', {
+    target: process.execPath,
+    icon: process.execPath,
+    iconIndex: 0,
+    appUserModelId: 'com.company.uptalk',
+    description: '업무톡'
+  })
+  return { ok, message: ok ? '바탕화면에 업무톡 바로가기를 만들었어요.' : '바로가기를 만들지 못했어요.' }
+})
 
 // ---------- 알림 ----------
 ipcMain.handle('notify', (_e, { title, body }) => {
@@ -127,6 +165,10 @@ ipcMain.handle('badge', (_e, count) => {
 })
 
 app.whenReady().then(() => {
+  // 윈도우 켜면 자동으로 트레이에서 실행
+  if (app.isPackaged && process.platform === 'win32') {
+    app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] })
+  }
   createWindow()
   createTray()
   checkUpdates()

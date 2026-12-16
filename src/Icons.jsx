@@ -11,3 +11,4 @@ export const TrashIcon = () => <svg {...P}><path d="M4 6h12M8 6V4h4v2M6 6l1 11h6
 export const SunIcon = () => <svg {...P}><circle cx="10" cy="10" r="3.5" /><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4" /></svg>
 export const MoonIcon = () => <svg {...P}><path d="M16 12.5A6.5 6.5 0 017.5 4a6.5 6.5 0 108.5 8.5z" /></svg>
 export const SendIcon = () => <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10l14-7-5 14-2-6z" fill="currentColor" /></svg>
+export const DesktopIcon = () => <svg {...P}><rect x="2.5" y="3.5" width="15" height="10" /><path d="M7 17h6M10 13.5V17" /></svg>

@@ -346,19 +346,29 @@ function Room({ online, me, room, msgs, profiles, events, roomMembers, memberCou
   )
 }
 
-function Cal({ events, profiles, me, calSel, setCalSel, setDialog, actions }) {
+function Cal({ events, cats, profiles, me, isManager, calSel, setCalSel, setDialog, actions }) {
   const T = today()
   const S = calSel || T
   const [month, setMonth] = useState(() => { const d = pd(S); return new Date(d.getFullYear(), d.getMonth(), 1) })
+  const [hidden, setHidden] = useState(() => new Set())
+  const [mineOnly, setMineOnly] = useState(false)
   const shift = (n) => setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1))
+  const catOf = (e) => cats?.find((c) => c.id === e.category_id)
+  const colorOf = (e) => catOf(e)?.color || e.color
+  const visible = events.filter((e) => !hidden.has(e.category_id || 'none') &&
+    (!mineOnly || e.created_by === me.id || (e.attendees || []).includes(me.id)))
+  // 여러 날 일정은 날짜마다 펼친다
   const byDay = {}
-  for (const e of events) (byDay[e.date] ||= []).push(e)
-  for (const k in byDay) byDay[k].sort((a, b) => (a.time || '').localeCompare(b.time || ''))
+  for (const e of visible) {
+    const end = e.end_date && e.end_date > e.date ? e.end_date : e.date
+    for (let d = pd(e.date), n = 0; ds(d) <= end && n < 62; d = addDays(d, 1), n++) (byDay[ds(d)] ||= []).push(e)
+  }
+  for (const k in byDay) byDay[k].sort((a, b) => (a.time ? 1 : 0) - (b.time ? 1 : 0) || (a.time || '').localeCompare(b.time || ''))
   const start = addDays(month, -month.getDay())
   const cells = []
-  for (let i = 0; i < 42; i++) {
-    const d = addDays(start, i)
-    if (i === 35 && d.getMonth() !== month.getMonth()) break
+  for (let n = 0; n < 42; n++) {
+    const d = addDays(start, n)
+    if (n === 35 && d.getMonth() !== month.getMonth()) break
     cells.push(d)
   }
   const pick = (k) => {
@@ -366,9 +376,10 @@ function Cal({ events, profiles, me, calSel, setCalSel, setDialog, actions }) {
     const d = pd(k)
     if (d.getMonth() !== month.getMonth()) setMonth(new Date(d.getFullYear(), d.getMonth(), 1))
   }
+  const toggle = (id) => setHidden((h) => { const n = new Set(h); n.has(id) ? n.delete(id) : n.add(id); return n })
   const list = byDay[S] || []
-  // 좌우로 밀어서 달 넘기기
   const sx = useRef(null)
+  const press = useRef(null)
   return (
     <>
       <Top title={`${month.getFullYear()}년 ${month.getMonth() + 1}월`}>
@@ -376,34 +387,61 @@ function Cal({ events, profiles, me, calSel, setCalSel, setDialog, actions }) {
         <button className="today-b" onClick={() => { const n = new Date(); setMonth(new Date(n.getFullYear(), n.getMonth(), 1)); setCalSel(T) }}>오늘</button>
         <button className="ib" aria-label="다음 달" onClick={() => shift(1)}>›</button>
       </Top>
+      <div className="chips">
+        <button className={mineOnly ? 'on' : ''} onClick={() => setMineOnly((x) => !x)}>내 일정만</button>
+        {cats?.map((c) => (
+          <button key={c.id} className={hidden.has(c.id) ? 'off' : ''} style={{ '--c': c.color }}
+            onClick={() => toggle(c.id)}
+            onTouchStart={() => { if (c.created_by === me.id || isManager) press.current = setTimeout(() => { navigator.vibrate?.(15); setDialog({ type: 'cat', cat: c }) }, 500) }}
+            onTouchEnd={() => clearTimeout(press.current)} onTouchMove={() => clearTimeout(press.current)}>
+            <i />{c.name}
+          </button>
+        ))}
+        {cats && <button className="add" onClick={() => setDialog({ type: 'cat' })}>+ 분류</button>}
+      </div>
       <div className="scroll">
         <div className="mgrid"
           onTouchStart={(e) => { sx.current = e.touches[0].clientX }}
           onTouchEnd={(e) => { const dx = e.changedTouches[0].clientX - (sx.current ?? 0); if (Math.abs(dx) > 60) shift(dx < 0 ? 1 : -1); sx.current = null }}>
-          {WD.map((w, i) => <span key={w} className={`w ${i === 0 ? 'sun' : ''}`}>{w}</span>)}
+          {WD.map((w, n) => <span key={w} className={`w ${n === 0 ? 'sun' : n === 6 ? 'sat' : ''}`}>{w}</span>)}
           {cells.map((d) => {
             const k = ds(d), es = byDay[k] || []
             return (
-              <button key={k} className={`c ${d.getMonth() !== month.getMonth() ? 'out' : ''} ${k === T ? 'today' : ''} ${k === S ? 'sel' : ''} ${d.getDay() === 0 ? 'sun' : ''}`}
+              <button key={k} className={`c ${d.getMonth() !== month.getMonth() ? 'out' : ''} ${k === T ? 'today' : ''} ${k === S ? 'sel' : ''} ${d.getDay() === 0 ? 'sun' : d.getDay() === 6 ? 'sat' : ''}`}
                 onClick={() => pick(k)} aria-label={`${fmt(k)} 일정 ${es.length}건`}>
                 <span className="num">{d.getDate()}</span>
-                <span className="dots">{es.slice(0, 3).map((e) => <i key={e.id} style={{ background: e.color }} />)}</span>
+                {es.slice(0, 3).map((e) => {
+                  const multi = e.end_date && e.end_date > e.date
+                  return <span key={e.id} className={`eb ${multi || !e.time ? 'bar' : ''}`} style={{ '--c': colorOf(e) }}>{multi && k !== e.date && d.getDay() !== 0 ? ' ' : e.title}</span>
+                })}
+                {es.length > 3 && <span className="more">+{es.length - 3}</span>}
               </button>
             )
           })}
         </div>
         <div className="dayl">
           <h3>{fmt(S)}{S === T ? ' · 오늘' : ''}</h3>
-          {list.length ? list.map((e) => (
-            <div className="li" key={e.id}>
-              <i style={{ background: e.color }} />
-              <div>
-                <b>{e.title}</b>
-                <small>{e.time || '종일'}{e.memo ? ` · ${e.memo}` : ''} · {profiles[e.created_by]?.name ?? ''}</small>
+          {list.length ? list.map((e) => {
+            const c = catOf(e)
+            const mine = e.created_by === me.id
+            return (
+              <div className="li" key={e.id} onClick={() => mine && setDialog({ type: 'event', ev: e })}>
+                <i style={{ background: colorOf(e) }} />
+                <div className="lib">
+                  <b>{e.title}</b>
+                  <small>
+                    {e.end_date && e.end_date > e.date ? `${fmt(e.date)} ~ ${fmt(e.end_date)} · ` : ''}
+                    {e.time ? `${e.time}${e.end_time ? ' ~ ' + e.end_time : ''}` : '종일'}{c ? ` · ${c.name}` : ''}
+                  </small>
+                  {e.location && <small>장소 {e.location}</small>}
+                  {e.memo && <small>{e.memo}</small>}
+                  {(e.attendees || []).length > 0 && <div className="att">{e.attendees.map((u) => profiles[u] && <Avatar key={u} p={profiles[u]} small />)}</div>}
+                  <small>등록 {profiles[e.created_by]?.name ?? ''}{mine ? ' · 눌러서 수정' : ''}</small>
+                </div>
+                {mine && <button className="x" aria-label="일정 삭제" onClick={(x) => { x.stopPropagation(); actions.delEvent(e.id) }}>×</button>}
               </div>
-              {e.created_by === me.id && <button className="x" aria-label="일정 삭제" onClick={() => actions.delEvent(e.id)}>×</button>}
-            </div>
-          )) : <p className="empty">등록된 일정이 없어요.</p>}
+            )
+          }) : <p className="empty">등록된 일정이 없어요.</p>}
         </div>
       </div>
       <button className="fab" aria-label="일정 등록" onClick={() => setDialog({ type: 'event', date: S })}><PlusIcon /></button>
