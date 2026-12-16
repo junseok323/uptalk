@@ -599,15 +599,26 @@ function Tasks({ me, tasks, profiles, actions, setDialog }) {
           const lv = urgency(t)
           const who = seg === 'mine' ? (t.created_by !== me.id ? `${profiles[t.created_by]?.name ?? ''} 지시` : '') : `담당 ${profiles[t.assignee]?.name ?? ''}`
           return (
-            <label key={t.id} className={`mtask ${t.done ? 'done' : ''} ${lv || ''}`}>
-              <input type="checkbox" checked={t.done} onChange={() => actions.toggleTask(t)} />
+            <div key={t.id} className={`mtask ${t.done ? 'done' : ''} ${lv || ''}`}>
               <span>
                 {pt.urgent && !t.done && <em className="urg">긴급</em>}{pt.title}
                 {pt.memo && <small className="desc">{pt.memo}</small>}
-                <small className={lv ? 'late' : ''}>{[who, dueLabel(t)].filter(Boolean).join(' · ')}</small>
+                <small className={lv ? 'late' : ''}>
+                  {pt.status === 'wait' ? '수락 대기 · ' : pt.status === 'done' ? (pt.checked ? '확인됨 · ' : '완료 · ') : pt.rework ? '보완 요청 · ' : ''}
+                  {[who, dueLabel(t)].filter(Boolean).join(' · ')}
+                </small>
+                <span className="tacts">
+                  {seg === 'mine' && pt.status === 'wait' && <button className="ta pri" onClick={() => actions.taskAction('accept', t)}>수락</button>}
+                  {seg === 'mine' && pt.status === 'doing' && <button className="ta pri" onClick={() => actions.taskAction('done', t)}>완료</button>}
+                  {seg === 'mine' && pt.status === 'done' && <button className="ta" onClick={() => actions.taskAction('undo', t)}>되돌리기</button>}
+                  {seg === 'given' && pt.status === 'done' && !pt.checked && <>
+                    <button className="ta pri" onClick={() => actions.taskAction('check', t)}>확인</button>
+                    <button className="ta" onClick={() => actions.taskAction('rework', t)}>보완 요청</button>
+                  </>}
+                </span>
               </span>
-              <button className="x" aria-label="업무 삭제" onClick={(e) => { e.preventDefault(); actions.delTask(t.id) }}>×</button>
-            </label>
+              <button className="x" aria-label="업무 삭제" onClick={() => actions.delTask(t.id)}>×</button>
+            </div>
           )
         })}
       </div>

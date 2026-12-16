@@ -42,7 +42,7 @@ export function useTaskAlarms(me, tasks, profiles) {
         if (!mine && !gave) continue
         if (gave && parseTask(t).status === 'wait' && Date.now() - new Date(t.created_at) > 30 * 60000 && !sent.has(`${t.id}:na`)) {
           sent.add(`${t.id}:na`)
-          desktop?.notify({ title: `${profiles[t.assignee]?.name ?? ''}님이 아직 업무를 수락하지 않았어요`, body: parseTask(t).title, initial: '!' })
+          notify({ title: `${profiles[t.assignee]?.name ?? ''}님이 아직 업무를 수락하지 않았어요`, body: parseTask(t).title, initial: '!' })
         }
         const step = alertStep(t)
         if (!step) continue

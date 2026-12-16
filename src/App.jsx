@@ -223,11 +223,11 @@ function Workspace({ me }) {
           const a = parseTask(old), b = parseTask(p.new)
           const name = (id) => live.current.profiles[id]?.name || '동료'
           if (p.new.created_by === me.id && p.new.assignee !== me.id) {
-            if (a.status === 'wait' && b.status !== 'wait') desktop?.notify({ title: `${name(p.new.assignee)}님이 업무를 수락했어요`, body: b.title, initial: '✓' })
-            if (!old.done && p.new.done) desktop?.notify({ title: `${name(p.new.assignee)}님이 업무를 끝냈어요`, body: `${b.title} · 확인해 주세요`, initial: '✓' })
+            if (a.status === 'wait' && b.status !== 'wait') notify({ title: `${name(p.new.assignee)}님이 업무를 수락했어요`, body: b.title, initial: '✓' })
+            if (!old.done && p.new.done) notify({ title: `${name(p.new.assignee)}님이 업무를 끝냈어요`, body: `${b.title} · 확인해 주세요`, initial: '✓' })
           }
           if (p.new.assignee === me.id && p.new.created_by !== me.id && !a.rework && b.rework) {
-            desktop?.notify({ title: `${name(p.new.created_by)}님이 보완을 요청했어요`, body: b.title, initial: '!', color: '#d93025', ink: '#fff' })
+            notify({ title: `${name(p.new.created_by)}님이 보완을 요청했어요`, body: b.title, initial: '!', color: '#d93025', ink: '#fff' })
           }
         }
       })
@@ -278,7 +278,7 @@ function Workspace({ me }) {
         const s = (seen[r.id] ||= { at: now, done: false })
         if (!s.done && now - s.at > 10 * 60000) {
           s.done = true
-          desktop?.notify({ title: `안 읽은 ${r.type === 'notice' ? '공지' : '메시지'} ${n}개가 있어요`, body: `${roomName(r)} · 눌러서 확인해 주세요`, roomId: r.id, initial: '!' })
+          notify({ title: `안 읽은 ${r.type === 'notice' ? '공지' : '메시지'} ${n}개가 있어요`, body: `${roomName(r)} · 눌러서 확인해 주세요`, roomId: r.id, initial: '!' })
         }
       }
     }, 60000)
@@ -439,12 +439,13 @@ function Workspace({ me }) {
           isManager={isManager} canPost={canPost} canManage={canManage} memberCount={memberCount} roomMembers={roomMembers}
           panel={panel} setPanel={setPanel} panelProps={panelProps} online={online} cats={cats}
           reactions={reactions}
-          actions={{ send, editMsg, react, delMsg, pin, delEvent, toggleTask, delTask, openDm, nudge: (to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '') }}
+          actions={{ send, editMsg, react, delMsg, pin, delEvent, taskAction, delTask, openDm, nudge: (to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '') }}
         />
         {dialogs}
         <WhatsNew />
         <div className="mob-alerts">
-          <AlarmBar me={me} alarms={alarms} onDismiss={dismissAlarm} onDone={(t) => !t.done && toggleTask(t)} />
+          <AlarmBar me={me} alarms={alarms} onDismiss={dismissAlarm} onDone={(t) => !t.done && taskAction('done', t)} />
+          <AcceptBar tasks={tasks.filter((t) => t.assignee === me.id && parseTask(t).status === 'wait')} profiles={profiles} onAccept={(t) => taskAction('accept', t)} />
           <NudgeBar nudges={calls.nudges} onOpen={openRoom} onClose={calls.dropNudge} />
           <CallStatus out={calls.outgoing} profiles={profiles} onClose={calls.clearOutgoing} />
         </div>
