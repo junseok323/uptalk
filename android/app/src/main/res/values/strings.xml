@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">업무톡</string>
-    <string name="title_activity_main">업무톡</string>
+    <string name="app_name">큐엠톡</string>
+    <string name="title_activity_main">큐엠톡</string>
     <string name="package_name">com.qm.uptalk</string>
     <string name="custom_url_scheme">com.qm.uptalk</string>
 </resources>

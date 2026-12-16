@@ -501,7 +501,7 @@ function More({ me, profiles, rooms, update, theme, toggleTheme, online, setDial
     let room = rooms.find((r) => r.name === REQUEST_ROOM && r.type === 'open')
     if (!room) {
       const { data, error } = await supabase.from('rooms')
-        .insert({ name: REQUEST_ROOM, type: 'open', description: '업무톡 개선 요청을 남겨 주세요', created_by: me.id }).select().single()
+        .insert({ name: REQUEST_ROOM, type: 'open', description: '큐엠톡 개선 요청을 남겨 주세요', created_by: me.id }).select().single()
       if (error) return setChecking('요청을 보내지 못했어요: ' + error.message)
       room = data
     }
@@ -519,7 +519,7 @@ function More({ me, profiles, rooms, update, theme, toggleTheme, online, setDial
   }
   const share = async () => {
     try {
-      if (navigator.share) await navigator.share({ title: '업무톡 설치', url: APK_URL })
+      if (navigator.share) await navigator.share({ title: '큐엠톡 설치', url: APK_URL })
       else { await navigator.clipboard.writeText(APK_URL); setChecking('설치 링크를 복사했어요.') }
     } catch {}
   }
@@ -547,7 +547,7 @@ function More({ me, profiles, rooms, update, theme, toggleTheme, online, setDial
           <button className="tg" onClick={toggleTheme}>{theme === 'dark' ? <MoonIcon /> : <SunIcon />}화면 모드<small>{theme === 'dark' ? '어두운 화면' : '밝은 화면'} · 눌러서 바꾸기</small></button>
           <button onClick={() => setReq('')}>업데이트 요청하기<small>바꾸고 싶은 점, 있었으면 하는 기능을 보내 주세요</small></button>
           <button onClick={check}>업데이트 확인<small>버전 {ver}{checking && ` · ${checking}`}</small></button>
-          {isAndroid && <div className="it">알림<small>{notif == null ? '' : notif ? '켜짐 · 앱을 쓰는 동안과 쓰고 나서 한동안 새 메시지를 알려줘요' : '꺼짐 · 휴대폰 설정 > 앱 > 업무톡 > 알림에서 켜 주세요'}</small></div>}
+          {isAndroid && <div className="it">알림<small>{notif == null ? '' : notif ? '켜짐 · 앱을 쓰는 동안과 쓰고 나서 한동안 새 메시지를 알려줘요' : '꺼짐 · 휴대폰 설정 > 앱 > 큐엠톡 > 알림에서 켜 주세요'}</small></div>}
           <button onClick={share}>동료에게 설치 링크 보내기<small>{APK_URL.replace('https://', '')}</small></button>
           <button className="out" onClick={() => supabase.auth.signOut()}>로그아웃</button>
         </div>

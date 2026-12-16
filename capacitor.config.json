@@ -1,6 +1,6 @@
 {
   "appId": "com.qm.uptalk",
-  "appName": "업무톡",
+  "appName": "큐엠톡",
   "webDir": "dist",
   "android": {
     "backgroundColor": "#1a1a1a"
