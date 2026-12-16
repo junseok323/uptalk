@@ -5,6 +5,7 @@ import Avatar from '../Avatar.jsx'
 import RoomPanel from '../RoomPanel.jsx'
 import { CalIcon, ChatIcon, SendIcon, SearchIcon, UsersIcon, PinIcon, MegaIcon, UserIcon, SunIcon, MoonIcon, ClipIcon, SmileIcon, ReplyIcon } from '../Icons.jsx'
 import { uploadFile, sizeText } from '../files.js'
+import { teamOf } from '../Dialogs.jsx'
 import { parseTask, urgency, dueLabel } from '../taskmeta.js'
 import { useTheme } from '../theme.js'
 import { WD, addDays, ds, fmt, hm, pd, today } from '../util.js'
@@ -176,14 +177,14 @@ function RoomIcon({ r, me, members, profiles, online }) {
     return <span className="rav dm"><Avatar p={profiles[other?.user_id]} online={online?.has(other?.user_id)} /></span>
   }
   if (r.type === 'notice') return <span className="rav notice"><MegaIcon /></span>
-  return <span className={`rav ${r.type}`}>{r.name[0]}</span>
+  return <span className={`rav ${teamOf(r) ? 'team' : r.type}`}>{r.name[0]}</span>
 }
 
-const GROUPS = [['notice', '공지'], ['room', '채팅방'], ['dm', '1:1 대화']]
+const GROUPS = [['notice', '공지'], ['team', '팀'], ['room', '채팅방'], ['dm', '1:1 대화']]
 
 function RoomList({ me, rooms, members, unread, profiles, last, roomName, onOpen, setDialog, isManager, online }) {
   const recent = (r) => last[r.id]?.created_at || r.created_at
-  const groupOf = (r) => (r.type === 'notice' ? 'notice' : r.type === 'dm' ? 'dm' : 'room')
+  const groupOf = (r) => (r.type === 'notice' ? 'notice' : r.type === 'dm' ? 'dm' : teamOf(r) ? 'team' : 'room')
   return (
     <>
       <Top title="채팅">
@@ -206,7 +207,7 @@ function RoomList({ me, rooms, members, unread, profiles, last, roomName, onOpen
                     <RoomIcon r={r} me={me} members={members} profiles={profiles} online={online} />
                     <span className="rt">
                       <b>{roomName(r)}{r.type === 'project' && <em>{(members[r.id] || []).length}</em>}</b>
-                      <small>{m ? `${who ? who + ': ' : ''}${m.event_id ? '📅 일정을 공유했습니다' : m.body || (m.file_type?.startsWith('image/') ? '📷 사진' : m.file_name ? `📎 ${m.file_name}` : '')}` : r.description || '아직 메시지가 없어요'}</small>
+                      <small>{m ? `${who ? who + ': ' : ''}${m.event_id ? '📅 일정을 공유했습니다' : m.body || (m.file_type?.startsWith('image/') ? '📷 사진' : m.file_name ? `📎 ${m.file_name}` : '')}` : teamOf(r) ? `${teamOf(r)} 팀 채팅방` : r.description || '아직 메시지가 없어요'}</small>
                     </span>
                     <span className="rm">
                       <time>{when(m?.created_at)}</time>
@@ -340,7 +341,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
   const T = today()
   return (
     <>
-      <Top title={roomName(room)} sub={`${TYPE_LABEL[room.type] || ''}${room.type === 'dm' ? '' : ` · ${memberCount}명`}`} onBack={onBack}>
+      <Top title={roomName(room)} sub={`${teamOf(room) ? `${teamOf(room)} 팀` : TYPE_LABEL[room.type] || ''}${room.type === 'dm' ? '' : ` · ${memberCount}명`}`} onBack={onBack}>
         <button className="ib" aria-label="대화 검색" onClick={() => setQ(q == null ? '' : null)}><SearchIcon /></button>
         <button className="ib" aria-label="멤버와 방 설정" onClick={() => setPanel(true)}><UsersIcon /></button>
       </Top>

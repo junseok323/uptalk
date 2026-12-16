@@ -243,3 +243,4 @@
 .mtask .tacts:empty{display:none}
 .mtask .ta{border:1px solid var(--line);padding:4px 14px;font-size:14px;min-height:34px;border-radius:var(--r)}
 .mtask .ta.pri{background:var(--acc);color:var(--on-acc);border-color:var(--acc);font-weight:700}
+.rav.team{background:var(--card);color:var(--acc-ink);outline:1px solid var(--line)}
