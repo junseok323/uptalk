@@ -25,6 +25,9 @@ app.setAppUserModelId('com.company.uptalk') // Windows 알림에 앱 이름이 �
 
 function icon() {
   // electron/ 폴더는 설치본에 들어가므로 아이콘도 여기 둔다 (build/ 는 설치본에 없음 → 트레이 아이콘이 안 보였던 원인)
+  // Windows 는 여러 크기가 든 .ico 가 작업표시줄에서 선명하다
+  const ico = path.join(__dirname, 'icon.ico')
+  if (process.platform === 'win32' && fs.existsSync(ico)) return nativeImage.createFromPath(ico)
   return nativeImage.createFromPath(path.join(__dirname, 'icon.png'))
 }
 
@@ -37,7 +40,7 @@ function showWindow() {
 
 function createWindow() {
   win = new BrowserWindow({
-    show: !startHidden,
+    show: false,
     width: 1200,
     height: 800,
     minWidth: 760,
@@ -51,11 +54,21 @@ function createWindow() {
     backgroundColor: '#2f3136',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
+      backgroundThrottling: false, // 최소화·숨김 상태에서도 실시간 연결(접속 중 표시, 알림)이 끊기지 않게
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true
     }
   })
+
+  // 작업표시줄 아이콘·고정을 이 프로그램(exe)의 QM 아이콘으로 확실히 묶는다 (빈 아이콘 방지)
+  if (process.platform === 'win32') {
+    try {
+      win.setAppDetails({ appId: 'com.company.uptalk', appIconPath: process.execPath, appIconIndex: 0, relaunchCommand: `"${process.execPath}"`, relaunchDisplayName: '큐엠톡' })
+    } catch {}
+  }
+  // 윈도우 시작 때(--hidden)는 작업표시줄에만 최소화해서 띄운다
+  win.once('ready-to-show', () => { if (startHidden) { win.showInactive(); win.minimize() } else win.show() })
 
   if (DEV_URL) win.loadURL(DEV_URL)
   else win.loadFile(uiFile())
@@ -70,7 +83,8 @@ function createWindow() {
   win.on('close', (e) => {
     if (!quitting) {
       e.preventDefault()
-      win.hide()
+      // 닫아도 작업표시줄에는 남겨 둔다 (최소화). 완전히 끄려면 트레이 메뉴 > 종료
+      win.minimize()
     }
   })
 }
@@ -93,7 +107,7 @@ function createTray() {
 const SHELL_API = 2
 // 프로그램(electron/ 폴더) 자체를 바꿀 때만 올린다. 이 숫자가 올라간 릴리스만 설치 파일로 업데이트하고,
 // 나머지는 화면만 바꿔서 창이 닫히지 않는다.
-const SHELL_BUILD = 3
+const SHELL_BUILD = 7
 const UI_BASE = 'https://github.com/junseok323/uptalk/releases/latest/download/'
 const uiDir = () => path.join(app.getPath('userData'), 'ui')
 const newer = (a, b) => {
@@ -145,6 +159,7 @@ function applyUi() {
   if (busy) return
   uiPending = false
   win.loadFile(uiFile())
+  for (const [rid, p] of pops) if (!p.isDestroyed()) p.loadFile(uiFile(), { hash: 'pop=' + rid })
 }
 ipcMain.handle('app:ui-version', () => uiVersion)
 
@@ -224,23 +239,109 @@ ipcMain.handle('update:now', async () => {
 ipcMain.handle('app:version', () => app.getVersion())
 
 // ---------- 창: 맨 위 고정, 투명도(플로팅) ----------
-const winOpt = { opacity: 1, dim: false, pin: false }
-function applyOpacity() {
-  if (!win) return
-  const o = Math.min(1, Math.max(0.3, Number(winOpt.opacity) || 1))
-  win.setOpacity(winOpt.dim ? (win.isFocused() ? 1 : o) : o)
+const winOpts = new WeakMap() // 창마다 { opacity, dim, pin }
+function applyOpacity(w) {
+  if (!w || w.isDestroyed()) return
+  const o0 = winOpts.get(w) || {}
+  const o = Math.min(1, Math.max(0.3, Number(o0.opacity) || 1))
+  w.setOpacity(o0.dim ? (w.isFocused() ? 1 : o) : o)
 }
-ipcMain.handle('win:set', (_e, o = {}) => {
-  Object.assign(winOpt, o)
-  if (win) {
-    win.setAlwaysOnTop(!!winOpt.pin, 'floating')
-    applyOpacity()
-  }
-  return winOpt
+ipcMain.handle('win:set', (e, o = {}) => {
+  const w = BrowserWindow.fromWebContents(e.sender)
+  if (!w) return
+  const cur = { ...(winOpts.get(w) || {}), ...o }
+  winOpts.set(w, cur)
+  w.setAlwaysOnTop(!!cur.pin, 'floating')
+  applyOpacity(w)
+  return cur
 })
-ipcMain.handle('win:overlay', (_e, { color, symbol } = {}) => {
-  try { win?.setTitleBarOverlay({ color, symbolColor: symbol, height: 34 }) } catch {}
+ipcMain.handle('win:overlay', (e, { color, symbol } = {}) => {
+  try { BrowserWindow.fromWebContents(e.sender)?.setTitleBarOverlay({ color, symbolColor: symbol, height: 34 }) } catch {}
 })
+
+// ---------- 채팅방 따로 띄우기 (카카오톡처럼 방마다 작은 창) ----------
+const pops = new Map() // roomId -> BrowserWindow
+const boundsFile = () => path.join(app.getPath('userData'), 'popout-bounds.json')
+const readBounds = () => { try { return JSON.parse(fs.readFileSync(boundsFile(), 'utf8')) } catch { return {} } }
+function openPopout(roomId) {
+  if (!roomId) return
+  const had = pops.get(roomId)
+  if (had && !had.isDestroyed()) { if (had.isMinimized()) had.restore(); had.show(); had.focus(); return }
+  const b = readBounds()[roomId] || {}
+  const p = new BrowserWindow({
+    width: b.width || 420, height: b.height || 640, x: b.x, y: b.y, minWidth: 340, minHeight: 400,
+    title: '큐엠톡', icon: icon(), autoHideMenuBar: true, show: false, backgroundColor: '#2f3136',
+    titleBarStyle: 'hidden', titleBarOverlay: { color: '#26282c', symbolColor: '#d4d5d8', height: 34 },
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
+  })
+  if (process.platform === 'win32') { try { p.setAppDetails({ appId: 'com.company.uptalk', appIconPath: process.execPath, appIconIndex: 0 }) } catch {} }
+  p.once('ready-to-show', () => p.show())
+  p.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' } })
+  const save = () => { try { const all = readBounds(); all[roomId] = p.getNormalBounds(); fs.writeFileSync(boundsFile(), JSON.stringify(all)) } catch {} }
+  p.on('resized', save); p.on('moved', save)
+  p.on('focus', () => applyOpacity(p)); p.on('blur', () => applyOpacity(p))
+  p.on('closed', () => pops.delete(roomId))
+  pops.set(roomId, p)
+  if (DEV_URL) p.loadURL(DEV_URL + '#pop=' + roomId)
+  else p.loadFile(uiFile(), { hash: 'pop=' + roomId })
+}
+// ---------- 공지 확인 창: "읽음"을 누를 때까지 화면 맨 위에 떠 있는다 ----------
+const noticeWins = new Map() // messageId -> BrowserWindow
+function layoutNotices() {
+  const wa = screen.getPrimaryDisplay().workArea
+  let i = 0
+  for (const w of noticeWins.values()) if (!w.isDestroyed()) { w.setPosition(wa.x + wa.width - 412, wa.y + 16 + i * 236); i++ }
+}
+function showNotice({ id, roomId, title, body, author, at, important }) {
+  id = String(id)
+  if (noticeWins.has(id) || noticeWins.size >= 3) return
+  const w = new BrowserWindow({
+    width: 396, height: 220, frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: false, show: false,
+    minimizable: false, maximizable: false, backgroundColor: '#26282c', title: '큐엠톡 공지', icon: icon(),
+    webPreferences: { sandbox: true, contextIsolation: true, javascript: true }
+  })
+  w.setAlwaysOnTop(true, 'screen-saver')
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+    *{box-sizing:border-box;margin:0}
+    body{font:13.5px/1.5 Pretendard,"Malgun Gothic",sans-serif;background:#26282c;color:#dcdde0;height:100vh;display:flex;flex-direction:column;
+      border:1px solid #43464d;border-top:4px solid ${important ? '#e5534b' : '#e8b100'};-webkit-app-region:drag;animation:in .3s ease-out}
+    @keyframes in{from{transform:translateY(-14px);opacity:0}}
+    .h{display:flex;align-items:center;gap:8px;padding:12px 16px 4px;font-size:12px;color:#9a9ca3}
+    .tag{font-weight:700;color:${important ? '#fff' : '#1e1e1e'};background:${important ? '#e5534b' : '#e8b100'};padding:0 6px}
+    .t{padding:2px 16px;font-size:16px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .b{padding:4px 16px;flex:1;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;white-space:pre-wrap;color:#c8c9cc}
+    .f{display:flex;gap:8px;padding:10px 16px 14px;-webkit-app-region:no-drag}
+    button{font:inherit;border:0;padding:7px 14px;cursor:pointer}
+    .ok{background:#e8b100;color:#1e1e1e;font-weight:700;flex:1}
+    .op{background:#36393f;color:#dcdde0}
+  </style></head><body>
+    <div class="h"><span class="tag">${important ? '중요 공지' : '공지'}</span><span>${esc(author)} · ${esc(at)}</span></div>
+    <div class="t">${esc(title)}</div>
+    <div class="b">${esc(body)}</div>
+    <div class="f"><button class="op" onclick="location.href='qmtalk://open'">내용 보기</button><button class="ok" onclick="location.href='qmtalk://ack'">읽음</button></div>
+  </body></html>`
+  w.webContents.on('will-navigate', (e, url) => {
+    e.preventDefault()
+    if (url.startsWith('qmtalk://ack')) { win?.webContents.send('notice-ack', id); w.close() }
+    else if (url.startsWith('qmtalk://open')) openRoom(roomId)
+  })
+  w.on('closed', () => { noticeWins.delete(id); layoutNotices() })
+  noticeWins.set(id, w)
+  layoutNotices()
+  w.once('ready-to-show', () => { w.showInactive(); w.flashFrame(true) })
+  w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
+}
+ipcMain.handle('notice:show', (_e, n) => showNotice(n || {}))
+ipcMain.handle('notice:close', (_e, id) => { const w = noticeWins.get(String(id)); if (w && !w.isDestroyed()) w.close() })
+
+ipcMain.handle('win:popout', (_e, roomId) => openPopout(String(roomId || '')))
+// 알림을 눌렀을 때: 따로 띄운 창이 있으면 그 창을, 없으면 메인 창에서 방을 연다
+function openRoom(roomId) {
+  const p = roomId && pops.get(roomId)
+  if (p && !p.isDestroyed()) { if (p.isMinimized()) p.restore(); p.show(); p.focus(); return }
+  showWindow()
+  if (roomId) win?.webContents.send('open-room', roomId)
+}
 
 // 바탕화면 바로가기 만들기 (Windows)
 ipcMain.handle('shortcut:create', () => {
@@ -299,8 +400,7 @@ function showToast({ title, body, roomId, initial, color, ink }) {
     e.preventDefault()
     if (url.startsWith('qmtalk://open/')) {
       const rid = decodeURIComponent(url.slice('qmtalk://open/'.length))
-      showWindow()
-      if (rid) win?.webContents.send('open-room', rid)
+      openRoom(rid)
     }
     if (!t.isDestroyed()) t.close()
   })
@@ -324,11 +424,13 @@ function showToast({ title, body, roomId, initial, color, ink }) {
 const live = new Set() // 알림 객체를 잡아 둬야 클릭이 동작한다
 function nativeToast({ title, body, roomId }) {
   if (win && win.isVisible() && win.isFocused()) return
+  const pp = roomId && pops.get(roomId)
+  if (pp && !pp.isDestroyed() && pp.isFocused()) return
   if (!Notification.isSupported()) return showToast({ title, body, roomId })
   const n = new Notification({ title: String(title || '큐엠톡').slice(0, 80), body: String(body || '').slice(0, 250), icon: icon(), silent: false })
   live.add(n)
   const done = () => live.delete(n)
-  n.on('click', () => { showWindow(); if (roomId) win?.webContents.send('open-room', roomId); done() })
+  n.on('click', () => { openRoom(roomId); done() })
   n.on('close', done)
   n.on('failed', () => { done(); showToast({ title, body, roomId }) })
   n.show()
@@ -361,6 +463,21 @@ app.whenReady().then(() => {
   if (app.isPackaged && process.platform === 'win32') {
     app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] })
   }
+  // 설치 위치가 바뀌었을 수 있으니(모든 사용자 → 내 계정) 시작 메뉴·바탕화면 바로가기를 지금 exe 로 다시 맞춘다
+  if (process.platform === 'win32' && app.isPackaged) {
+    const opts = { target: process.execPath, icon: process.execPath, iconIndex: 0, appUserModelId: 'com.company.uptalk', description: '큐엠톡' }
+    const start = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', '큐엠톡.lnk')
+    const desk = path.join(app.getPath('desktop'), '큐엠톡.lnk')
+    for (const l of [start, desk]) {
+      try {
+        let cur = null
+        try { cur = shell.readShortcutLink(l) } catch {}
+        if (l === start || cur) {
+          if (!cur || cur.target !== process.execPath || cur.appUserModelId !== opts.appUserModelId) shell.writeShortcutLink(l, cur ? 'replace' : 'create', opts)
+        }
+      } catch {}
+    }
+  }
   // 예전 이름(업무톡) 바탕화면 바로가기가 있으면 큐엠톡으로 바꾼다
   if (process.platform === 'win32' && app.isPackaged) {
     try {
@@ -380,8 +497,9 @@ app.whenReady().then(() => {
   let lastCheck = 0
   win.on('focus', () => { if (Date.now() - lastCheck > 60 * 1000) { lastCheck = Date.now(); checkUi(); checkUpdates() } })
   win.on('hide', () => { applyUi(); tryInstallQuietly() })
-  win.on('focus', applyOpacity)
-  win.on('blur', applyOpacity)
+  win.on('minimize', () => setTimeout(() => { applyUi(); tryInstallQuietly() }, 3000))
+  win.on('focus', () => applyOpacity(win))
+  win.on('blur', () => applyOpacity(win))
   win.on('blur', () => setTimeout(() => { applyUi(); tryInstallQuietly() }, 5000))
 })
 

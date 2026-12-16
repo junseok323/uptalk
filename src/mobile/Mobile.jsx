@@ -124,7 +124,9 @@ export default function Mobile(p) {
   const room = rooms.find((r) => r.id === roomId)
 
   let screen
-  if (tab === 'chat' && inRoom && room) {
+  if (tab === 'chat' && inRoom && room && room.type === 'notice' && p.noticeBoard) {
+    screen = <div className="mnotice">{p.noticeBoard(room, () => setInRoom(false))}</div>
+  } else if (tab === 'chat' && inRoom && room) {
     screen = <Room {...p} room={room} onBack={() => setInRoom(false)}
       onOpenEvent={(d) => { p.setCalSel(d); setInRoom(false); setTab('cal') }} />
   } else if (tab === 'chat') {

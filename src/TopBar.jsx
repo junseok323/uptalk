@@ -14,23 +14,6 @@ export default function TopBar({ me, rooms, version }) {
   const [asking, setAsking] = useState(false)
   const say = (t) => { setToast(t); setTimeout(() => setToast(''), 3500) }
 
-  // 창 설정: 맨 위 고정, 투명도(플로팅), 다른 창 볼 때만 흐리게. 이 PC 에 기억한다
-  const [win, setWin] = useState(() => { try { return { opacity: 1, dim: false, pin: false, ...JSON.parse(localStorage.getItem('qm-window') || '{}') } } catch { return { opacity: 1, dim: false, pin: false } } })
-  const [winMenu, setWinMenu] = useState(false)
-  useEffect(() => { desktop?.setWindow?.(win); try { localStorage.setItem('qm-window', JSON.stringify(win)) } catch {} }, [win])
-  useEffect(() => {
-    if (!winMenu) return
-    const off = () => setWinMenu(false)
-    window.addEventListener('click', off)
-    return () => window.removeEventListener('click', off)
-  }, [winMenu])
-  // 창 버튼(최소화·닫기) 색을 화면 모드에 맞춘다
-  useEffect(() => {
-    const cs = getComputedStyle(document.documentElement)
-    desktop?.setOverlay?.({ color: cs.getPropertyValue('--side').trim() || '#26282c', symbol: cs.getPropertyValue('--side-mute').trim() || '#d4d5d8' })
-  }, [theme])
-  const patch = (o) => setWin((w) => ({ ...w, ...o }))
-
   // [업데이트] 버튼: 누르면 바로 최신 버전으로
   const [up, setUp] = useState('')
   useEffect(() => desktop?.onUpdate?.((d) => {
@@ -73,25 +56,7 @@ export default function TopBar({ me, rooms, version }) {
       </button>
       <button className="tb" onClick={() => setAsking(true)}><SparkIcon />업데이트 요청하기</button>
       {desktop?.createShortcut && <button className="tb" onClick={shortcut}><DesktopIcon />바탕화면 바로가기</button>}
-      {desktop?.setWindow && (
-        <span className="tbwrap">
-          <button className={`tb ${win.pin || win.opacity < 1 ? 'on' : ''}`} onClick={(e) => { e.stopPropagation(); setWinMenu((x) => !x) }} title="맨 위에 고정, 투명하게">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><path d="M7 3h6l-1 5 3 3H5l3-3zM10 11v6" /></svg>{win.pin ? '고정됨' : '창'}
-          </button>
-          {winMenu && (
-            <div className="winmenu" onClick={(e) => e.stopPropagation()}>
-              <label className="wrow"><input type="checkbox" checked={win.pin} onChange={(e) => patch({ pin: e.target.checked })} />항상 맨 위에 고정</label>
-              <div className="wl">투명도</div>
-              <div className="seg">
-                {[[1, '선명'], [0.9, '90%'], [0.8, '80%'], [0.65, '65%']].map(([v, n]) => (
-                  <button key={v} className={win.opacity === v ? 'on' : ''} onClick={() => patch({ opacity: v })}>{n}</button>
-                ))}
-              </div>
-              <label className="wrow"><input type="checkbox" checked={win.dim} disabled={win.opacity === 1} onChange={(e) => patch({ dim: e.target.checked })} />다른 창 볼 때만 흐리게</label>
-            </div>
-          )}
-        </span>
-      )}
+      <WindowButton />
       <button className="tb" onClick={toggleTheme} title="화면 모드 바꾸기 (회색 → 밝게 → 어둡게)">
         {theme === 'light' ? <SunIcon /> : <MoonIcon />}{{ gray: '회색', light: '밝게', dark: '어둡게' }[theme]}
       </button>
@@ -109,4 +74,50 @@ function RequestDialog({ onClose, onSend }) {
         placeholder="예: 캘린더에서 현장별로 색을 따로 보고 싶어요" />
     </Modal>
   )
+}
+
+// 창 설정 버튼: 맨 위 고정, 투명도(플로팅), 다른 창 볼 때만 흐리게. 창 종류마다(메인/따로 띄운 방) 기억한다
+export function WindowButton({ storeKey = 'qm-window' }) {
+  const [win, setWin] = useState(() => { try { return { opacity: 1, dim: false, pin: false, ...JSON.parse(localStorage.getItem(storeKey) || '{}') } } catch { return { opacity: 1, dim: false, pin: false } } })
+  const [winMenu, setWinMenu] = useState(false)
+  useEffect(() => { desktop?.setWindow?.(win); try { localStorage.setItem(storeKey, JSON.stringify(win)) } catch {} }, [win])
+  useEffect(() => {
+    if (!winMenu) return
+    const off = () => setWinMenu(false)
+    window.addEventListener('click', off)
+    return () => window.removeEventListener('click', off)
+  }, [winMenu])
+  // 창 버튼(최소화·닫기) 색을 화면 모드에 맞춘다
+  useEffect(() => {
+    const apply = () => {
+      const cs = getComputedStyle(document.documentElement)
+      desktop?.setOverlay?.({ color: cs.getPropertyValue('--side').trim() || '#26282c', symbol: cs.getPropertyValue('--side-mute').trim() || '#d4d5d8' })
+    }
+    apply()
+    const mo = new MutationObserver(apply)
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    return () => mo.disconnect()
+  }, [])
+  const patch = (o) => setWin((w) => ({ ...w, ...o }))
+
+  if (!desktop?.setWindow) return null
+  return (
+        <span className="tbwrap">
+          <button className={`tb ${win.pin || win.opacity < 1 ? 'on' : ''}`} onClick={(e) => { e.stopPropagation(); setWinMenu((x) => !x) }} title="맨 위에 고정, 투명하게">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><path d="M7 3h6l-1 5 3 3H5l3-3zM10 11v6" /></svg>{win.pin ? '고정됨' : '창'}
+          </button>
+          {winMenu && (
+            <div className="winmenu" onClick={(e) => e.stopPropagation()}>
+              <label className="wrow"><input type="checkbox" checked={win.pin} onChange={(e) => patch({ pin: e.target.checked })} />항상 맨 위에 고정</label>
+              <div className="wl">투명도</div>
+              <div className="seg">
+                {[[1, '선명'], [0.9, '90%'], [0.8, '80%'], [0.65, '65%']].map(([v, n]) => (
+                  <button key={v} className={win.opacity === v ? 'on' : ''} onClick={() => patch({ opacity: v })}>{n}</button>
+                ))}
+              </div>
+              <label className="wrow"><input type="checkbox" checked={win.dim} disabled={win.opacity === 1} onChange={(e) => patch({ dim: e.target.checked })} />다른 창 볼 때만 흐리게</label>
+            </div>
+          )}
+        </span>
+      )
 }

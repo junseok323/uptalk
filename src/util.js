@@ -8,4 +8,9 @@ export const today = () => ds(new Date())
 export const fmt = (s) => { const d = pd(s); return `${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})` }
 export const hm = (iso) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}` }
 export const COLORS = [['#e0a100', '회의'], ['#3a3a3a', '업무'], ['#2f6fed', '외근'], ['#0f9d76', '휴가']]
-export const desktop = typeof window !== 'undefined' ? window.desktop : undefined
+// 따로 띄운 채팅방 창이면 방 id (#pop=<id>). 이 창에서는 알림·배지를 메인 창에 맡긴다
+export const SOLO = typeof location !== 'undefined' ? decodeURIComponent((location.hash.match(/pop=([^&]+)/) || [])[1] || '') || null : null
+const rawDesktop = typeof window !== 'undefined' ? window.desktop : undefined
+export const desktop = rawDesktop && SOLO
+  ? { ...rawDesktop, notify: () => {}, badge: () => {}, onOpenRoom: () => () => {}, showNotice: () => {}, onNoticeAck: () => () => {} }
+  : rawDesktop

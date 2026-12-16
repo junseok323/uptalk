@@ -1,3 +1,4 @@
+import TimePicker from './TimePicker.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { COLORS, today } from './util.js'
 import { END_HOUR, buildTitle } from './taskmeta.js'
@@ -30,7 +31,7 @@ export function EventDialog({ date, rooms, roomId, roomName, onClose, onSave }) 
       <label>제목<input id="ev-title" className="f" required autoFocus value={f.title} onChange={set('title')} placeholder="예: 현장 점검" /></label>
       <div className="row">
         <label>날짜<input id="ev-date" className="f" type="date" required value={f.date} onChange={set('date')} /></label>
-        <label>시간 (비우면 종일)<input id="ev-time" className="f" type="time" value={f.time} onChange={set('time')} /></label>
+        <label>시간 (비우면 종일)<TimePicker id="ev-time" value={f.time} onChange={set('time')} /></label>
       </div>
       <div className="row">
         <label>분류<select id="ev-color" className="f" value={f.color} onChange={set('color')}>{COLORS.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></label>

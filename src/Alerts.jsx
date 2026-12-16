@@ -1,6 +1,7 @@
 // 마감 알림(긴급 업무)과 부르기(○○님이 사장실로 부릅니다)
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase.js'
+import { desktop, SOLO } from './util.js'
 import { notify } from './platform.js'
 import { deptOf } from './config.js'
 import { parseTask, alertStep, leftText, dueLabel } from './taskmeta.js'
@@ -8,6 +9,7 @@ import { Modal } from './Dialogs.jsx'
 
 // 짧은 "띵동" 소리 (파일 없이 Web Audio 로)
 export function chime(times = 2) {
+  if (SOLO) return
   try {
     const ac = new (window.AudioContext || window.webkitAudioContext)()
     for (let i = 0; i < times; i++) {
@@ -30,6 +32,7 @@ export function useTaskAlarms(me, tasks, profiles) {
   const live = useRef({ tasks, profiles })
   live.current = { tasks, profiles }
   useEffect(() => {
+    if (SOLO) return
     const tick = () => {
       const { tasks, profiles } = live.current
       const sent = loadSent()
@@ -114,7 +117,7 @@ export function useCalls(me, profiles) {
   useEffect(() => {
     const c = supabase.channel('qm-calls', { config: { broadcast: { self: false, ack: true } } })
     c.on('broadcast', { event: 'call' }, ({ payload: p }) => {
-      if (p.to !== me.id) return
+      if (p.to !== me.id || SOLO) return
       setIncoming((x) => [p, ...x.filter((y) => y.from !== p.from)])
       chime(4)
     })
@@ -126,7 +129,7 @@ export function useCalls(me, profiles) {
       chime(1)
     })
     c.on('broadcast', { event: 'nudge' }, ({ payload: p }) => {
-      if (!p.to?.includes(me.id)) return
+      if (!p.to?.includes(me.id) || SOLO) return
       const who = live.current.profiles[p.from]?.name ?? '동료'
       notify({ title: `${who}님이 메시지를 확인해 달래요`, body: `${p.room_name}: ${p.preview}`, roomId: p.room_id, initial: '!', color: '#d93025', ink: '#fff' })
       setNudges((x) => [{ ...p, who }, ...x.filter((y) => y.room_id !== p.room_id)].slice(0, 3))

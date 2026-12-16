@@ -1,3 +1,4 @@
+import TimePicker from './TimePicker.jsx'
 import { useState } from 'react'
 import { Modal } from './Dialogs.jsx'
 import PeoplePicker from './PeoplePicker.jsx'
@@ -62,12 +63,12 @@ export function EventDialog({ me, ev, date, cats, rooms, roomId, roomName, profi
       <label className="inline"><input type="checkbox" checked={f.allDay} onChange={(e) => setF({ ...f, allDay: e.target.checked })} /> 종일</label>
       <div className="row">
         <label>시작<input id="ev-date" className="f" type="date" required value={f.date} onChange={(e) => setF({ ...f, date: e.target.value, end_date: f.end_date < e.target.value ? e.target.value : f.end_date })} /></label>
-        {!f.allDay && <label>시간<input id="ev-time" className="f" type="time" value={f.time} onChange={set('time')} /></label>}
+        {!f.allDay && <label>시간<TimePicker id="ev-time" value={f.time} onChange={set('time')} /></label>}
       </div>
       {cats && (
         <div className="row">
           <label>종료<input id="ev-end-date" className="f" type="date" min={f.date} value={f.end_date} onChange={set('end_date')} /></label>
-          {!f.allDay && <label>시간<input id="ev-end-time" className="f" type="time" value={f.end_time} onChange={set('end_time')} /></label>}
+          {!f.allDay && <label>시간<TimePicker id="ev-end-time" value={f.end_time} onChange={set('end_time')} /></label>}
         </div>
       )}
       {cats && <label>장소<input id="ev-loc" className="f" value={f.location} onChange={set('location')} placeholder="현장 주소, 회의실 등" /></label>}
