@@ -1,0 +1,26 @@
+name: 안드로이드 APK 배포
+
+# release-apk/uptalk.apk (회사 키로 서명한 APK) 가 바뀌면 'android' 프리릴리스에 올린다.
+# 직원 다운로드 링크: https://github.com/junseok323/uptalk/releases/download/android/uptalk.apk
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['release-apk/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 'android' 릴리스에 올리기
+        run: |
+          V=$(cat release-apk/version.txt)
+          gh release view android >/dev/null 2>&1 || gh release create android --prerelease --target "$GITHUB_SHA" --title "큐엠톡 안드로이드 v$V" --notes "큐엠톡 안드로이드 앱. 휴대폰에서 uptalk.apk 를 받아 설치하세요."
+          gh release upload android release-apk/uptalk.apk --clobber
+          gh release edit android --title "큐엠톡 안드로이드 v$V"
