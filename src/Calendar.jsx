@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { WD, addDays, ds, fmt, pd, today } from './util.js'
 import Avatar from './Avatar.jsx'
+import { holidayOf, dayKind } from './holidays.js'
 
 // 구글 캘린더처럼: 왼쪽 분류 목록(켜고 끄기·추가), 가운데 월/주 보기, 오른쪽 선택한 날 일정
 export default function Calendar({ me, events, cats, profiles, isManager, sel, setSel, onAdd, onEdit, onDel, onNewCat, onEditCat, onDelCat }) {
@@ -106,7 +107,7 @@ export default function Calendar({ me, events, cats, profiles, isManager, sel, s
                 onMouseEnter={() => setDrag((x) => (x ? { ...x, b: k } : x))}
                 onClick={() => pick(k)} onDoubleClick={() => onAdd(k)} onKeyDown={(e) => { if (e.key === 'Enter') pick(k) }}
                 aria-label={`${fmt(k)} 일정 ${es.length}건`}>
-                <span className="num">{d.getDate()}</span>
+                <span className={`num ${dayKind(k)}`}>{d.getDate()}</span>{holidayOf(k) && <span className="hol">{holidayOf(k)}</span>}
                 {es.slice(0, max).map((e) => {
                   const multi = e.end_date && e.end_date > e.date
                   return (

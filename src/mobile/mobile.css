@@ -90,7 +90,7 @@
 .mgrid .w{text-align:center;font-size:12px;color:var(--mute);padding:4px 0 6px}
 .mgrid .red .num,.mgrid .w.red,.dayl h3.red{color:#e5534b}
 .mgrid .blue .num,.mgrid .w.blue,.dayl h3.blue{color:#4a8fe7}
-.mgrid .hol{display:block;font-size:9px;line-height:1.1;color:#e5534b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.mgrid .c .hol{position:static;display:block;font-size:9px;line-height:1.1;color:#e5534b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .mgrid .c{min-height:76px;border:0;padding:3px 1px;display:flex;flex-direction:column;align-items:stretch;gap:2px;border-radius:0;border-top:1px solid var(--line)}
 .mgrid .c .num{align-self:center}
 .mgrid .c:hover{background:none}

@@ -1,5 +1,5 @@
 // 큐엠톡 데스크톱 앱: 창, 트레이 아이콘, 우측 하단 알림 팝업, 자동 업데이트
-const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, nativeImage, shell, powerMonitor, screen } = require('electron')
+const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, nativeImage, shell, powerMonitor, screen, desktopCapturer } = require('electron')
 const path = require('path')
 const { autoUpdater } = require('electron-updater')
 
@@ -18,10 +18,24 @@ try { if (fs.existsSync(hiddenFlag())) { startHidden = true; fs.unlinkSync(hidde
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  app.on('second-instance', () => showWindow())
+  // 알림의 [답장]/[읽음] 버튼은 qmtalk:// 주소로 이 프로그램을 다시 부른다
+  app.on('second-instance', (_e, argv) => {
+    const url = (argv || []).find((a) => String(a).startsWith('qmtalk://'))
+    if (url) handleLink(url)
+    else showWindow()
+  })
 }
 
 app.setAppUserModelId('com.company.uptalk') // Windows 알림에 앱 이름이 뜨도록
+try { if (process.platform === 'win32' && app.isPackaged) app.setAsDefaultProtocolClient('qmtalk') } catch {}
+function handleLink(url) {
+  const m = String(url).match(/^qmtalk:\/\/(open|reply|read)\/([^/?#]*)/)
+  if (!m) return showWindow()
+  const rid = decodeURIComponent(m[2])
+  if (m[1] === 'open') openRoom(rid)
+  else if (m[1] === 'reply') openPopout(rid) // 작은 창으로 바로 답장
+  else win?.webContents.send('mark-read', rid)
+}
 
 function icon() {
   // electron/ 폴더는 설치본에 들어가므로 아이콘도 여기 둔다 (build/ 는 설치본에 없음 → 트레이 아이콘이 안 보였던 원인)
@@ -115,7 +129,7 @@ function createTray() {
 const SHELL_API = 2
 // 프로그램(electron/ 폴더) 자체를 바꿀 때만 올린다. 이 숫자가 올라간 릴리스만 설치 파일로 업데이트하고,
 // 나머지는 화면만 바꿔서 창이 닫히지 않는다.
-const SHELL_BUILD = 10
+const SHELL_BUILD = 11
 const UI_BASE = 'https://github.com/junseok323/uptalk/releases/latest/download/'
 const uiDir = () => path.join(app.getPath('userData'), 'ui')
 const newer = (a, b) => {
@@ -439,7 +453,16 @@ function nativeToast({ title, body, roomId }) {
   const pp = roomId && pops.get(roomId)
   if (pp && !pp.isDestroyed() && pp.isFocused()) return
   if (!Notification.isSupported()) return showToast({ title, body, roomId })
-  const n = new Notification({ title: String(title || '큐엠톡').slice(0, 80), body: String(body || '').slice(0, 250), icon: icon(), silent: false })
+  const t = String(title || '큐엠톡').slice(0, 80), b = String(body || '').slice(0, 250)
+  const x = (v) => String(v).replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]))
+  const opts = { title: t, body: b, icon: icon(), silent: false }
+  // Windows: 방 알림에는 [답장] [읽음] 버튼을 붙인다
+  if (process.platform === 'win32' && app.isPackaged && roomId) {
+    const r = encodeURIComponent(roomId)
+    opts.toastXml = `<toast launch="qmtalk://open/${r}" activationType="protocol"><visual><binding template="ToastGeneric"><text>${x(t)}</text><text>${x(b)}</text></binding></visual>` +
+      `<actions><action content="답장" activationType="protocol" arguments="qmtalk://reply/${r}"/><action content="읽음" activationType="protocol" arguments="qmtalk://read/${r}"/></actions></toast>`
+  }
+  const n = new Notification(opts)
   live.add(n)
   const done = () => live.delete(n)
   n.on('click', () => { openRoom(roomId); done() })
@@ -449,6 +472,22 @@ function nativeToast({ title, body, roomId }) {
   if (win && !win.isFocused()) win.flashFrame(true)
 }
 ipcMain.handle('notify', (_e, data) => nativeToast(data || {}))
+
+// ---------- 화면 캡처 (카카오톡처럼): 내 창을 잠깐 숨기고 화면 전체를 찍어서 돌려준다. 자르기는 화면에서 ----------
+ipcMain.handle('capture:screen', async (e) => {
+  const w = BrowserWindow.fromWebContents(e.sender)
+  const wasVisible = w && w.isVisible() && !w.isMinimized()
+  try {
+    if (wasVisible) { w.hide(); await new Promise((r) => setTimeout(r, 350)) }
+    const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+    const size = { width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) }
+    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size })
+    const src = sources.find((x) => String(x.display_id) === String(d.id)) || sources[0]
+    return src ? src.thumbnail.toDataURL() : null
+  } catch { return null } finally {
+    if (wasVisible) { w.show(); w.focus() }
+  }
+})
 
 function badgeIcon() {
   // 작업표시줄 아이콘 위 노란 점

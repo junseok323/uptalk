@@ -223,7 +223,7 @@ label.inline input{width:16px;height:16px;accent-color:var(--acc)}
 .seg{display:flex;border:1px solid var(--line);border-radius:var(--r2);overflow:hidden}
 .seg button{padding:6px 14px;border-radius:0}
 .seg button.on{background:var(--hov);color:var(--ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--acc)}
-.grid .w.sun{color:#d93a3a}.grid .w.sat{color:#2f6fed}
+.grid .w.sun{color:#e5534b}.grid .w.sat{color:#4a8fe7}
 .grid.week .c{min-height:360px}
 .c{cursor:pointer}
 .c .e{display:block;width:100%;text-align:left;font-size:12px;padding:1px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:var(--r2);line-height:1.5}
@@ -440,3 +440,29 @@ header .sp,.btn.sp{flex:none}
 .c.drag{background:var(--accs);box-shadow:inset 0 0 0 1px var(--acc)}
 .devtag{flex:none;font-size:10px;line-height:1;padding:2px 4px;border:1px solid var(--line, #8884);color:var(--muted, #888);margin-left:4px}
 .devtag.m{border-color:var(--acc, #FFC000);color:var(--acc, #FFC000)}
+
+/* 공휴일·주말 색 (일요일·공휴일 빨강, 토요일 파랑) */
+.c .num.red{color:#e5534b}
+.c .num.blue{color:#4a8fe7}
+.c.today .num.red,.c.today .num.blue{color:var(--on-acc)}
+.c .hol{position:absolute;top:5px;right:6px;font-size:11px;color:#e5534b;max-width:70%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c{position:relative}
+
+/* ── 캡처·음성·사진 보기 ── */
+.capwrap{position:fixed;inset:0;z-index:70;background:#000d;display:flex;flex-direction:column}
+.capbar{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--bg);color:var(--ink)}
+.capstage{flex:1;display:grid;place-items:center;overflow:hidden;padding:14px}
+.capimg{position:relative;cursor:crosshair;max-width:100%;max-height:100%;line-height:0}
+.capimg img{max-width:calc(100vw - 28px);max-height:calc(100vh - 90px);display:block;user-select:none}
+.capsel{position:absolute;border:2px solid var(--acc);box-shadow:0 0 0 9999px #0008;pointer-events:none}
+.ib.rec{color:#fff;background:#e5534b;animation:qmBlink 1.2s ease-in-out infinite}
+.recinfo{font-size:12.5px;color:#e5534b;white-space:nowrap;align-self:center}
+.voice{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--mute);margin-top:4px}
+.voice audio{height:34px;max-width:300px}
+button.img{padding:0;display:block;cursor:zoom-in}
+.lightbox{position:fixed;inset:0;z-index:70;background:#000e;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px}
+.lightbox img{max-width:100%;max-height:calc(100vh - 100px);object-fit:contain;cursor:default}
+.lbbar{display:flex;align-items:center;gap:8px;width:min(900px,100%);color:#eee;font-size:13px}
+.lbbar .btn{min-height:32px;padding:4px 14px;text-decoration:none}
+.loc{display:flex;align-items:center;gap:10px;margin-top:4px;padding:10px 14px;border:1px solid var(--line);background:var(--card);max-width:300px;text-decoration:none;color:var(--ink)}
+.loc .pin{font-size:22px}.loc small{display:block;color:var(--mute);font-size:12px}.loc:hover{border-color:var(--acc)}

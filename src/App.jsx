@@ -343,6 +343,8 @@ function Workspace({ me }) {
   }, [isManager])
 
   // 알림 팝업을 누르면 그 방을 연다
+  // 알림의 [읽음] 버튼
+  useEffect(() => desktop?.onMarkRead?.((rid) => markRead(rid)), [markRead])
   useEffect(() => desktop?.onOpenRoom?.((rid) => { setView('chat'); setRoomId(rid); calls.dropNudge(rid) }), [])
   const delMsg = async (id) => {
     const { data, error } = await supabase.from('messages').delete().eq('id', id).select('id')

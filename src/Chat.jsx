@@ -4,6 +4,8 @@ import { CalIcon, SendIcon, UsersIcon, SearchIcon, PinIcon, TrashIcon, MegaIcon,
 import { ds, fmt, hm, pd, today } from './util.js'
 import { deptOf } from './config.js'
 import { uploadFile, sizeText } from './files.js'
+import { CaptureDialog, useVoice, Lightbox } from './Media.jsx'
+import { desktop } from './util.js'
 
 const TYPE_LABEL = { notice: '공지방', open: '전체 대화방', project: '프로젝트·현장', dm: '1:1 대화' }
 const REACTS = ['👍', '❤️', '😂', '😮', '🙏', '✅']
@@ -31,6 +33,8 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
   const [drag, setDrag] = useState(false)
   const [note, setNote] = useState('')
   const [readers, setReaders] = useState(null) // 읽음 현황을 펼친 메시지 id
+  const [cap, setCap] = useState(null) // 캡처한 화면 dataURL
+  const [lb, setLb] = useState(null) // 크게 보는 사진 번호
   const box = useRef(null)
   const ta = useRef(null)
   const fileIn = useRef(null)
@@ -71,6 +75,14 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
       setUpload(null)
     }
   }
+
+  // 화면 캡처 → 자르기 → 보내기
+  const capture = async () => {
+    const url = await desktop?.captureScreen?.()
+    if (url) setCap(url); else flash('화면을 캡처하지 못했어요.')
+  }
+  const voice = useVoice((f) => sendFiles([f]), flash)
+  const photos = useMemo(() => (msgs || []).filter((m) => m.file_url && m.file_type?.startsWith('image/')), [msgs])
 
   // @ 입력하면 멤버 추천
   const onType = (e) => {
@@ -219,9 +231,14 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
                           onKeyDown={(e) => { if (e.key === 'Escape') setEditing(null); if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form.requestSubmit() } }} />
                         <div><button className="btn small">저장</button> <button type="button" className="link" onClick={() => setEditing(null)}>취소</button></div>
                       </form>
+                    ) : m.body?.startsWith('📍 위치 공유\n') && /https:\/\/map\.kakao\.com\S+/.test(m.body) ? (
+                      <a className="loc" href={m.body.match(/https:\/\/map\.kakao\.com\S+/)[0]} target="_blank" rel="noreferrer">
+                        <span className="pin">📍</span><span><b>위치 공유</b><small>카카오맵에서 열기</small></span>
+                      </a>
                     ) : m.body && <p><Body text={m.body} names={names} myName={myName} /></p>}
-                    {isImg && <a className="img" href={m.file_url} target="_blank" rel="noreferrer"><img src={m.file_url} alt={m.file_name} loading="lazy" /></a>}
-                    {m.file_url && !isImg && (
+                    {isImg && <button type="button" className="img" onClick={() => setLb(photos.findIndex((x) => x.id === m.id))} title="크게 보기"><img src={m.file_url} alt={m.file_name} loading="lazy" /></button>}
+                    {m.file_url && m.file_type?.startsWith('audio/') && <div className="voice"><span>음성 메시지</span><audio controls preload="metadata" src={m.file_url} /></div>}
+                    {m.file_url && !isImg && !m.file_type?.startsWith('audio/') && (
                       <a className="file" href={m.file_url} target="_blank" rel="noreferrer">
                         <ClipIcon /><span><b>{m.file_name}</b><small>{sizeText(m.file_size)} · 열기·받기</small></span>
                       </a>
@@ -268,6 +285,14 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
           <form className="box" onSubmit={submit}>
             <button type="button" className="ib" aria-label="파일·사진 보내기" title="파일·사진 보내기" onClick={() => fileIn.current?.click()}><ClipIcon /></button>
             <input ref={fileIn} id="file-input" type="file" multiple hidden onChange={(e) => { sendFiles([...e.target.files]); e.target.value = '' }} />
+            {desktop?.captureScreen && <button type="button" className="ib" aria-label="화면 캡처" title="화면 캡처해서 보내기" onClick={capture}>
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3 7V4h3M14 4h3v3M17 13v3h-3M6 16H3v-3M8 10h4M10 8v4" /></svg>
+            </button>}
+            <button type="button" className={`ib ${voice.recording ? 'rec' : ''}`} aria-label={voice.recording ? '녹음 끝내고 보내기' : '음성 메시지'} title={voice.recording ? '녹음 끝내고 보내기' : '음성 메시지 녹음'}
+              onClick={() => (voice.recording ? voice.stop(true) : voice.start())}>
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="7.5" y="2.5" width="5" height="9" rx="2.5" /><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v3" /></svg>
+            </button>
+            {voice.recording && <span className="recinfo">녹음 중 {Math.floor(voice.sec / 60)}:{String(voice.sec % 60).padStart(2, '0')} <button type="button" className="link" onClick={() => voice.stop(false)}>취소</button></span>}
             <button type="button" className="ib" aria-label="일정 등록" title="일정 등록" onClick={onEvent}><CalIcon /></button>
             <span className="epwrap" onClick={(e) => e.stopPropagation()}>
               <button type="button" className="ib" aria-label="이모지" title="이모지" onClick={() => setPicker(picker === 'emoji' ? null : 'emoji')}><SmileIcon /></button>
@@ -287,6 +312,8 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
           </form>
         ) : <p className="locked">공지방은 경영지원부와 방을 만든 사람만 글을 쓸 수 있어요.</p>}
       </div>
+      {cap && <CaptureDialog src={cap} onClose={() => setCap(null)} onSend={(f) => sendFiles([f])} />}
+      {lb !== null && lb >= 0 && <Lightbox items={photos} index={lb} onClose={() => setLb(null)} />}
     </section>
   )
 }
