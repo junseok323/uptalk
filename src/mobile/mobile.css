@@ -233,3 +233,9 @@
 .bub.mine .evc{color:var(--ink)}
 .msearch{display:flex;align-items:center;gap:8px;padding:0 12px 8px}
 :root[data-theme=gray] .mob{--m-talk:#2a2c30;--m-bub:#3a3d44;--m-chip:#ffffff1a;--m-sep:#3a3d42}
+.mtask .urg{font-style:normal;font-size:11.5px;font-weight:700;color:#fff;background:#d93025;padding:0 5px;margin-right:6px}
+.mtask.warm small.late{color:var(--acc-ink)}
+.mtask.fire,.mtask.over{border-left:3px solid #d93025}
+.mtask.hot{border-left:3px solid var(--acc)}
+.mob-alerts{position:fixed;left:0;right:0;top:var(--safe-area-inset-top,env(safe-area-inset-top,0px));z-index:50;display:flex;flex-direction:column}
+.mob-alerts:empty{display:none}

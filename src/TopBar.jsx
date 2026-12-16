@@ -4,7 +4,6 @@ import { desktop } from './util.js'
 import { useTheme } from './theme.js'
 import { Modal } from './Dialogs.jsx'
 import { SunIcon, MoonIcon, DesktopIcon, SparkIcon } from './Icons.jsx'
-import mark from './qm-mark.png'
 
 export const REQUEST_ROOM = '업데이트 요구사항'
 
@@ -32,7 +31,7 @@ export default function TopBar({ me, rooms, version }) {
 
   return (
     <div className="topbar">
-      <span className="tb-brand"><img src={mark} alt="" />큐엠톡{version && <small>v{version}</small>}</span>
+      <span className="tb-brand">큐엠톡{version && ` v${version}`}</span>
       {toast && <span className="tb-toast" role="status">{toast}</span>}
       <span className="sp" />
       <button className="tb" onClick={() => setAsking(true)}><SparkIcon />업데이트 요청하기</button>

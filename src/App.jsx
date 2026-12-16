@@ -16,6 +16,8 @@ import WhatsNew from './WhatsNew.jsx'
 import { UI_VERSION } from './changelog.js'
 import ProfileDialog from './ProfileDialog.jsx'
 import { EventDialog, CategoryDialog } from './EventDialog.jsx'
+import { useTaskAlarms, AlarmBar, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
+import { parseTask, dueLabel } from './taskmeta.js'
 
 export default function App() {
   const [session, setSession] = useState(undefined)
@@ -211,7 +213,8 @@ function Workspace({ me }) {
         if (p.eventType === 'INSERT' && p.new.assignee === me.id && p.new.created_by !== me.id) {
           const who = live.current.profiles[p.new.created_by]?.name || '동료'
           const p2 = live.current.profiles[p.new.created_by], d2 = deptOf(p2)
-          notify({ title: `${who}님이 업무를 지시했어요`, body: p.new.title.replace('\n', ' · ') + (p.new.due ? ` (마감 ${p.new.due})` : ''), initial: (who || 'Q')[0], color: d2?.color, ink: d2?.ink, view: 'tasks' })
+          const pt = parseTask(p.new)
+          notify({ title: `${who}님이 ${pt.urgent ? '긴급 ' : ''}업무를 지시했어요`, body: pt.title + (pt.dueAt ? ` (${dueLabel(p.new)})` : ''), initial: pt.urgent ? '!' : (who || 'Q')[0], color: pt.urgent ? '#d93025' : d2?.color, ink: pt.urgent ? '#fff' : d2?.ink, view: 'tasks' })
         }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, loadProfiles)
@@ -248,6 +251,26 @@ function Workspace({ me }) {
   const totalUnread = Object.entries(unread).filter(([k]) => rooms.some((r) => r.id === k)).reduce((a, [, b]) => a + b, 0)
   useEffect(() => { desktop?.badge(totalUnread) }, [totalUnread])
 
+  // 공지·1:1 메시지를 10분 넘게 안 읽고 있으면 한 번 더 알린다 (방마다 한 번)
+  const unreadSince = useRef({})
+  const liveUnread = useRef({})
+  liveUnread.current = { unread, rooms }
+  useEffect(() => {
+    const i = setInterval(() => {
+      const { unread, rooms } = liveUnread.current, seen = unreadSince.current, now = Date.now()
+      for (const r of rooms) {
+        const n = unread[r.id] || 0
+        if (!n || !['notice', 'dm'].includes(r.type)) { delete seen[r.id]; continue }
+        const s = (seen[r.id] ||= { at: now, done: false })
+        if (!s.done && now - s.at > 10 * 60000) {
+          s.done = true
+          desktop?.notify({ title: `안 읽은 ${r.type === 'notice' ? '공지' : '메시지'} ${n}개가 있어요`, body: `${roomName(r)} · 눌러서 확인해 주세요`, roomId: r.id, initial: '!' })
+        }
+      }
+    }, 60000)
+    return () => clearInterval(i)
+  }, [])
+
   // ---------- 쓰기 ----------
   const send = async (fields) => fail((await supabase.from('messages').insert({ room_id: roomId, user_id: me.id, ...fields })).error)
   const editMsg = async (id, body) => fail((await supabase.from('messages').update({ body, edited_at: new Date().toISOString() }).eq('id', id)).error)
@@ -267,7 +290,7 @@ function Workspace({ me }) {
   }, [isManager])
 
   // 알림 팝업을 누르면 그 방을 연다
-  useEffect(() => desktop?.onOpenRoom?.((rid) => { setView('chat'); setRoomId(rid) }), [])
+  useEffect(() => desktop?.onOpenRoom?.((rid) => { setView('chat'); setRoomId(rid); calls.dropNudge(rid) }), [])
   const delMsg = async (id) => fail((await supabase.from('messages').delete().eq('id', id)).error)
 
   const createRoom = async (fields, invite) => {
@@ -346,6 +369,9 @@ function Workspace({ me }) {
     ? Object.values(profiles).filter(deptOf).length
     : roomMembers.length
   const close = () => setDialog(null)
+  const [alarms, dismissAlarm] = useTaskAlarms(me, tasks, profiles)
+  const calls = useCalls(me, profiles)
+  const openRoom = (rid) => { setView('chat'); setRoomId(rid); calls.dropNudge(rid) }
 
   // 방 정보 패널 (PC 오른쪽 / 휴대폰 전체 화면 공용)
   const panelProps = room && {
@@ -374,6 +400,7 @@ function Workspace({ me }) {
       {dialog?.type === 'invite' && <InviteDialog profiles={profiles} exclude={roomMembers.map((m) => m.user_id)} onClose={close} onSave={invite} />}
       {dialog?.type === 'edit' && room && <EditRoomDialog room={room} onClose={close} onSave={editRoom} />}
       {dialog?.type === 'profile' && <ProfileDialog me={me} profile={myProfile} onClose={close} onSaved={loadProfiles} />}
+      {dialog?.type === 'call' && <CallDialog to={dialog.to} profiles={profiles} onClose={close} onCall={calls.call} />}
       {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
     </>
   )
@@ -388,10 +415,16 @@ function Workspace({ me }) {
           isManager={isManager} canPost={canPost} canManage={canManage} memberCount={memberCount} roomMembers={roomMembers}
           panel={panel} setPanel={setPanel} panelProps={panelProps} online={online} cats={cats}
           reactions={reactions}
-          actions={{ send, editMsg, react, delMsg, pin, delEvent, toggleTask, delTask, openDm }}
+          actions={{ send, editMsg, react, delMsg, pin, delEvent, toggleTask, delTask, openDm, nudge: (to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '') }}
         />
         {dialogs}
         <WhatsNew />
+        <div className="mob-alerts">
+          <AlarmBar me={me} alarms={alarms} onDismiss={dismissAlarm} onDone={(t) => !t.done && toggleTask(t)} />
+          <NudgeBar nudges={calls.nudges} onOpen={openRoom} onClose={calls.dropNudge} />
+          <CallStatus out={calls.outgoing} profiles={profiles} onClose={calls.clearOutgoing} />
+        </div>
+        <CallOverlay calls={calls.incoming} profiles={profiles} onAnswer={calls.answer} />
       </>
     )
   }
@@ -400,6 +433,10 @@ function Workspace({ me }) {
     <div className="shell">
     <TopBar me={me} rooms={rooms} version={version} />
     <WhatsNew />
+    <AlarmBar me={me} alarms={alarms} onDismiss={dismissAlarm} onDone={(t) => !t.done && toggleTask(t)} />
+    <NudgeBar nudges={calls.nudges} onOpen={openRoom} onClose={calls.dropNudge} />
+    <CallStatus out={calls.outgoing} profiles={profiles} onClose={calls.clearOutgoing} />
+    <CallOverlay calls={calls.incoming} profiles={profiles} onAnswer={calls.answer} />
     <div className={`app ${menuOpen ? 'open' : ''}`}>
       <Sidebar
         me={me} profiles={profiles} rooms={rooms} members={members} tasks={tasks} events={events}
@@ -410,6 +447,7 @@ function Workspace({ me }) {
         onToggleTask={toggleTask} onDelTask={delTask}
         online={online} onDmWith={openDm} onProfile={() => setDialog({ type: 'profile' })}
         onAssign={(uid) => setDialog({ type: 'task', assignee: uid })}
+        onCall={(uid) => setDialog({ type: 'call', to: uid })}
       />
       <div className="scrim" onClick={() => setMenuOpen(false)} />
       <main>
@@ -424,6 +462,7 @@ function Workspace({ me }) {
             onSend={send} onEdit={editMsg} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions}
             onEvent={() => setDialog({ type: 'event' })}
             onOpenEvent={(d) => { setCalSel(d); setView('cal') }}
+            onNudge={(to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '')}
           />
         )}
         {view === 'chat' && !room && (

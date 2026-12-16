@@ -5,6 +5,7 @@ import Avatar from '../Avatar.jsx'
 import RoomPanel from '../RoomPanel.jsx'
 import { CalIcon, ChatIcon, SendIcon, SearchIcon, UsersIcon, PinIcon, MegaIcon, UserIcon, SunIcon, MoonIcon, ClipIcon, SmileIcon, ReplyIcon } from '../Icons.jsx'
 import { uploadFile, sizeText } from '../files.js'
+import { parseTask, urgency, dueLabel } from '../taskmeta.js'
 import { useTheme } from '../theme.js'
 import { WD, addDays, ds, fmt, hm, pd, today } from '../util.js'
 import { deptOf } from '../config.js'
@@ -331,7 +332,8 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
   })
 
   const showReads = room.type === 'project' || room.type === 'dm'
-  const unreadBy = (m) => roomMembers.filter((x) => x.user_id !== m.user_id && new Date(x.last_read_at) < new Date(m.created_at)).length
+  const unreadIds = (m) => roomMembers.filter((x) => x.user_id !== m.user_id && new Date(x.last_read_at) < new Date(m.created_at)).map((x) => x.user_id)
+  const unreadBy = (m) => unreadIds(m).length
   const pinned = room.pinned_message_id && byId[room.pinned_message_id]
 
   let lastDay = ''
@@ -448,6 +450,9 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
             {canPost && <button onClick={() => { setReply(menu); setMenu(null); ta.current?.focus() }}>답장</button>}
             {menu.body && <button onClick={() => { navigator.clipboard?.writeText(menu.body).then(() => flash('복사했어요.'), () => {}); setMenu(null) }}>복사</button>}
             {menu.user_id === me.id && menu.body && <button onClick={() => { setEditing({ id: menu.id, text: menu.body }); setMenu(null) }}>수정</button>}
+            {menu.user_id === me.id && showReads && unreadIds(menu).length > 0 && (
+              <button onClick={() => { actions.nudge(unreadIds(menu), menu); setMenu(null); flash('안 읽은 사람들에게 다시 알렸어요.') }}>안 읽은 {unreadIds(menu).length}명에게 다시 알리기</button>
+            )}
             {canManage && <button onClick={() => { actions.pin(menu.id); setMenu(null) }}>상단에 고정</button>}
             {menu.user_id === me.id && <button className="danger" onClick={() => { actions.delMsg(menu.id); setMenu(null) }}>삭제</button>}
             <button onClick={() => setMenu(null)}>닫기</button>
@@ -572,9 +577,11 @@ function Cal({ events, cats, profiles, me, isManager, calSel, setCalSel, setDial
 }
 
 function Tasks({ me, tasks, profiles, actions, setDialog }) {
-  const T = today()
   const [seg, setSeg] = useState('mine')
-  const sort = (a, b) => a.done - b.done || (a.due || '9').localeCompare(b.due || '9')
+  const [, tick] = useState(0)
+  useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 60000); return () => clearInterval(t) }, [])
+  const at = (t) => parseTask(t).dueAt?.getTime() ?? Infinity
+  const sort = (a, b) => a.done - b.done || at(a) - at(b)
   const mine = tasks.filter((t) => t.assignee === me.id).sort(sort)
   const given = tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id).sort(sort)
   const list = seg === 'mine' ? mine : given
@@ -588,15 +595,16 @@ function Tasks({ me, tasks, profiles, actions, setDialog }) {
       <div className="scroll">
         {!list.length && <p className="empty pad">{seg === 'mine' ? '맡은 업무가 없어요' : '지시한 업무가 없어요'}</p>}
         {list.map((t) => {
-          const late = !t.done && t.due && t.due < T
+          const pt = parseTask(t)
+          const lv = urgency(t)
           const who = seg === 'mine' ? (t.created_by !== me.id ? `${profiles[t.created_by]?.name ?? ''} 지시` : '') : `담당 ${profiles[t.assignee]?.name ?? ''}`
           return (
-            <label key={t.id} className={`mtask ${t.done ? 'done' : ''}`}>
+            <label key={t.id} className={`mtask ${t.done ? 'done' : ''} ${lv || ''}`}>
               <input type="checkbox" checked={t.done} onChange={() => actions.toggleTask(t)} />
               <span>
-                {t.title.split('\n')[0]}
-                {t.title.includes('\n') && <small className="desc">{t.title.split('\n').slice(1).join(' ')}</small>}
-                <small className={late ? 'late' : ''}>{[who, t.due && fmt(t.due) + (late ? ' · 지남' : t.due === T ? ' · 오늘' : '')].filter(Boolean).join(' · ')}</small>
+                {pt.urgent && !t.done && <em className="urg">긴급</em>}{pt.title}
+                {pt.memo && <small className="desc">{pt.memo}</small>}
+                <small className={lv ? 'late' : ''}>{[who, dueLabel(t)].filter(Boolean).join(' · ')}</small>
               </span>
               <button className="x" aria-label="업무 삭제" onClick={(e) => { e.preventDefault(); actions.delTask(t.id) }}>×</button>
             </label>
@@ -688,6 +696,7 @@ function More({ me, profiles, rooms, update, theme, toggleTheme, online, setDial
             <div className="sh-h"><Avatar p={who} online /><b>{who.name}</b><small>{deptOf(who)?.name}</small></div>
             <button onClick={() => { setDialog({ type: 'task', assignee: who.id }); setWho(null) }}>업무 지시하기</button>
             <button onClick={() => { onDm(who.id); setWho(null) }}>1:1 대화</button>
+            <button onClick={() => { setDialog({ type: 'call', to: who.id }); setWho(null) }}>부르기 (사장실·회의실로 오라고 알리기)</button>
             <button onClick={() => setWho(null)}>닫기</button>
           </div>
         </div>

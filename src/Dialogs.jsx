@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { COLORS, today } from './util.js'
+import { END_HOUR, buildTitle } from './taskmeta.js'
 import { DEPTS } from './config.js'
 import PeoplePicker from './PeoplePicker.jsx'
 
@@ -43,25 +44,45 @@ export function EventDialog({ date, rooms, roomId, roomName, onClose, onSave }) 
   )
 }
 
-// 업무 추가·지시. 마감은 기본 1일, 긴 업무 3일, 또는 날짜 직접 선택
+// 업무 추가·지시. 마감은 긴급(몇 시간 안), 기본 1일, 긴 업무 3일, 또는 날짜 직접 선택
 const plusDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
-const DUE = [['1', '기본 (1일)', 1], ['3', '긴 업무 (3일)', 3], ['custom', '날짜 선택', null]]
+const DUE = [['urgent', '긴급', null], ['1', '기본 (1일)', 1], ['3', '긴 업무 (3일)', 3], ['custom', '날짜 선택', null]]
+const RUSH = [[1, '1시간 안'], [2, '2시간 안'], [4, '4시간 안'], ['eod', '오늘 6시까지']]
+const rushAt = (h) => {
+  const d = new Date()
+  if (h === 'eod') { d.setHours(END_HOUR, 0, 0, 0); if (d - Date.now() < 30 * 60000) d.setTime(Date.now() + 60 * 60000) }
+  else d.setTime(Date.now() + h * 3600000)
+  d.setSeconds(0, 0)
+  return d
+}
+const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 
 export function TaskDialog({ me, profiles, assignee: preset, onClose, onSave }) {
   const [title, setTitle] = useState('')
   const [memo, setMemo] = useState('')
   const [kind, setKind] = useState('1')
   const [due, setDue] = useState(plusDays(1))
+  const [rush, setRush] = useState(2)
   const [assignee, setAssignee] = useState(preset || me.id)
   const people = Object.values(profiles).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
   const inDept = (d) => people.filter((p) => p.color === d.color)
   const pickKind = (k, n) => { setKind(k); if (n) setDue(plusDays(n)) }
   const other = assignee !== me.id
+  const urgent = kind === 'urgent'
+  const save = () => {
+    if (!title.trim()) return false
+    if (urgent) {
+      const at = rushAt(rush)
+      const d = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`
+      return onSave({ title: buildTitle(title.trim(), memo.trim(), at, true), due: d, assignee })
+    }
+    return onSave({ title: buildTitle(title.trim(), memo.trim()), due: due || null, assignee })
+  }
   return (
-    <Modal title={other ? `${profiles[assignee]?.name ?? ''}님에게 업무 지시` : '업무 추가 · 지시'} ok={other ? '지시하기' : '추가'} onClose={onClose}
-      onSubmit={() => (title.trim() ? onSave({ title: title.trim() + (memo.trim() ? `\n${memo.trim()}` : ''), due: due || null, assignee }) : false)}>
+    <Modal title={other ? `${profiles[assignee]?.name ?? ''}님에게 업무 지시` : '업무 추가 · 지시'} ok={other ? (urgent ? '긴급 지시하기' : '지시하기') : '추가'} onClose={onClose}
+      onSubmit={save}>
       <label>할 일<input id="task-title" className="f" required autoFocus maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: ○○교 계측 보고서 작성" /></label>
-      <label>설명 (선택)<input id="task-memo" className="f" maxLength={70} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="참고 사항" /></label>
+      <label>설명 (선택)<input id="task-memo" className="f" maxLength={50} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="참고 사항" /></label>
       {!preset && (
         <label>담당자<select id="task-assignee" className="f" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
           {DEPTS.map((d) => inDept(d).length > 0 && (
@@ -75,13 +96,22 @@ export function TaskDialog({ me, profiles, assignee: preset, onClose, onSave }) 
         <span className="lbl">마감</span>
         <div className="chips">
           {DUE.map(([k, n, d]) => (
-            <button type="button" key={k} className={`chip ${kind === k ? 'on' : ''}`} onClick={() => pickKind(k, d)}>{n}</button>
+            <button type="button" key={k} className={`chip ${kind === k ? 'on' : ''} ${k === 'urgent' ? 'urgent' : ''}`} onClick={() => pickKind(k, d)}>{n}</button>
           ))}
         </div>
       </div>
+      {urgent && (
+        <div className="chips">
+          {RUSH.map(([h, n]) => (
+            <button type="button" key={h} className={`chip ${rush === h ? 'on' : ''}`} onClick={() => setRush(h)}>{n}</button>
+          ))}
+        </div>
+      )}
       {kind === 'custom'
         ? <input id="task-due" className="f" type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-label="마감일" />
-        : <p className="muted small" style={{ margin: 0 }}>마감: {due}</p>}
+        : <p className="muted small" style={{ margin: 0 }}>
+            {urgent ? `오늘 ${hhmm(rushAt(rush))}까지 · 마감이 다가오면 1시간, 30분, 10분 전에 알려요` : `마감: ${due} 오후 6시 · 하루 전과 2시간 전에 알려요`}
+          </p>}
     </Modal>
   )
 }
