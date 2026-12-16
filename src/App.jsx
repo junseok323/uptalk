@@ -14,6 +14,7 @@ import WhatsNew from './WhatsNew.jsx'
 import { UI_VERSION } from './changelog.js'
 import ProfileDialog from './ProfileDialog.jsx'
 import { EventDialog, CategoryDialog } from './EventDialog.jsx'
+import AiScheduleBar from './AiSchedule.jsx'
 import { useTaskAlarms, AlarmBar, AcceptBar, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
 import { parseTask, dueLabel, withState } from './taskmeta.js'
 
@@ -459,6 +460,8 @@ function Workspace({ me }) {
                 <svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="2" /></svg>
               </button>
               <div><h1>캘린더</h1><p>다가오는 일정 {events.filter((e) => e.date >= today()).length}건</p></div>
+              <AiScheduleBar cats={cats} profiles={profiles} rooms={rooms.filter((r) => r.type !== 'notice' || isManager)} roomName={roomName}
+                onDraft={(d) => setDialog({ type: 'event', draft: d })} />
               <button className="btn sp" onClick={() => setDialog({ type: 'event', date: calSel })}>일정 등록</button>
             </header>
             <Calendar events={events} cats={cats} profiles={profiles} me={me} isManager={isManager} sel={calSel} setSel={setCalSel}
@@ -483,7 +486,7 @@ function Workspace({ me }) {
           onUnpin={() => pin(null)}
         />
       )}
-      {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} date={dialog.date} cats={cats} profiles={profiles}
+      {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} draft={dialog.draft} date={dialog.date} cats={cats} profiles={profiles}
         rooms={rooms.filter((r) => r.type !== 'notice' || isManager)} roomId={view === 'chat' ? roomId : null} roomName={roomName}
         onClose={close} onSave={(ev, share) => (dialog.ev ? updateEvent(dialog.ev.id, ev) : addEvent(ev, share))}
         onNewCat={() => setDialog({ type: 'cat', back: dialog })} />}
