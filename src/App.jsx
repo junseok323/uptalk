@@ -9,6 +9,7 @@ import Calendar from './Calendar.jsx'
 import RoomPanel from './RoomPanel.jsx'
 import { TaskDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog } from './Dialogs.jsx'
 import UpdateBar from './UpdateBar.jsx'
+import TopBar from './TopBar.jsx'
 import ProfileDialog from './ProfileDialog.jsx'
 import { EventDialog, CategoryDialog } from './EventDialog.jsx'
 
@@ -47,6 +48,8 @@ function Workspace({ me }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [error, setError] = useState('')
   const [online, setOnline] = useState(new Set())
+  const [version, setVersion] = useState('')
+  useEffect(() => { desktop?.version().then(setVersion) }, [])
 
   const live = useRef({})
   live.current = { view, roomId, profiles, rooms }
@@ -281,6 +284,8 @@ function Workspace({ me }) {
   const close = () => setDialog(null)
 
   return (
+    <div className="shell">
+    <TopBar me={me} rooms={rooms} version={version} />
     <div className={`app ${menuOpen ? 'open' : ''}`}>
       <Sidebar
         me={me} profiles={profiles} rooms={rooms} members={members} tasks={tasks} events={events}
@@ -359,6 +364,7 @@ function Workspace({ me }) {
       {dialog?.type === 'edit' && room && <EditRoomDialog room={room} onClose={close} onSave={editRoom} />}
       {dialog?.type === 'profile' && <ProfileDialog me={me} profile={myProfile} onClose={close} onSaved={loadProfiles} />}
       {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
+    </div>
     </div>
   )
 }
