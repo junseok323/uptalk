@@ -7,7 +7,8 @@ import { desktop } from './util.js'
 
 export const isAndroid = Capacitor.getPlatform() === 'android'
 export const REPO = 'junseok323/uptalk'
-export const APK_URL = `https://github.com/${REPO}/releases/latest/download/uptalk.apk`
+// 안드로이드 앱은 고정 프리릴리스 'android' 에 올린다 (PC 자동 업데이트의 '최신 릴리스'와 섞이지 않게)
+export const APK_URL = `https://github.com/${REPO}/releases/download/android/uptalk.apk`
 
 let notifId = 1
 let notifReady = null
@@ -53,14 +54,14 @@ export async function appVersion() {
   return __APP_VERSION__
 }
 
-// GitHub Releases 의 최신 버전 번호 (예: '0.3.0'). 실패하면 null
+// 'android' 릴리스에 올라간 앱 버전 (예: '0.6.7'). 제목이 "큐엠톡 안드로이드 v0.6.7". 실패하면 null
 export async function latestVersion() {
   try {
-    const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } })
+    const r = await fetch(`https://api.github.com/repos/${REPO}/releases/tags/android`, { headers: { Accept: 'application/vnd.github+json' } })
     if (!r.ok) return null
     const j = await r.json()
     if (!j.assets?.some((a) => a.name === 'uptalk.apk')) return null
-    return String(j.tag_name || '').replace(/^v/, '') || null
+    return (j.name || '').match(/(\d+\.\d+\.\d+)/)?.[1] || null
   } catch { return null }
 }
 
