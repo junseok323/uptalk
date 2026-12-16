@@ -21,3 +21,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 - `rpc('unread_counts')` → `[{room_id, n}]` 내 방별 안 읽은 수
 - 읽음 숫자: 프로젝트·1:1 방에서 메시지 created_at 보다 last_read_at 이 이른 멤버 수
 - 실시간: messages, rooms, room_members, events, tasks, profiles 가 supabase_realtime 에 들어 있다
+
+## 프로필 사진과 접속 중 표시
+- `profiles.avatar_url` (공개 주소). 파일은 Storage 버킷 `avatars` 의 `<user id>/<시각>.jpg` 에 올린다 (256px 정사각형 JPEG 로 줄여서).
+- 접속 중 목록은 DB 가 아니라 Supabase Realtime Presence: 채널 `online`, `track({ user_id, at })`. 같은 채널을 쓰면 PC와 휴대폰이 서로 보인다.

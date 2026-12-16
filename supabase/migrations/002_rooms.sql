@@ -114,3 +114,20 @@ grant execute on function public.is_manager(), public.is_room_member(uuid), publ
 do $$ begin
   alter publication supabase_realtime add table public.room_members;
 exception when duplicate_object then null; end $$;
+
+-- 프로필 사진
+alter table public.profiles add column if not exists avatar_url text;
+insert into storage.buckets (id, name, public) values ('avatars', 'avatars', true)
+on conflict (id) do update set public = true;
+-- 사진 파일 경로는 '<내 user id>/파일이름' : 자기 폴더에만 올리고 지울 수 있다
+drop policy if exists "avatar read" on storage.objects;
+drop policy if exists "avatar upload" on storage.objects;
+drop policy if exists "avatar update" on storage.objects;
+drop policy if exists "avatar delete" on storage.objects;
+create policy "avatar read" on storage.objects for select using (bucket_id = 'avatars');
+create policy "avatar upload" on storage.objects for insert to authenticated
+  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "avatar update" on storage.objects for update to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "avatar delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
