@@ -50,7 +50,7 @@ export default function Login() {
     <div className="center">
       <form className="card login" onSubmit={submit}>
         <div className="brand"><img src={logo} alt="QM Qualified Measurement" /></div>
-        <h1>{up ? '업무톡 가입' : '업무톡 로그인'}</h1>
+        <h1>{up ? '큐엠톡 가입' : '큐엠톡 로그인'}</h1>
         <label>이름<input id="l-name" className="f" value={name} onChange={(e) => setName(e.target.value)} required maxLength={20} autoComplete="username" placeholder="홍길동" /></label>
         {up && (
           <div>

@@ -1,8 +1,14 @@
-// 화면(React)에서 쓸 수 있는 데스크톱 기능만 골라서 열어준다
+// 화면(React)에서 쓸 수 있는 데스크톱 기능만 골라서 열어준다 (큐엠톡)
 const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('desktop', {
-  notify: (title, body) => ipcRenderer.invoke('notify', { title, body }),
+  // notify({ title, body, roomId, initial, color, ink }) → 우측 하단 팝업. 예전 방식 notify(title, body) 도 된다
+  notify: (a, b) => ipcRenderer.invoke('notify', typeof a === 'string' ? { title: a, body: b } : a),
+  onOpenRoom: (cb) => {
+    const h = (_e, id) => cb(id)
+    ipcRenderer.on('open-room', h)
+    return () => ipcRenderer.removeListener('open-room', h)
+  },
   badge: (count) => ipcRenderer.invoke('badge', count),
   version: () => ipcRenderer.invoke('app:version'),
   createShortcut: () => ipcRenderer.invoke('shortcut:create'),

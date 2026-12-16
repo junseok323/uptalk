@@ -22,7 +22,7 @@ export default function TopBar({ me, rooms, version }) {
     let room = rooms.find((r) => r.name === REQUEST_ROOM && r.type === 'open')
     if (!room) {
       const { data, error } = await supabase.from('rooms')
-        .insert({ name: REQUEST_ROOM, type: 'open', description: '업무톡 개선 요청을 남겨 주세요', created_by: me.id }).select().single()
+        .insert({ name: REQUEST_ROOM, type: 'open', description: '큐엠톡 개선 요청을 남겨 주세요', created_by: me.id }).select().single()
       if (error) return say('요청을 보내지 못했어요: ' + error.message)
       room = data
     }
@@ -32,7 +32,7 @@ export default function TopBar({ me, rooms, version }) {
 
   return (
     <div className="topbar">
-      <span className="tb-brand"><img src={mark} alt="" />업무톡{version && <small>v{version}</small>}</span>
+      <span className="tb-brand"><img src={mark} alt="" />큐엠톡{version && <small>v{version}</small>}</span>
       {toast && <span className="tb-toast" role="status">{toast}</span>}
       <span className="sp" />
       <button className="tb" onClick={() => setAsking(true)}><SparkIcon />업데이트 요청하기</button>

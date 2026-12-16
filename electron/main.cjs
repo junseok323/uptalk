@@ -1,5 +1,5 @@
-// 업무톡 데스크톱 앱: 창, 트레이 아이콘, 알림, 자동 업데이트
-const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, nativeImage, shell, powerMonitor } = require('electron')
+// 큐엠톡 데스크톱 앱: 창, 트레이 아이콘, 우측 하단 알림 팝업, 자동 업데이트
+const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, shell, powerMonitor, screen } = require('electron')
 const path = require('path')
 const { autoUpdater } = require('electron-updater')
 
@@ -14,7 +14,7 @@ const hiddenFlag = () => path.join(app.getPath('userData'), 'start-hidden.flag')
 let startHidden = process.argv.includes('--hidden')
 try { if (fs.existsSync(hiddenFlag())) { startHidden = true; fs.unlinkSync(hiddenFlag()) } } catch {}
 
-// 한 PC에서 업무톡은 하나만 실행
+// 한 PC에서 큐엠톡은 하나만 실행
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
@@ -24,7 +24,8 @@ if (!app.requestSingleInstanceLock()) {
 app.setAppUserModelId('com.company.uptalk') // Windows 알림에 앱 이름이 뜨도록
 
 function icon() {
-  return nativeImage.createFromPath(path.join(__dirname, '..', 'build', 'icon.png'))
+  // electron/ 폴더는 설치본에 들어가므로 아이콘도 여기 둔다 (build/ 는 설치본에 없음 → 트레이 아이콘이 안 보였던 원인)
+  return nativeImage.createFromPath(path.join(__dirname, 'icon.png'))
 }
 
 function showWindow() {
@@ -41,7 +42,7 @@ function createWindow() {
     height: 800,
     minWidth: 760,
     minHeight: 520,
-    title: '업무톡',
+    title: '큐엠톡',
     icon: icon(),
     autoHideMenuBar: true,
     webPreferences: {
@@ -72,9 +73,9 @@ function createWindow() {
 
 function createTray() {
   tray = new Tray(icon().resize({ width: 16, height: 16 }))
-  tray.setToolTip('업무톡')
+  tray.setToolTip('큐엠톡')
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: '업무톡 열기', click: showWindow },
+    { label: '큐엠톡 열기', click: showWindow },
     { label: '업데이트 확인', click: () => checkUpdates(true) },
     { type: 'separator' },
     { label: '종료', click: () => { quitting = true; app.quit() } }
@@ -134,40 +135,117 @@ ipcMain.handle('app:version', () => app.getVersion())
 // 바탕화면 바로가기 만들기 (Windows)
 ipcMain.handle('shortcut:create', () => {
   if (process.platform !== 'win32') return { ok: false, message: 'Windows에서만 쓸 수 있어요.' }
-  const link = path.join(app.getPath('desktop'), '업무톡.lnk')
+  const link = path.join(app.getPath('desktop'), '큐엠톡.lnk')
   const ok = shell.writeShortcutLink(link, 'create', {
     target: process.execPath,
     icon: process.execPath,
     iconIndex: 0,
     appUserModelId: 'com.company.uptalk',
-    description: '업무톡'
+    description: '큐엠톡'
   })
-  return { ok, message: ok ? '바탕화면에 업무톡 바로가기를 만들었어요.' : '바로가기를 만들지 못했어요.' }
+  return { ok, message: ok ? '바탕화면에 큐엠톡 바로가기를 만들었어요.' : '바로가기를 만들지 못했어요.' }
 })
 
-// ---------- 알림 ----------
-ipcMain.handle('notify', (_e, { title, body }) => {
-  if (!Notification.isSupported()) return
-  const n = new Notification({ title: String(title).slice(0, 80), body: String(body).slice(0, 200), icon: icon() })
-  n.on('click', showWindow)
-  n.show()
+// ---------- 우측 하단 알림 팝업 (카카오톡처럼 살짝 떴다가 사라짐) ----------
+const toasts = []
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+
+function layoutToasts() {
+  const wa = screen.getPrimaryDisplay().workArea
+  toasts.forEach((t, i) => {
+    if (!t.isDestroyed()) t.setPosition(wa.x + wa.width - 352, wa.y + wa.height - 104 * (i + 1) - 4)
+  })
+}
+
+function showToast({ title, body, roomId, initial, color, ink }) {
+  // 보고 있는 창이 맨 앞이면 띄우지 않는다
+  if (win && win.isVisible() && win.isFocused()) return
+  while (toasts.length >= 3) { const old = toasts.shift(); if (!old.isDestroyed()) old.close() }
+  const t = new BrowserWindow({
+    width: 340, height: 96, frame: false, resizable: false, movable: false, alwaysOnTop: true,
+    skipTaskbar: true, focusable: false, show: false, backgroundColor: '#161616',
+    webPreferences: { sandbox: true, contextIsolation: true, javascript: true }
+  })
+  t.setAlwaysOnTop(true, 'screen-saver')
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+    *{box-sizing:border-box;margin:0}
+    body{font:13px/1.45 "Malgun Gothic",sans-serif;background:#161616;color:#eee;overflow:hidden;cursor:pointer;
+      border-left:4px solid #ffc000;height:100vh;display:flex;gap:12px;padding:12px 14px;
+      animation:in .25s ease-out, out .4s ease-in 4.6s forwards}
+    @keyframes in{from{transform:translateX(30px);opacity:0}}
+    @keyframes out{to{opacity:0}}
+    body:hover{background:#202020;animation-play-state:running,paused}
+    .av{width:40px;height:40px;flex:none;display:grid;place-items:center;font-weight:700;font-size:16px;background:${esc(color || '#ffc000')};color:${esc(ink || '#141414')}}
+    .t{font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .b{color:#bbb;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:2px}
+    .x{position:absolute;top:6px;right:8px;color:#777;font-size:14px}
+    .app{position:absolute;bottom:6px;right:10px;color:#666;font-size:11px}
+  </style></head><body onclick="location.href='qmtalk://open/${encodeURIComponent(roomId || '')}'">
+    <div class="av">${esc(initial || 'Q')}</div>
+    <div style="min-width:0;flex:1"><div class="t">${esc(title)}</div><div class="b">${esc(body)}</div></div>
+    <span class="x" onclick="event.stopPropagation();location.href='qmtalk://close'">×</span><span class="app">큐엠톡</span>
+  </body></html>`
+  t.webContents.on('will-navigate', (e, url) => {
+    e.preventDefault()
+    if (url.startsWith('qmtalk://open/')) {
+      const rid = decodeURIComponent(url.slice('qmtalk://open/'.length))
+      showWindow()
+      if (rid) win?.webContents.send('open-room', rid)
+    }
+    if (!t.isDestroyed()) t.close()
+  })
+  t.on('closed', () => { const i = toasts.indexOf(t); if (i >= 0) toasts.splice(i, 1); layoutToasts() })
+  t.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
+  t.once('ready-to-show', () => { toasts.push(t); layoutToasts(); t.showInactive() })
+  // 마우스를 올려 두면 닫지 않는다
+  const close = () => {
+    if (t.isDestroyed()) return
+    const p = screen.getCursorScreenPoint(), b = t.getBounds()
+    const over = p.x >= b.x && p.x <= b.x + b.width && p.y >= b.y && p.y <= b.y + b.height
+    if (over) return setTimeout(close, 1500)
+    t.close()
+  }
+  setTimeout(close, 5000)
   if (win && !win.isFocused()) win.flashFrame(true)
-})
+}
+
+ipcMain.handle('notify', (_e, data) => showToast(data || {}))
+
+function badgeIcon() {
+  // 작업표시줄 아이콘 위 노란 점
+  const s = 16, buf = Buffer.alloc(s * s * 4)
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+    const d = (x - 7.5) ** 2 + (y - 7.5) ** 2, i = (y * s + x) * 4
+    if (d < 49) { buf[i] = 0; buf[i + 1] = 192; buf[i + 2] = 255; buf[i + 3] = 255 } // BGRA: 노랑
+  }
+  return nativeImage.createFromBitmap(buf, { width: s, height: s })
+}
 
 ipcMain.handle('badge', (_e, count) => {
   // 작업표시줄에 안 읽은 수 표시 (Windows는 오버레이 점)
   if (process.platform === 'win32' && win) {
-    win.setOverlayIcon(count > 0 ? icon().resize({ width: 16, height: 16 }) : null, count > 0 ? `안 읽은 메시지 ${count}개` : '')
+    win.setOverlayIcon(count > 0 ? badgeIcon() : null, count > 0 ? `안 읽은 메시지 ${count}개` : '')
   } else {
     app.setBadgeCount(count)
   }
-  tray?.setToolTip(count > 0 ? `업무톡 (안 읽음 ${count})` : '업무톡')
+  tray?.setToolTip(count > 0 ? `큐엠톡 (안 읽음 ${count})` : '큐엠톡')
 })
 
 app.whenReady().then(() => {
   // 윈도우 켜면 자동으로 트레이에서 실행
   if (app.isPackaged && process.platform === 'win32') {
     app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] })
+  }
+  // 예전 이름(업무톡) 바탕화면 바로가기가 있으면 큐엠톡으로 바꾼다
+  if (process.platform === 'win32' && app.isPackaged) {
+    try {
+      const old = path.join(app.getPath('desktop'), '업무톡.lnk')
+      if (fs.existsSync(old)) {
+        shell.writeShortcutLink(path.join(app.getPath('desktop'), '큐엠톡.lnk'), 'create',
+          { target: process.execPath, icon: process.execPath, iconIndex: 0, appUserModelId: 'com.company.uptalk', description: '큐엠톡' })
+        fs.unlinkSync(old)
+      }
+    } catch {}
   }
   createWindow()
   createTray()

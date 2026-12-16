@@ -1,45 +1,126 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Avatar from './Avatar.jsx'
-import { CalIcon, SendIcon, UsersIcon, SearchIcon, PinIcon, TrashIcon, MegaIcon, HashIcon } from './Icons.jsx'
+import { CalIcon, SendIcon, UsersIcon, SearchIcon, PinIcon, TrashIcon, MegaIcon, HashIcon, ClipIcon, SmileIcon, ReplyIcon, EditIcon, CopyIcon } from './Icons.jsx'
 import { ds, fmt, hm, pd, today } from './util.js'
 import { deptOf } from './config.js'
+import { uploadFile, sizeText } from './files.js'
 
 const TYPE_LABEL = { notice: '공지방', open: '전체 대화방', project: '프로젝트·현장', dm: '1:1 대화' }
+const REACTS = ['👍', '❤️', '😂', '😮', '🙏', '✅']
+const EMOJIS = ['😀', '😂', '😊', '😍', '🤔', '😅', '😭', '😡', '👍', '👏', '🙏', '💪', '🔥', '🎉', '✅', '❌', '⚠️', '📌', '📎', '📅', '☕', '🚗', '🏗️', '📏']
 
-export default function Chat({ me, room, title, msgs, profiles, events, members, memberCount, canPost, canManage, onMenu, onPanel, onSend, onDelete, onPin, onEvent, onOpenEvent }) {
+// 본문 안의 링크와 @멘션을 표시
+function Body({ text, names, myName }) {
+  const parts = text.split(/(https?:\/\/[^\s]+|@[^\s@]+)/g)
+  return parts.map((p, i) => {
+    if (/^https?:\/\//.test(p)) return <a key={i} href={p} target="_blank" rel="noreferrer">{p}</a>
+    if (p.startsWith('@') && names.has(p.slice(1))) return <span key={i} className={`mention ${p.slice(1) === myName ? 'tome' : ''}`}>{p}</span>
+    return p
+  })
+}
+
+export default function Chat({ me, room, title, msgs, profiles, events, members, memberCount, canPost, canManage, reactions, onMenu, onPanel, onSend, onEdit, onDelete, onPin, onReact, onEvent, onOpenEvent }) {
   const [text, setText] = useState('')
   const [q, setQ] = useState('')
   const [searching, setSearching] = useState(false)
+  const [reply, setReply] = useState(null)
+  const [editing, setEditing] = useState(null) // {id, text}
+  const [picker, setPicker] = useState(null) // 'emoji' | message id (반응)
+  const [mention, setMention] = useState(null) // 입력 중인 @검색어
+  const [upload, setUpload] = useState(null) // 올리는 중인 파일 이름
+  const [drag, setDrag] = useState(false)
+  const [note, setNote] = useState('')
   const box = useRef(null)
   const ta = useRef(null)
+  const fileIn = useRef(null)
+
+  const myName = profiles[me.id]?.name
+  const names = useMemo(() => new Set(Object.values(profiles).map((p) => p.name)), [profiles])
+  const byId = useMemo(() => Object.fromEntries((msgs || []).map((m) => [m.id, m])), [msgs])
 
   useEffect(() => { if (box.current && !q) box.current.scrollTop = box.current.scrollHeight }, [msgs?.length, q])
+  useEffect(() => {
+    if (!picker) return
+    const off = () => setPicker(null)
+    window.addEventListener('click', off)
+    return () => window.removeEventListener('click', off)
+  }, [picker])
+
+  const flash = (t) => { setNote(t); setTimeout(() => setNote(''), 2500) }
+  const grow = (el) => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px' }
 
   const submit = (e) => {
-    e.preventDefault()
+    e?.preventDefault()
     const v = text.trim()
     if (!v) return
-    onSend(v)
-    setText('')
+    onSend({ body: v, reply_to: reply?.id ?? null })
+    setText(''); setReply(null); setMention(null)
     if (ta.current) ta.current.style.height = ''
   }
 
-  // 안 읽은 사람 수 (프로젝트·1:1 방만): 내 메시지 뒤에 노란 숫자로 표시
+  const sendFiles = async (files) => {
+    for (const f of files) {
+      if (f.size > 50 * 1024 * 1024) { flash(`${f.name}: 50MB 보다 큰 파일은 보낼 수 없어요.`); continue }
+      setUpload(f.name)
+      try {
+        const meta = await uploadFile(f, me.id)
+        await onSend({ ...meta, reply_to: reply?.id ?? null })
+        setReply(null)
+      } catch (err) { flash('파일을 보내지 못했어요: ' + (err.message || err)) }
+      setUpload(null)
+    }
+  }
+
+  // @ 입력하면 멤버 추천
+  const onType = (e) => {
+    const v = e.target.value
+    setText(v); grow(e.target)
+    const upto = v.slice(0, e.target.selectionStart)
+    const m = upto.match(/@([^\s@]*)$/)
+    setMention(m ? m[1] : null)
+  }
+  const pool = room.type === 'project' || room.type === 'dm'
+    ? members.map((m) => profiles[m.user_id]).filter(Boolean)
+    : Object.values(profiles).filter(deptOf)
+  const suggest = mention === null ? [] : pool.filter((p) => p.id !== me.id && p.name.includes(mention)).slice(0, 6)
+  const pickMention = (p) => {
+    const el = ta.current
+    const pos = el.selectionStart
+    const before = text.slice(0, pos).replace(/@([^\s@]*)$/, `@${p.name} `)
+    setText(before + text.slice(pos)); setMention(null)
+    setTimeout(() => { el.focus(); el.selectionStart = el.selectionEnd = before.length }, 0)
+  }
+  const insertEmoji = (em) => {
+    const el = ta.current
+    const pos = el?.selectionStart ?? text.length
+    const v = text.slice(0, pos) + em + text.slice(pos)
+    setText(v); setPicker(null)
+    setTimeout(() => { el?.focus(); if (el) el.selectionStart = el.selectionEnd = pos + em.length }, 0)
+  }
+
   const showReads = room.type === 'project' || room.type === 'dm'
   const unreadBy = (m) => members.filter((x) => x.user_id !== m.user_id && new Date(x.last_read_at) < new Date(m.created_at)).length
 
   const list = useMemo(() => {
     const all = msgs || []
     const k = q.trim()
-    return k ? all.filter((m) => m.body?.includes(k) || profiles[m.user_id]?.name?.includes(k)) : all
+    return k ? all.filter((m) => m.body?.includes(k) || m.file_name?.includes(k) || profiles[m.user_id]?.name?.includes(k)) : all
   }, [msgs, q, profiles])
 
-  const pinned = room.pinned_message_id && (msgs || []).find((m) => m.id === room.pinned_message_id)
+  const pinned = room.pinned_message_id && byId[room.pinned_message_id]
+  const jump = (id) => {
+    const el = document.getElementById('m' + id)
+    if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('hl'); setTimeout(() => el.classList.remove('hl'), 1500) }
+  }
+  const snippet = (m) => m ? (m.body || (m.file_name ? `파일: ${m.file_name}` : m.event_id ? '일정' : '')) : '삭제된 메시지'
 
   let last = ''
   const T = today()
   return (
-    <section className="chat">
+    <section className="chat"
+      onDragOver={(e) => { if (canPost && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDrag(true) } }}
+      onDragLeave={(e) => { if (e.currentTarget === e.target) setDrag(false) }}
+      onDrop={(e) => { e.preventDefault(); setDrag(false); if (canPost) sendFiles([...e.dataTransfer.files]) }}>
       <header>
         <button className="menu" aria-label="메뉴 열기" onClick={onMenu}>
           <svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="2" /></svg>
@@ -50,22 +131,22 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
         </div>
         <div className="hacts">
           {searching
-            ? <input id="chat-search" className="f search" autoFocus placeholder="대화 검색" value={q} onChange={(e) => setQ(e.target.value)}
+            ? <input id="chat-search" className="f search" autoFocus placeholder="대화·파일 검색" value={q} onChange={(e) => setQ(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Escape') { setQ(''); setSearching(false) } }} onBlur={() => { if (!q) setSearching(false) }} />
             : <button className="ib" aria-label="대화 검색" title="대화 검색" onClick={() => setSearching(true)}><SearchIcon /></button>}
           <button className="ib wide" onClick={onPanel} aria-label="멤버와 방 설정" title="멤버와 방 설정"><UsersIcon /><span>{memberCount}</span></button>
         </div>
       </header>
       {pinned && (
-        <div className="pinned">
-          <PinIcon /><span><b>{profiles[pinned.user_id]?.name}</b> {pinned.body}</span>
-          {canManage && <button className="link" onClick={() => onPin(null)}>고정 해제</button>}
+        <div className="pinned" onClick={() => jump(pinned.id)} role="button" tabIndex={0}>
+          <PinIcon /><span><b>{profiles[pinned.user_id]?.name}</b> {snippet(pinned)}</span>
+          {canManage && <button className="link" onClick={(e) => { e.stopPropagation(); onPin(null) }}>고정 해제</button>}
         </div>
       )}
       <div className="msgs" ref={box}>
         <div className="wrap">
           {!msgs && <p className="empty">불러오는 중…</p>}
-          {msgs && !msgs.length && <p className="empty">{room.type === 'notice' ? '아직 공지가 없어요.' : '첫 메시지를 보내보세요.'}</p>}
+          {msgs && !msgs.length && <p className="empty">{room.type === 'notice' ? '아직 공지가 없어요.' : '첫 메시지를 보내보세요. 파일은 끌어다 놓아도 돼요.'}</p>}
           {q && <p className="empty">"{q}" 검색 결과 {list.length}건</p>}
           {list.map((m) => {
             const dk = ds(new Date(m.created_at))
@@ -75,22 +156,52 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
             const ev = m.event_id && events.find((e) => e.id === m.event_id)
             const mine = m.user_id === me.id
             const n = showReads && mine ? unreadBy(m) : 0
+            const rx = reactions[m.id] || []
+            const grouped = REACTS.concat([...new Set(rx.map((r) => r.emoji))].filter((e) => !REACTS.includes(e)))
+              .map((e) => ({ e, who: rx.filter((r) => r.emoji === e).map((r) => r.user_id) })).filter((g) => g.who.length)
+            const isImg = m.file_url && m.file_type?.startsWith('image/')
+            const mentioned = myName && m.body?.includes('@' + myName)
             return (
               <div key={m.id}>
                 {sep}
-                <div className={`m ${mine ? 'mine' : ''} ${room.type === 'notice' ? 'notice' : ''}`}>
+                <div id={'m' + m.id} className={`m ${mine ? 'mine' : ''} ${room.type === 'notice' ? 'notice' : ''} ${mentioned ? 'ment' : ''}`}>
                   <Avatar p={p} />
                   <div className="mb">
                     <div className="mh">
                       <b>{p?.name ?? '알 수 없음'}</b>{deptOf(p) && <span className="dp">{deptOf(p).name}</span>}
                       <time>{q ? `${fmt(dk)} ` : ''}{hm(m.created_at)}</time>
+                      {m.edited_at && <span className="dp">(수정됨)</span>}
                       {n > 0 && <span className="rd" title={`${n}명이 아직 안 읽음`}>{n}</span>}
-                      <span className="tools">
-                        {canManage && m.body && <button className="ib xs" aria-label="상단 고정" title="상단 고정" onClick={() => onPin(m.id)}><PinIcon /></button>}
+                      <span className="tools" onClick={(e) => e.stopPropagation()}>
+                        {canPost && <button className="ib xs" aria-label="답장" title="답장" onClick={() => { setReply(m); ta.current?.focus() }}><ReplyIcon /></button>}
+                        <button className="ib xs" aria-label="반응" title="반응" onClick={() => setPicker(picker === m.id ? null : m.id)}><SmileIcon /></button>
+                        {m.body && <button className="ib xs" aria-label="복사" title="복사" onClick={() => navigator.clipboard.writeText(m.body).then(() => flash('복사했어요.'), () => {})}><CopyIcon /></button>}
+                        {mine && m.body && <button className="ib xs" aria-label="수정" title="수정" onClick={() => setEditing({ id: m.id, text: m.body })}><EditIcon /></button>}
+                        {canManage && <button className="ib xs" aria-label="상단 고정" title="상단 고정" onClick={() => onPin(m.id)}><PinIcon /></button>}
                         {mine && <button className="ib xs" aria-label="삭제" title="삭제" onClick={() => onDelete(m.id)}><TrashIcon /></button>}
+                        {picker === m.id && (
+                          <span className="rpick">{REACTS.map((e) => <button key={e} onClick={() => { onReact(m.id, e); setPicker(null) }}>{e}</button>)}</span>
+                        )}
                       </span>
                     </div>
-                    {m.body && <p>{m.body}</p>}
+                    {m.reply_to && (
+                      <button className="quote" onClick={() => jump(m.reply_to)}>
+                        <b>{profiles[byId[m.reply_to]?.user_id]?.name ?? ''}</b> {snippet(byId[m.reply_to])}
+                      </button>
+                    )}
+                    {editing?.id === m.id ? (
+                      <form className="editbox" onSubmit={(e) => { e.preventDefault(); if (editing.text.trim()) onEdit(m.id, editing.text.trim()); setEditing(null) }}>
+                        <textarea id="edit-input" className="f" autoFocus value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+                          onKeyDown={(e) => { if (e.key === 'Escape') setEditing(null); if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form.requestSubmit() } }} />
+                        <div><button className="btn small">저장</button> <button type="button" className="link" onClick={() => setEditing(null)}>취소</button></div>
+                      </form>
+                    ) : m.body && <p><Body text={m.body} names={names} myName={myName} /></p>}
+                    {isImg && <a className="img" href={m.file_url} target="_blank" rel="noreferrer"><img src={m.file_url} alt={m.file_name} loading="lazy" /></a>}
+                    {m.file_url && !isImg && (
+                      <a className="file" href={m.file_url} target="_blank" rel="noreferrer">
+                        <ClipIcon /><span><b>{m.file_name}</b><small>{sizeText(m.file_size)} · 열기·받기</small></span>
+                      </a>
+                    )}
                     {m.event_id && (ev ? (
                       <div className="ev">
                         <div className="d" style={{ background: ev.color }}>{pd(ev.date).getMonth() + 1}월<big>{pd(ev.date).getDate()}</big></div>
@@ -101,6 +212,14 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
                         </div>
                       </div>
                     ) : <p className="muted">삭제된 일정입니다</p>)}
+                    {grouped.length > 0 && (
+                      <div className="rx">
+                        {grouped.map((g) => (
+                          <button key={g.e} className={g.who.includes(me.id) ? 'on' : ''} onClick={() => onReact(m.id, g.e)}
+                            title={g.who.map((u) => profiles[u]?.name).join(', ')}>{g.e} {g.who.length}</button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -108,14 +227,37 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
           })}
         </div>
       </div>
+      {drag && <div className="drop">여기에 놓으면 파일을 보내요</div>}
       <div className="comp">
+        {note && <p className="cnote">{note}</p>}
+        {upload && <p className="cnote">"{upload}" 올리는 중…</p>}
+        {reply && (
+          <div className="replybar"><ReplyIcon /><span><b>{profiles[reply.user_id]?.name}</b>에게 답장: {snippet(reply)}</span>
+            <button className="ib xs" aria-label="답장 취소" onClick={() => setReply(null)}>×</button></div>
+        )}
+        {suggest.length > 0 && (
+          <div className="suggest">
+            {suggest.map((p) => <button key={p.id} type="button" onMouseDown={(e) => { e.preventDefault(); pickMention(p) }}><Avatar p={p} small />{p.name}<small>{deptOf(p)?.name}</small></button>)}
+          </div>
+        )}
         {canPost ? (
           <form className="box" onSubmit={submit}>
+            <button type="button" className="ib" aria-label="파일·사진 보내기" title="파일·사진 보내기" onClick={() => fileIn.current?.click()}><ClipIcon /></button>
+            <input ref={fileIn} id="file-input" type="file" multiple hidden onChange={(e) => { sendFiles([...e.target.files]); e.target.value = '' }} />
             <button type="button" className="ib" aria-label="일정 등록" title="일정 등록" onClick={onEvent}><CalIcon /></button>
+            <span className="epwrap" onClick={(e) => e.stopPropagation()}>
+              <button type="button" className="ib" aria-label="이모지" title="이모지" onClick={() => setPicker(picker === 'emoji' ? null : 'emoji')}><SmileIcon /></button>
+              {picker === 'emoji' && <span className="epick">{EMOJIS.map((em) => <button type="button" key={em} onClick={() => insertEmoji(em)}>{em}</button>)}</span>}
+            </span>
             <textarea
-              id="chat-input" ref={ta} rows={1} value={text} placeholder={`${title}에 메시지 보내기`}
-              onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px' }}
-              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e) }}
+              id="chat-input" ref={ta} rows={1} value={text} placeholder={`${title}에 메시지 보내기 (@이름으로 언급)`}
+              onChange={onType}
+              onPaste={(e) => { const fs = [...e.clipboardData.files]; if (fs.length) { e.preventDefault(); sendFiles(fs) } }}
+              onKeyDown={(e) => {
+                if (suggest.length && (e.key === 'Enter' || e.key === 'Tab')) { e.preventDefault(); pickMention(suggest[0]); return }
+                if (e.key === 'Escape') { setMention(null); setReply(null) }
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e)
+              }}
             />
             <button className="ib send" aria-label="보내기"><SendIcon /></button>
           </form>

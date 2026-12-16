@@ -36,6 +36,7 @@ function Workspace({ me }) {
   const [rooms, setRooms] = useState([])
   const [members, setMembers] = useState({}) // roomId -> [{user_id, role, last_read_at}]
   const [msgs, setMsgs] = useState({}) // roomId -> messages[]
+  const [reactions, setReactions] = useState({}) // messageId -> [{user_id, emoji}]
   const [events, setEvents] = useState([])
   const [cats, setCats] = useState(null) // null = 서버에 분류 표가 아직 없음
   const [tasks, setTasks] = useState([])
@@ -52,7 +53,7 @@ function Workspace({ me }) {
   useEffect(() => { desktop?.version().then(setVersion) }, [])
 
   const live = useRef({})
-  live.current = { view, roomId, profiles, rooms }
+  live.current = { view, roomId, profiles, rooms, msgs }
   const fail = (e) => { if (e) setError(e.message || String(e)) }
 
   const myProfile = profiles[me.id]
@@ -115,6 +116,17 @@ function Workspace({ me }) {
       .eq('room_id', rid).order('created_at', { ascending: false }).limit(300)
     fail(error)
     if (data) setMsgs((m) => ({ ...m, [rid]: data.reverse() }))
+    // 이모지 반응 (003 이전 서버면 조용히 건너뜀)
+    const ids = (data || []).map((x) => x.id)
+    if (ids.length) {
+      const r = await supabase.from('message_reactions').select('message_id,user_id,emoji').in('message_id', ids)
+      if (r.data) setReactions((all) => {
+        const n = { ...all }
+        for (const id of ids) delete n[id]
+        for (const x of r.data) (n[x.message_id] ||= []).push(x)
+        return n
+      })
+    }
   }, [])
 
   // 읽음 처리 (서버에 저장 → 다른 PC, 휴대폰에서도 유지)
@@ -138,10 +150,35 @@ function Workspace({ me }) {
         const looking = view === 'chat' && roomId === m.room_id && document.hasFocus()
         if (looking) { markRead(m.room_id); return }
         setUnread((u) => ({ ...u, [m.room_id]: (u[m.room_id] || 0) + 1 }))
-        const who = profiles[m.user_id]?.name || '새 메시지'
+        // 나와 관련된 톡만 우측 하단 팝업: 1:1, 내가 속한 프로젝트방, 공지, 나를 @언급, 내 글에 답장
         const room = rooms.find((r) => r.id === m.room_id)
-        const where = room?.type === 'dm' ? '1:1' : room?.type === 'notice' ? `[공지] ${room.name}` : `# ${room?.name ?? ''}`
-        desktop?.notify(`${who} · ${where}`, m.event_id ? '일정을 공유했습니다' : m.body || '')
+        const myName = profiles[me.id]?.name
+        const mentioned = myName && m.body?.includes('@' + myName)
+        const repliedToMe = m.reply_to && Object.values(live.current.msgs || {}).flat().some((x) => x.id === m.reply_to && x.user_id === me.id)
+        if (!(room && ['dm', 'project', 'notice'].includes(room.type)) && !mentioned && !repliedToMe) return
+        const p = profiles[m.user_id]
+        const d = deptOf(p)
+        const where = room?.type === 'dm' ? '' : room?.type === 'notice' ? ` · [공지] ${room.name}` : ` · ${room?.name ?? ''}`
+        const what = m.body || (m.file_type?.startsWith('image/') ? '사진을 보냈어요' : m.file_name ? `파일: ${m.file_name}` : m.event_id ? '일정을 공유했어요' : '')
+        desktop?.notify({
+          title: `${p?.name || '새 메시지'}${where}`,
+          body: (mentioned ? '[나를 언급] ' : repliedToMe ? '[답장] ' : '') + what,
+          roomId: m.room_id, initial: (p?.name || 'Q')[0], color: d?.color, ink: d?.ink
+        })
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' }, ({ new: m }) => {
+        setMsgs((all) => all[m.room_id] ? { ...all, [m.room_id]: all[m.room_id].map((x) => (x.id === m.id ? m : x)) } : all)
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'message_reactions' }, ({ new: r }) => {
+        setReactions((all) => {
+          const l = all[r.message_id] || []
+          if (l.some((x) => x.user_id === r.user_id && x.emoji === r.emoji)) return all
+          return { ...all, [r.message_id]: [...l, r] }
+        })
+      })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'message_reactions' }, ({ old: r }) => {
+        if (!r?.message_id) return
+        setReactions((all) => ({ ...all, [r.message_id]: (all[r.message_id] || []).filter((x) => !(x.user_id === r.user_id && x.emoji === r.emoji)) }))
       })
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, ({ old }) => {
         setMsgs((all) => Object.fromEntries(Object.entries(all).map(([k, v]) => [k, v.filter((x) => x.id !== old.id)])))
@@ -166,7 +203,8 @@ function Workspace({ me }) {
         loadTasks()
         if (p.eventType === 'INSERT' && p.new.assignee === me.id && p.new.created_by !== me.id) {
           const who = live.current.profiles[p.new.created_by]?.name || '동료'
-          desktop?.notify(`${who}님이 업무를 배정했어요`, p.new.title)
+          const p2 = live.current.profiles[p.new.created_by], d2 = deptOf(p2)
+          desktop?.notify({ title: `${who}님이 업무를 지시했어요`, body: p.new.title.replace('\n', ' · ') + (p.new.due ? ` (마감 ${p.new.due})` : ''), initial: (who || 'Q')[0], color: d2?.color, ink: d2?.ink })
         }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, loadProfiles)
@@ -203,7 +241,19 @@ function Workspace({ me }) {
   useEffect(() => { desktop?.badge(totalUnread) }, [totalUnread])
 
   // ---------- 쓰기 ----------
-  const send = async (body) => fail((await supabase.from('messages').insert({ room_id: roomId, body, user_id: me.id })).error)
+  const send = async (fields) => fail((await supabase.from('messages').insert({ room_id: roomId, user_id: me.id, ...fields })).error)
+  const editMsg = async (id, body) => fail((await supabase.from('messages').update({ body, edited_at: new Date().toISOString() }).eq('id', id)).error)
+  const react = async (mid, emoji) => {
+    const has = (reactions[mid] || []).some((x) => x.user_id === me.id && x.emoji === emoji)
+    setReactions((all) => ({ ...all, [mid]: has ? (all[mid] || []).filter((x) => !(x.user_id === me.id && x.emoji === emoji)) : [...(all[mid] || []), { message_id: mid, user_id: me.id, emoji }] }))
+    const r = has
+      ? await supabase.from('message_reactions').delete().eq('message_id', mid).eq('user_id', me.id).eq('emoji', emoji)
+      : await supabase.from('message_reactions').insert({ message_id: mid, user_id: me.id, emoji })
+    fail(r.error)
+  }
+
+  // 알림 팝업을 누르면 그 방을 연다
+  useEffect(() => desktop?.onOpenRoom?.((rid) => { setView('chat'); setRoomId(rid) }), [])
   const delMsg = async (id) => fail((await supabase.from('messages').delete().eq('id', id)).error)
 
   const createRoom = async (fields, invite) => {
@@ -307,7 +357,7 @@ function Workspace({ me }) {
             me={me} room={room} title={roomName(room)} msgs={msgs[roomId]} profiles={profiles} events={events}
             members={roomMembers} memberCount={memberCount} canPost={canPost} canManage={canManage}
             onMenu={() => setMenuOpen(true)} onPanel={() => setPanel((x) => !x)}
-            onSend={send} onDelete={delMsg} onPin={pin}
+            onSend={send} onEdit={editMsg} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions}
             onEvent={() => setDialog({ type: 'event' })}
             onOpenEvent={(d) => { setCalSel(d); setView('cal') }}
           />
