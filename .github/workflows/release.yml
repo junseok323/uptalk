@@ -1,8 +1,11 @@
 name: Windows 설치 파일 만들기
 
+# package.json 의 version 이 바뀐 채로 main 에 올라오면 새 버전을 만든다
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: ['package.json']
+  workflow_dispatch:
 
 permissions:
   contents: write
