@@ -43,16 +43,26 @@ export function EventDialog({ date, rooms, roomId, roomName, onClose, onSave }) 
   )
 }
 
-export function TaskDialog({ me, profiles, onClose, onSave }) {
+// 업무 추가·지시. 마감은 기본 1일, 긴 업무 3일, 또는 날짜 직접 선택
+const plusDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+const DUE = [['1', '기본 (1일)', 1], ['3', '긴 업무 (3일)', 3], ['custom', '날짜 선택', null]]
+
+export function TaskDialog({ me, profiles, assignee: preset, onClose, onSave }) {
   const [title, setTitle] = useState('')
-  const [due, setDue] = useState(today())
-  const [assignee, setAssignee] = useState(me.id)
+  const [memo, setMemo] = useState('')
+  const [kind, setKind] = useState('1')
+  const [due, setDue] = useState(plusDays(1))
+  const [assignee, setAssignee] = useState(preset || me.id)
   const people = Object.values(profiles).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
   const inDept = (d) => people.filter((p) => p.color === d.color)
+  const pickKind = (k, n) => { setKind(k); if (n) setDue(plusDays(n)) }
+  const other = assignee !== me.id
   return (
-    <Modal title="업무 추가 · 지시" ok="추가" onClose={onClose} onSubmit={() => title.trim() && onSave({ title: title.trim(), due: due || null, assignee })}>
-      <label>할 일<input id="task-title" className="f" required autoFocus value={title} onChange={(e) => setTitle(e.target.value)} /></label>
-      <div className="row">
+    <Modal title={other ? `${profiles[assignee]?.name ?? ''}님에게 업무 지시` : '업무 추가 · 지시'} ok={other ? '지시하기' : '추가'} onClose={onClose}
+      onSubmit={() => (title.trim() ? onSave({ title: title.trim() + (memo.trim() ? `\n${memo.trim()}` : ''), due: due || null, assignee }) : false)}>
+      <label>할 일<input id="task-title" className="f" required autoFocus maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: ○○교 계측 보고서 작성" /></label>
+      <label>설명 (선택)<input id="task-memo" className="f" maxLength={70} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="참고 사항" /></label>
+      {!preset && (
         <label>담당자<select id="task-assignee" className="f" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
           {DEPTS.map((d) => inDept(d).length > 0 && (
             <optgroup key={d.name} label={d.name}>
@@ -60,8 +70,18 @@ export function TaskDialog({ me, profiles, onClose, onSave }) {
             </optgroup>
           ))}
         </select></label>
-        <label>마감일<input id="task-due" className="f" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
+      )}
+      <div>
+        <span className="lbl">마감</span>
+        <div className="chips">
+          {DUE.map(([k, n, d]) => (
+            <button type="button" key={k} className={`chip ${kind === k ? 'on' : ''}`} onClick={() => pickKind(k, d)}>{n}</button>
+          ))}
+        </div>
       </div>
+      {kind === 'custom'
+        ? <input id="task-due" className="f" type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-label="마감일" />
+        : <p className="muted small" style={{ margin: 0 }}>마감: {due}</p>}
     </Modal>
   )
 }

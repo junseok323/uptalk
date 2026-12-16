@@ -290,6 +290,7 @@ function Workspace({ me }) {
         onAddTask={() => setDialog({ type: 'task' })}
         onToggleTask={toggleTask} onDelTask={delTask}
         online={online} onDmWith={openDm} onProfile={() => setDialog({ type: 'profile' })}
+        onAssign={(uid) => setDialog({ type: 'task', assignee: uid })}
       />
       <div className="scrim" onClick={() => setMenuOpen(false)} />
       <main>
@@ -351,7 +352,7 @@ function Workspace({ me }) {
       {dialog?.type === 'cat' && <CategoryDialog cat={dialog.cat} onClose={() => setDialog(dialog.back || null)}
         onSave={(c) => saveCat(dialog.cat?.id, c)}
         onDelete={dialog.cat ? () => { delCat(dialog.cat.id); setDialog(null) } : null} />}
-      {dialog?.type === 'task' && <TaskDialog me={me} profiles={profiles} onClose={close} onSave={addTask} />}
+      {dialog?.type === 'task' && <TaskDialog me={me} profiles={profiles} assignee={dialog.assignee} onClose={close} onSave={addTask} />}
       {dialog?.type === 'room' && <NewRoomDialog me={me} profiles={profiles} isManager={isManager} initialType={dialog.roomType} onClose={close} onSave={createRoom} />}
       {dialog?.type === 'dm' && <DmDialog me={me} profiles={profiles} onClose={close} onSave={openDm} />}
       {dialog?.type === 'invite' && <InviteDialog profiles={profiles} exclude={roomMembers.map((m) => m.user_id)} onClose={close} onSave={invite} />}
