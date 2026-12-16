@@ -28,11 +28,11 @@ jobs:
       - name: 업데이트 서버(Supabase Storage)에 올리기
         shell: bash
         env:
-          KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: |
           up() {
             curl -sf -X POST "$SUPABASE_URL/storage/v1/object/releases/$(basename "$1")" \
-              -H "Authorization: Bearer $KEY" -H "apikey: $KEY" -H "x-upsert: true" \
+              -H "apikey: $KEY" -H "x-upsert: true" \
               -H "Content-Type: $2" --data-binary "@$1" > /dev/null && echo "uploaded $(basename "$1")"
           }
           for f in release/*.exe; do up "$f" application/octet-stream; done

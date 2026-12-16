@@ -18,8 +18,8 @@ Windows 프로그램(Electron)으로 설치하고, 새 버전을 올리면 직�
    Authentication > Sign In / Providers > Email 에서 "Confirm email" 을 끄면 직원이 메일 확인 없이 바로 가입할 수 있습니다.
 2. **GitHub Secrets**: 이 저장소 Settings > Secrets and variables > Actions 에 세 개를 넣습니다.
    - `SUPABASE_URL` : Project URL (예: `https://abcd.supabase.co`)
-   - `SUPABASE_ANON_KEY` : anon public 키
-   - `SUPABASE_SERVICE_KEY` : service_role 키 (업데이트 파일 업로드용, 절대 다른 곳에 붙여넣지 마세요)
+   - `SUPABASE_ANON_KEY` : Publishable key (`sb_publishable_...`)
+   - `SUPABASE_SECRET_KEY` : Secret key (`sb_secret_...`, 업데이트 파일 업로드용, 절대 다른 곳에 붙여넣지 마세요)
 3. **첫 배포**: `npm run release` (또는 GitHub Actions 탭에서 "Run workflow").
 
 ## 직원 설치 주소
