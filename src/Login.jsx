@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { supabase } from './supabase.js'
 import { DEPTS, nameToEmail } from './config.js'
-import logo from './qm-logo.png'
+import logo from './qm-logo-white.png'
 
 export default function Login() {
   const [mode, setMode] = useState('in')
@@ -49,7 +49,7 @@ export default function Login() {
   return (
     <div className="center">
       <form className="card login" onSubmit={submit}>
-        <div className="brand"><img src={logo} alt="QM Qualified Measurement" /></div>
+        <div className="brand lhead"><img src={logo} alt="QM Qualified Measurement" /></div>
         <h1>{up ? '큐엠톡 가입' : '큐엠톡 로그인'}</h1>
         <label>이름<input id="l-name" className="f" value={name} onChange={(e) => setName(e.target.value)} required maxLength={20} autoComplete="username" placeholder="홍길동" /></label>
         {up && (

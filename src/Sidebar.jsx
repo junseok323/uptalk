@@ -7,7 +7,7 @@ import { today } from './util.js'
 import { parseTask, urgency, dueLabel } from './taskmeta.js'
 import { deptOf } from './config.js'
 import { useEffect, useState } from 'react'
-import mark from './qm-mark.png'
+import mark from './qm-mark-white.png'
 
 export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev }) {
   const T = today()
@@ -88,7 +88,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
 
   return (
     <aside>
-      <div className="brand"><span className="logo"><img src={mark} alt="QM" /></span><span>큐엠톡<small>Qualified Measurement</small></span></div>
+      <div className="brand"><span className="logo"><img src={mark} alt="QM" /></span><span className="bt">큐엠톡<small>QUALIFIED MEASUREMENT</small></span></div>
       <button className={`nav ${view === 'chat' ? 'on-soft' : ''}`} onClick={() => go('chat')}><ChatIcon />채팅{totalUnread > 0 && <span className="n">{totalUnread > 99 ? '99+' : totalUnread}</span>}</button>
       <button className={`nav ${view === 'cal' ? 'on' : ''}`} onClick={() => go('cal')}><CalIcon />캘린더{upcoming > 0 && <span className="n soft">{upcoming}</span>}</button>
 

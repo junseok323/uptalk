@@ -137,6 +137,7 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
   const snippet = (m) => m ? (m.body || (m.file_name ? `파일: ${m.file_name}` : m.event_id ? '일정' : '')) : '삭제된 메시지'
 
   let last = ''
+  let prevU = '', prevT = 0
   const T = today()
   return (
     <section className="chat"
@@ -186,10 +187,13 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
               .map((e) => ({ e, who: rx.filter((r) => r.emoji === e).map((r) => r.user_id) })).filter((g) => g.who.length)
             const isImg = m.file_url && m.file_type?.startsWith('image/')
             const mentioned = myName && m.body?.includes('@' + myName)
+            const t = new Date(m.created_at).getTime()
+            const cont = !q && !sep && prevU === m.user_id && t - prevT < 5 * 60e3 && !m.reply_to
+            prevU = m.user_id; prevT = t
             return (
               <div key={m.id}>
                 {sep}
-                <div id={'m' + m.id} className={`m ${mine ? 'mine' : ''} ${room.type === 'notice' ? 'notice' : ''} ${mentioned ? 'ment' : ''}`}>
+                <div id={'m' + m.id} className={`m ${mine ? 'mine' : ''} ${room.type === 'notice' ? 'notice' : ''} ${mentioned ? 'ment' : ''} ${cont ? 'cont' : ''}`}>
                   <Avatar p={p} />
                   <div className="mb">
                     <div className="mh">
