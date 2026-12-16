@@ -12,6 +12,8 @@ import UpdateBar from './UpdateBar.jsx'
 import Mobile, { useMobile } from './mobile/Mobile.jsx'
 import { notify, onScreen } from './platform.js'
 import TopBar from './TopBar.jsx'
+import WhatsNew from './WhatsNew.jsx'
+import { UI_VERSION } from './changelog.js'
 import ProfileDialog from './ProfileDialog.jsx'
 import { EventDialog, CategoryDialog } from './EventDialog.jsx'
 
@@ -53,7 +55,7 @@ function Workspace({ me }) {
   const mobile = useMobile()
   const [online, setOnline] = useState(new Set())
   const [version, setVersion] = useState('')
-  useEffect(() => { desktop?.version().then(setVersion) }, [])
+  useEffect(() => { setVersion(UI_VERSION) }, [])
 
   const live = useRef({})
   live.current = { view, roomId, profiles, rooms, msgs }
@@ -389,6 +391,7 @@ function Workspace({ me }) {
           actions={{ send, editMsg, react, delMsg, pin, delEvent, toggleTask, delTask, openDm }}
         />
         {dialogs}
+        <WhatsNew />
       </>
     )
   }
@@ -396,6 +399,7 @@ function Workspace({ me }) {
   return (
     <div className="shell">
     <TopBar me={me} rooms={rooms} version={version} />
+    <WhatsNew />
     <div className={`app ${menuOpen ? 'open' : ''}`}>
       <Sidebar
         me={me} profiles={profiles} rooms={rooms} members={members} tasks={tasks} events={events}

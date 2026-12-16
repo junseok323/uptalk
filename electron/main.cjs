@@ -54,7 +54,7 @@ function createWindow() {
   })
 
   if (DEV_URL) win.loadURL(DEV_URL)
-  else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'))
+  else win.loadFile(uiFile())
 
   // 링크는 기본 브라우저로 연다
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -83,6 +83,64 @@ function createTray() {
   tray.on('click', showWindow)
 }
 
+// ---------- 화면 핫 업데이트 (재설치·재시작 없이 화면만 바로 교체) ----------
+// 릴리스마다 ui.json({version, shellApi}) 과 ui.html(화면 전체 한 파일)을 올린다.
+// 이 프로그램(껍데기)이 지원하는 shellApi 이하인 화면만 받아서 쓴다. main/preload 를 바꾸면 SHELL_API 를 올릴 것.
+const SHELL_API = 2
+const UI_BASE = 'https://github.com/junseok323/uptalk/releases/latest/download/'
+const uiDir = () => path.join(app.getPath('userData'), 'ui')
+const newer = (a, b) => {
+  const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number)
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0)
+  return false
+}
+function readUiState() {
+  try { return JSON.parse(fs.readFileSync(path.join(uiDir(), 'current.json'), 'utf8')) } catch { return null }
+}
+let uiVersion = app.getVersion()
+function uiFile() {
+  const st = readUiState()
+  const f = st && path.join(uiDir(), st.file)
+  if (st && newer(st.version, app.getVersion()) && st.shellApi <= SHELL_API && fs.existsSync(f)) {
+    uiVersion = st.version
+    return f
+  }
+  return path.join(__dirname, '..', 'dist', 'index.html')
+}
+let uiPending = false
+async function checkUi() {
+  if (!app.isPackaged) return
+  try {
+    const { net } = require('electron')
+    const r = await net.fetch(UI_BASE + 'ui.json', { cache: 'no-store' })
+    if (!r.ok) return
+    const info = await r.json()
+    if (!newer(info.version, uiVersion) || info.shellApi > SHELL_API) return
+    const h = await net.fetch(UI_BASE + 'ui.html', { cache: 'no-store' })
+    if (!h.ok) return
+    const html = Buffer.from(await h.arrayBuffer())
+    if (html.length < 10000) return
+    fs.mkdirSync(uiDir(), { recursive: true })
+    const file = `ui-${info.version}.html`
+    fs.writeFileSync(path.join(uiDir(), file), html)
+    fs.writeFileSync(path.join(uiDir(), 'current.json'), JSON.stringify({ version: info.version, shellApi: info.shellApi, file }))
+    // 예전 화면 파일 정리
+    for (const f of fs.readdirSync(uiDir())) if (f.startsWith('ui-') && f !== file) try { fs.unlinkSync(path.join(uiDir(), f)) } catch {}
+    uiVersion = info.version
+    uiPending = true
+    applyUi()
+  } catch {}
+}
+// 쓰는 중이면 기다렸다가(창 숨김·포커스 없음·1분 무입력) 화면을 새로 불러온다. 로그인은 유지된다.
+function applyUi() {
+  if (!uiPending || !win) return
+  const busy = win.isVisible() && win.isFocused() && powerMonitor.getSystemIdleTime() < 60
+  if (busy) return
+  uiPending = false
+  win.loadFile(uiFile())
+}
+ipcMain.handle('app:ui-version', () => uiVersion)
+
 // ---------- 자동 업데이트 ----------
 // GitHub Releases에 새 버전이 올라오면 백그라운드로 받아두고,
 // 다 받으면 화면에 "재시작해서 업데이트" 안내를 띄운다. 그냥 두어도 다음 종료 때 설치된다.
@@ -107,14 +165,14 @@ autoUpdater.on('update-downloaded', (i) => {
 // 새 버전을 다 받았으면, 직원이 안 쓰고 있을 때(창이 숨겨져 있거나 2분 이상 입력 없음) 알아서 설치하고 다시 켠다
 function tryInstallQuietly() {
   if (!pendingUpdate) return
-  const away = !win || !win.isVisible() || win.isMinimized() || powerMonitor.getSystemIdleTime() >= 120
+  const away = !win || !win.isVisible() || win.isMinimized() || !win.isFocused() || powerMonitor.getSystemIdleTime() >= 60
   if (!away) return
   quitting = true
   const visible = win && win.isVisible() && !win.isMinimized()
   if (!visible) { try { fs.writeFileSync(hiddenFlag(), '1') } catch {} }
   autoUpdater.quitAndInstall(true, true) // 조용히 설치하고 자동으로 다시 실행
 }
-setInterval(tryInstallQuietly, 60 * 1000)
+setInterval(() => { tryInstallQuietly(); applyUi() }, 30 * 1000)
 autoUpdater.on('error', (err) => sendUpdate('error', { message: String(err?.message || err) }))
 
 function checkUpdates(manual = false) {
@@ -264,8 +322,13 @@ app.whenReady().then(() => {
   }
   createWindow()
   createTray()
-  checkUpdates()
-  setInterval(checkUpdates, 30 * 60 * 1000) // 30분마다 새 버전 확인
+  checkUpdates(); checkUi()
+  // 3분마다, 그리고 창을 다시 볼 때마다 새 버전 확인
+  setInterval(() => { checkUi(); checkUpdates() }, 3 * 60 * 1000)
+  let lastCheck = 0
+  win.on('focus', () => { if (Date.now() - lastCheck > 60 * 1000) { lastCheck = Date.now(); checkUi(); checkUpdates() } })
+  win.on('hide', () => { applyUi(); tryInstallQuietly() })
+  win.on('blur', () => setTimeout(() => { applyUi(); tryInstallQuietly() }, 5000))
 })
 
 app.on('before-quit', () => { quitting = true })

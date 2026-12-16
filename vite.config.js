@@ -1,8 +1,10 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { viteSingleFile } from 'vite-plugin-singlefile'
 import { readFileSync } from 'node:fs'
 
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 
-// base './' so the built files load from file:// inside Electron
-export default defineConfig({ plugins: [react()], base: './', define: { __APP_VERSION__: JSON.stringify(version) } })
+// 화면 전체를 index.html 한 파일로 만든다 → 이 파일만 내려받으면 재설치 없이 화면이 바로 바뀐다 (핫 업데이트)
+// 안드로이드 앱(Capacitor)도 같은 한 파일을 그대로 쓴다
+export default defineConfig({ plugins: [react(), viteSingleFile()], base: './', define: { __APP_VERSION__: JSON.stringify(version) } })

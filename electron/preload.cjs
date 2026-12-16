@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld('desktop', {
     return () => ipcRenderer.removeListener('open-room', h)
   },
   badge: (count) => ipcRenderer.invoke('badge', count),
-  version: () => ipcRenderer.invoke('app:version'),
+  version: () => ipcRenderer.invoke('app:ui-version'),
   createShortcut: () => ipcRenderer.invoke('shortcut:create'),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
