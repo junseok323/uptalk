@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase.js'
 import { desktop, SOLO } from './util.js'
+import { notify } from './platform.js'
 import { deptOf } from './config.js'
 import { parseTask, alertStep, leftText, dueLabel } from './taskmeta.js'
 import { Modal } from './Dialogs.jsx'
@@ -44,7 +45,7 @@ export function useTaskAlarms(me, tasks, profiles) {
         if (!mine && !gave) continue
         if (gave && parseTask(t).status === 'wait' && Date.now() - new Date(t.created_at) > 30 * 60000 && !sent.has(`${t.id}:na`)) {
           sent.add(`${t.id}:na`)
-          desktop?.notify({ title: `${profiles[t.assignee]?.name ?? ''}님이 아직 업무를 수락하지 않았어요`, body: parseTask(t).title, initial: '!' })
+          notify({ title: `${profiles[t.assignee]?.name ?? ''}님이 아직 업무를 수락하지 않았어요`, body: parseTask(t).title, initial: '!' })
         }
         const step = alertStep(t)
         if (!step) continue
@@ -66,7 +67,7 @@ export function useTaskAlarms(me, tasks, profiles) {
           ? `${profiles[t.assignee]?.name ?? ''}님 업무 마감이 지났어요`
           : `${urgent ? '긴급 업무 · ' : ''}${leftText(step.left)}`
         const d = deptOf(profiles[t.created_by])
-        desktop?.notify({ title: head, body: title, initial: urgent || over ? '!' : '⏱', color: urgent || over ? '#d93025' : d?.color, ink: '#fff' })
+        notify({ title: head, body: title, initial: urgent || over ? '!' : '⏱', color: urgent || over ? '#d93025' : d?.color, ink: '#fff' })
         if (step.key !== 'b1440') add.push({ id: `${t.id}:${step.key}`, task: t, head, title, level: urgent || over ? 'hot' : 'warm' })
       }
       if (add.length) {
@@ -124,13 +125,13 @@ export function useCalls(me, profiles) {
       if (p.to !== me.id) return
       setOutgoing((o) => (o && o.id === p.id ? { ...o, status: p.status } : o))
       const who = live.current.profiles[p.from]?.name ?? ''
-      desktop?.notify({ title: `${who}님: ${p.status}`, body: '부르기에 답했어요', initial: (who || 'Q')[0] })
+      notify({ title: `${who}님: ${p.status}`, body: '부르기에 답했어요', initial: (who || 'Q')[0] })
       chime(1)
     })
     c.on('broadcast', { event: 'nudge' }, ({ payload: p }) => {
       if (!p.to?.includes(me.id) || SOLO) return
       const who = live.current.profiles[p.from]?.name ?? '동료'
-      desktop?.notify({ title: `${who}님이 메시지를 확인해 달래요`, body: `${p.room_name}: ${p.preview}`, roomId: p.room_id, initial: '!', color: '#d93025', ink: '#fff' })
+      notify({ title: `${who}님이 메시지를 확인해 달래요`, body: `${p.room_name}: ${p.preview}`, roomId: p.room_id, initial: '!', color: '#d93025', ink: '#fff' })
       setNudges((x) => [{ ...p, who }, ...x.filter((y) => y.room_id !== p.room_id)].slice(0, 3))
       chime(2)
     })
@@ -145,7 +146,7 @@ export function useCalls(me, profiles) {
     let n = 0
     const ping = () => {
       const p = incoming[0], who = live.current.profiles[p.from]?.name ?? ''
-      desktop?.notify({ title: `${who}님이 ${p.place}${ro(p.place)} 부릅니다`, body: p.memo || '큐엠톡을 열어 답해 주세요', initial: '!', color: '#d93025', ink: '#fff' })
+      notify({ title: `${who}님이 ${p.place}${ro(p.place)} 부릅니다`, body: p.memo || '큐엠톡을 열어 답해 주세요', initial: '!', color: '#d93025', ink: '#fff' })
     }
     ping()
     const i = setInterval(() => { if (++n >= 6) return clearInterval(i); if (document.hidden || !document.hasFocus()) { ping(); chime(2) } }, 20000)

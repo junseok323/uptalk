@@ -1,0 +1,204 @@
+package com.qm.uptalk;
+
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
+import android.net.Uri;
+import android.os.Build;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.app.Person;
+import androidx.core.app.RemoteInput;
+import androidx.core.graphics.drawable.IconCompat;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 카카오톡처럼 보이는 메시지 알림.
+ * - 방마다 하나의 대화 알림(보낸 사람 이름 + 최근 메시지 여러 줄), 여러 방이면 묶음
+ * - 위에서 내려오는 알림(중요도 높음), 진동, 잠금화면 표시
+ * - 보낸 사람 첫 글자 동그라미(부서 색), 답장/읽음 버튼
+ * - 누르면 qmtalk://room/방ID 로 그 방이 열린다
+ */
+@CapacitorPlugin(name = "QmNotify")
+public class QmNotifyPlugin extends Plugin {
+
+    static final String CHANNEL = "qm_msg";
+    static final String GROUP = "qm_msgs";
+    static final String KEY_REPLY = "reply";
+    static QmNotifyPlugin instance;
+    // 방ID -> 아직 안 본 메시지들
+    static final Map<String, List<NotificationCompat.MessagingStyle.Message>> history = new HashMap<>();
+    static final Map<String, String> titles = new HashMap<>();
+
+    @Override
+    public void load() {
+        instance = this;
+        ensureChannel(getContext());
+    }
+
+    static void ensureChannel(Context ctx) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        NotificationManager nm = ctx.getSystemService(NotificationManager.class);
+        if (nm.getNotificationChannel(CHANNEL) != null) return;
+        NotificationChannel ch = new NotificationChannel(CHANNEL, "메시지 알림", NotificationManager.IMPORTANCE_HIGH);
+        ch.setDescription("새 메시지, 업무, 부르기 알림");
+        ch.enableVibration(true);
+        ch.setVibrationPattern(new long[] { 0, 180, 120, 180 });
+        ch.enableLights(true);
+        ch.setLightColor(0xFFFFC000);
+        ch.setLockscreenVisibility(NotificationCompat.VISIBILITY_PRIVATE);
+        ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+            new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT).build());
+        nm.createNotificationChannel(ch);
+    }
+
+    static int idOf(String key) {
+        return 1000 + Math.abs(key.hashCode() % 1000000);
+    }
+
+    /** 첫 글자가 들어간 동그라미 (PC 알림과 같은 부서 색) */
+    static Bitmap avatar(String initial, String color, String ink) {
+        int s = 128;
+        Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        int bg = 0xFF2A2A2A, fg = 0xFFFFC000;
+        try { if (color != null && !color.isEmpty()) bg = Color.parseColor(color); } catch (Exception ignored) {}
+        try { if (ink != null && !ink.isEmpty()) fg = Color.parseColor(ink); else if (color != null && !color.isEmpty()) fg = Color.WHITE; } catch (Exception ignored) {}
+        p.setColor(bg);
+        c.drawCircle(s / 2f, s / 2f, s / 2f, p);
+        p.setColor(fg);
+        p.setTextSize(s * 0.46f);
+        p.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        p.setTextAlign(Paint.Align.CENTER);
+        String t = initial == null || initial.isEmpty() ? "Q" : initial.substring(0, Math.min(1, initial.length()));
+        Paint.FontMetrics fm = p.getFontMetrics();
+        c.drawText(t, s / 2f, s / 2f - (fm.ascent + fm.descent) / 2f, p);
+        return b;
+    }
+
+    static PendingIntent openIntent(Context ctx, String path, int code) {
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("qmtalk://" + path), ctx, MainActivity.class);
+        i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(ctx, code, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    @PluginMethod
+    public void show(PluginCall call) {
+        Context ctx = getContext();
+        ensureChannel(ctx);
+        String roomId = call.getString("roomId", "");
+        String view = call.getString("view", "");
+        String title = call.getString("title", "큐엠톡");
+        String body = call.getString("body", "");
+        String sender = call.getString("sender", "");
+        String text = call.getString("text", body);
+        String initial = call.getString("initial", sender.isEmpty() ? "Q" : sender.substring(0, 1));
+        Bitmap icon = avatar(initial, call.getString("color", ""), call.getString("ink", ""));
+
+        String key = roomId.isEmpty() ? (view.isEmpty() ? "etc" : view) : roomId;
+        int id = idOf(key);
+        String path = !roomId.isEmpty() ? "room/" + roomId : !view.isEmpty() ? view : "";
+
+        NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_uptalk)
+            .setColor(0xFFFFC000)
+            .setLargeIcon(icon)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setGroup(GROUP)
+            .setContentIntent(openIntent(ctx, path, id));
+
+        if (!roomId.isEmpty() && !sender.isEmpty()) {
+            // 대화 형식: 방 이름 아래 "보낸 사람: 내용" 이 여러 줄로 쌓인다
+            Person me = new Person.Builder().setName("나").build();
+            Person who = new Person.Builder().setName(sender).setKey(sender).setIcon(IconCompat.createWithBitmap(icon)).build();
+            List<NotificationCompat.MessagingStyle.Message> list = history.get(roomId);
+            if (list == null) { list = new ArrayList<>(); history.put(roomId, list); }
+            list.add(new NotificationCompat.MessagingStyle.Message(text, System.currentTimeMillis(), who));
+            while (list.size() > 7) list.remove(0);
+            titles.put(roomId, title);
+            NotificationCompat.MessagingStyle st = new NotificationCompat.MessagingStyle(me);
+            boolean group = !title.endsWith("(1:1)");
+            st.setGroupConversation(group);
+            if (group) st.setConversationTitle(title);
+            for (NotificationCompat.MessagingStyle.Message m : list) st.addMessage(m);
+            b.setStyle(st).setNumber(list.size()).setShortcutId(null);
+
+            // 답장 버튼 (알림에서 바로 입력)
+            Intent ri = new Intent(ctx, NotifyActionReceiver.class).setAction("qm.REPLY").putExtra("roomId", roomId);
+            PendingIntent rp = PendingIntent.getBroadcast(ctx, id, ri, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+            RemoteInput input = new RemoteInput.Builder(KEY_REPLY).setLabel("답장").build();
+            b.addAction(new NotificationCompat.Action.Builder(R.drawable.ic_stat_uptalk, "답장", rp)
+                .addRemoteInput(input).setAllowGeneratedReplies(true)
+                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).build());
+            // 읽음 버튼
+            Intent mi = new Intent(ctx, NotifyActionReceiver.class).setAction("qm.READ").putExtra("roomId", roomId);
+            PendingIntent mp = PendingIntent.getBroadcast(ctx, id + 1, mi, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            b.addAction(new NotificationCompat.Action.Builder(R.drawable.ic_stat_uptalk, "읽음", mp)
+                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).build());
+        } else {
+            b.setContentTitle(title).setContentText(body)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(body));
+        }
+
+        try {
+            NotificationManagerCompat nm = NotificationManagerCompat.from(ctx);
+            nm.notify(id, b.build());
+            // 여러 방 알림을 하나로 묶는 요약
+            nm.notify(1, new NotificationCompat.Builder(ctx, CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_uptalk).setColor(0xFFFFC000)
+                .setContentTitle("큐엠톡").setGroup(GROUP).setGroupSummary(true).setAutoCancel(true)
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+                .setContentIntent(openIntent(ctx, "", 1)).build());
+        } catch (SecurityException e) {
+            // 알림 권한 없음
+        }
+        call.resolve();
+    }
+
+    /** 그 방을 열면 쌓인 알림을 지운다 */
+    @PluginMethod
+    public void clear(PluginCall call) {
+        String roomId = call.getString("roomId", "");
+        history.remove(roomId);
+        NotificationManagerCompat.from(getContext()).cancel(idOf(roomId));
+        call.resolve();
+    }
+
+    /** 알림에서 답장/읽음을 누르면 앱(화면 코드)에 알려 준다 */
+    static void fromAction(Context ctx, String type, String roomId, String text) {
+        if (instance != null) {
+            JSObject d = new JSObject();
+            d.put("roomId", roomId);
+            d.put("text", text);
+            instance.notifyListeners(type, d, true);
+        }
+        if ("reply".equals(type)) {
+            // 보낸 답장을 알림에 붙여서 보여 주고 정리
+            history.remove(roomId);
+        } else {
+            history.remove(roomId);
+        }
+        NotificationManagerCompat.from(ctx).cancel(idOf(roomId));
+    }
+}

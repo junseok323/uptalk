@@ -1,0 +1,849 @@
+// 휴대폰 화면 (안드로이드 앱, 폰 브라우저). 데이터와 쓰기 함수는 App.jsx 의 Workspace 에서 받는다.
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { supabase } from '../supabase.js'
+import Avatar from '../Avatar.jsx'
+import RoomPanel from '../RoomPanel.jsx'
+import { CalIcon, ChatIcon, SendIcon, SearchIcon, UsersIcon, PinIcon, MegaIcon, UserIcon, SunIcon, MoonIcon, ClipIcon, SmileIcon, ReplyIcon } from '../Icons.jsx'
+import { uploadFile, sizeText } from '../files.js'
+import { teamOf } from '../Dialogs.jsx'
+import { DevTag } from '../Sidebar.jsx'
+import { parseTask, urgency, dueLabel } from '../taskmeta.js'
+import { useTheme } from '../theme.js'
+import { WD, addDays, ds, fmt, hm, pd, today } from '../util.js'
+import { deptOf } from '../config.js'
+import { HOLIDAYS, holidayOf, dayKind } from '../holidays.js'
+import { APK_URL, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl, widget, onAppLink, canAutoUpdate, autoUpdate, applyUi, uiReady, installApk } from '../platform.js'
+import { SystemBars, SystemBarsStyle } from '@capacitor/core'
+import mark from '../qm-mark.png'
+import { REQUEST_ROOM } from '../TopBar.jsx'
+import { shrinkImage, getLocation, locBody, parseLoc, startRecording } from './media.js'
+import './mobile.css'
+
+const mq = typeof window !== 'undefined' ? window.matchMedia('(max-width: 640px)') : null
+export function useMobile() {
+  const narrow = useSyncExternalStore(
+    (cb) => { mq?.addEventListener('change', cb); return () => mq?.removeEventListener('change', cb) },
+    () => Boolean(mq?.matches)
+  )
+  return isAndroid || narrow
+}
+
+const TaskIcon = () => <svg fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 20 20" width="22" height="22"><rect x="3" y="3" width="14" height="14" /><path d="M6.5 10l2.5 2.5 4.5-5" /></svg>
+const MoreIcon = () => <svg fill="currentColor" viewBox="0 0 20 20" width="22" height="22"><circle cx="4.5" cy="10" r="1.8" /><circle cx="10" cy="10" r="1.8" /><circle cx="15.5" cy="10" r="1.8" /></svg>
+const BackIcon = () => <svg fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 20 20" width="22" height="22"><path d="M12.5 4L6.5 10l6 6" /></svg>
+const TYPE_LABEL = { notice: '공지방', open: '전체 대화방', project: '프로젝트·현장', dm: '1:1 대화' }
+const PlusIcon = () => <svg fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 20 20" width="22" height="22"><path d="M10 4v12M4 10h12" /></svg>
+
+const when = (iso) => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return ds(d) === today() ? hm(iso) : `${d.getMonth() + 1}/${d.getDate()}`
+}
+
+export default function Mobile(p) {
+  const { me, rooms, msgs, roomId, setRoomId, setView, unread, dialog, setDialog, error, setError, panel, setPanel, panelProps } = p
+  const [tab, setTab] = useState('chat') // chat | cal | tasks | more
+  const [inRoom, setInRoom] = useState(false)
+  const [update, setUpdate] = useState(null) // { cur, next, asked }
+  const [last, setLast] = useState({}) // roomId -> 마지막 메시지
+  const [theme, toggleTheme] = useTheme()
+
+  // 채팅방 안에 있을 때만 '보고 있음' (읽음 처리, 알림 끄기)
+  useEffect(() => { setView(tab === 'chat' && inRoom ? 'chat' : tab) }, [tab, inRoom, setView])
+  // 방에서 나가거나 방이 삭제되면 목록으로
+  useEffect(() => { if (inRoom && !rooms.some((r) => r.id === roomId)) { setInRoom(false); setPanel(false) } }, [inRoom, rooms, roomId, setPanel])
+
+  // 대화상자는 .mob 밖에 그려지므로 body 에 표시
+  useEffect(() => { document.body.classList.add('is-mob'); return () => document.body.classList.remove('is-mob') }, [])
+  useEffect(() => { if (isAndroid) askNotifyPermission() }, [])
+  useEffect(() => {
+    if (isAndroid) SystemBars.setStyle({ style: theme === 'light' ? SystemBarsStyle.Light : SystemBarsStyle.Dark }).catch(() => {})
+  }, [theme])
+
+  // 채팅방 목록의 마지막 메시지 미리보기
+  useEffect(() => {
+    supabase.from('messages').select('id,room_id,body,event_id,user_id,created_at,file_name,file_type')
+      .order('created_at', { ascending: false }).limit(400)
+      .then(({ data }) => {
+        if (!data) return
+        const o = {}
+        for (const m of data) o[m.room_id] ||= m
+        setLast((l) => ({ ...o, ...l }))
+      })
+  }, [])
+  useEffect(() => {
+    setLast((l) => {
+      let n = l
+      for (const [rid, list] of Object.entries(msgs)) {
+        const m = list[list.length - 1]
+        if (m && (!l[rid] || l[rid].created_at < m.created_at)) n = { ...n, [rid]: m }
+      }
+      return n
+    })
+  }, [msgs])
+  useEffect(() => {
+    const ch = supabase.channel('uptalk-mobile-last')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, ({ new: m }) => setLast((l) => ({ ...l, [m.room_id]: m })))
+      .subscribe()
+    return () => { supabase.removeChannel(ch) }
+  }, [])
+
+  // 자동 업데이트: 켤 때, 앱으로 돌아올 때, 30분마다 확인
+  // 화면만 바뀐 업데이트는 몰래 받아 두었다가 앱을 내려놓을 때 바꿔 끼운다(재설치 없음).
+  // 앱 본체가 바뀐 업데이트만 APK 를 받아 설치 창을 띄운다.
+  useEffect(() => {
+    if (canAutoUpdate) {
+      uiReady() // 이 화면이 제대로 떴다
+      const check = () => autoUpdate({
+        onApk: async () => {
+          setUpdate({ apk: true, asked: false })
+          const r = await installApk().catch(() => null)
+          if (r?.needPermission) setUpdate({ apk: true, perm: true, asked: false })
+        }
+      }).catch(() => {})
+      check()
+      const i = setInterval(check, 30 * 60e3)
+      const h = CapApp.addListener('appStateChange', (s) => { if (s.isActive) check(); else applyUi() })
+      return () => { clearInterval(i); h.then((x) => x.remove()) }
+    }
+    // 자동 업데이트가 없는 예전 APK: 새 버전 안내만
+    const check = async () => {
+      const [cur, next] = await Promise.all([appVersion(), latestVersion()])
+      if (cur && next && newer(next, cur)) setUpdate((u) => (u?.next === next ? u : { cur, next, asked: false }))
+    }
+    check()
+    if (!isAndroid) return
+    const h = CapApp.addListener('appStateChange', (s) => { if (s.isActive) check() })
+    return () => { h.then((x) => x.remove()) }
+  }, [])
+
+  // 알림을 누르면 그 채팅방이나 업무 화면으로
+  useEffect(() => onNotifyTap((x) => {
+    setPanel(false)
+    if (x.roomId) { setRoomId(x.roomId); setTab('chat'); setInRoom(true) } else if (x.view) { setTab(x.view); setInRoom(false) }
+  }), [setRoomId, setPanel])
+
+  // 홈 화면 위젯: 앞으로 2주 일정과 내 업무를 넘겨 준다
+  const widgetData = isAndroid && JSON.stringify({
+    events: p.events.filter((e) => (e.end_date || e.date) >= today()).map((e) => ({
+      d: e.date, e: e.end_date || e.date, t: e.time ? e.time.slice(0, 5) : '', title: e.title,
+      c: p.cats?.find((c) => c.id === e.category_id)?.color || e.color || '#FFC000'
+    })).concat(Object.entries(HOLIDAYS).filter(([d]) => d >= today()).slice(0, 12).map(([d, name]) => ({ d, e: d, t: '', title: name, c: '#e5534b', h: 1 }))),
+    tasks: p.tasks.filter((t) => t.assignee === me.id && !t.done).slice(0, 20).map((t) => ({
+      title: parseTask(t).title, due: dueLabel(t).replace(/ 남음$/, ''), u: ['over', 'fire', 'hot'].includes(urgency(t))
+    }))
+  })
+  useEffect(() => { if (widgetData) widget.update(JSON.parse(widgetData)) }, [widgetData])
+  // 위젯을 누르면 그 날짜의 캘린더나 업무 화면으로
+  useEffect(() => onAppLink((url) => {
+    const m = url.match(/^qmtalk:\/\/(cal|add|tasks|room)\/?([\w-]*)/)
+    if (!m) return
+    setPanel(false); setInRoom(false)
+    if (m[1] === 'tasks') return setTab('tasks')
+    if (m[1] === 'room') { if (m[2]) { setRoomId(isNaN(m[2]) ? m[2] : Number(m[2])); setTab('chat'); setInRoom(true) } else setTab('chat'); return }
+    setTab('cal')
+    if (m[2]) p.setCalSel(m[2])
+    if (m[1] === 'add') setDialog({ type: 'event', date: m[2] || today() })
+  }), []) // eslint-disable-line
+  // 처음 한 번: 홈 화면에 위젯을 놓을지 묻는다
+  useEffect(() => {
+    if (!isAndroid || localStorage.getItem('qm-widget-asked')) return
+    const t = setTimeout(async () => {
+      const s = await widget.status()
+      localStorage.setItem('qm-widget-asked', '1')
+      if (s && !s.placed && s.canPin) widget.pin()
+    }, 4000)
+    return () => clearTimeout(t)
+  }, [])
+
+  // 안드로이드 뒤로 가기 버튼
+  const back = useRef(null)
+  back.current = () => {
+    if (dialog) return setDialog(null)
+    if (panel) return setPanel(false)
+    if (inRoom) return setInRoom(false)
+    if (tab !== 'chat') return setTab('chat')
+    CapApp.minimizeApp()
+  }
+  useEffect(() => {
+    if (!isAndroid) return
+    const h = CapApp.addListener('backButton', () => back.current())
+    return () => { h.then((x) => x.remove()) }
+  }, [])
+
+  const openRoom = (id) => { setRoomId(id); setPanel(false); setInRoom(true) }
+  const totalUnread = rooms.reduce((a, r) => a + (unread[r.id] || 0), 0)
+  const myOpen = p.tasks.filter((t) => t.assignee === me.id && !t.done).length
+  const room = rooms.find((r) => r.id === roomId)
+
+  let screen
+  if (tab === 'chat' && inRoom && room && room.type === 'notice' && p.noticeBoard) {
+    screen = <div className="mnotice">{p.noticeBoard(room, () => setInRoom(false))}</div>
+  } else if (tab === 'chat' && inRoom && room) {
+    screen = <Room {...p} room={room} onBack={() => setInRoom(false)}
+      onOpenEvent={(d) => { p.setCalSel(d); setInRoom(false); setTab('cal') }} />
+  } else if (tab === 'chat') {
+    screen = <RoomList {...p} last={last} onOpen={openRoom} />
+  } else if (tab === 'cal') {
+    screen = <Cal {...p} />
+  } else if (tab === 'tasks') {
+    screen = <Tasks {...p} />
+  } else {
+    screen = <More {...p} update={update} theme={theme} toggleTheme={toggleTheme} onDm={async (id) => { await p.actions.openDm(id); setTab('chat'); setInRoom(true) }} />
+  }
+
+  return (
+    <div className="mob">
+      {update && !update.asked && (
+        <div className="upd" role="status">
+          <span>{update.apk ? (update.perm ? '설정에서 "이 출처 허용"을 켜고 돌아와 업데이트를 눌러 주세요' : '앱 새 버전을 받는 중이에요. 설치 창이 뜨면 설치를 눌러 주세요') : <>새 버전 <b>{update.next}</b>이 나왔어요</>}</span>
+          <button className="btn small" onClick={() => (update.apk ? installApk() : openUrl(APK_URL))}>업데이트</button>
+          <button className="x" aria-label="나중에" onClick={() => setUpdate({ ...update, asked: true })}>×</button>
+        </div>
+      )}
+      {error && <div className="err" role="alert">{error}<button onClick={() => setError('')} aria-label="닫기">×</button></div>}
+      {screen}
+      {!(tab === 'chat' && inRoom) && (
+        <nav className="tabs">
+          <button className={tab === 'chat' ? 'on' : ''} onClick={() => setTab('chat')}><ChatIcon />채팅{totalUnread > 0 && <i>{totalUnread > 99 ? '99+' : totalUnread}</i>}</button>
+          <button className={tab === 'cal' ? 'on' : ''} onClick={() => setTab('cal')}><CalIcon />캘린더</button>
+          <button className={tab === 'tasks' ? 'on' : ''} onClick={() => setTab('tasks')}><TaskIcon />업무{myOpen > 0 && <i className="soft">{myOpen}</i>}</button>
+          <button className={tab === 'more' ? 'on' : ''} onClick={() => setTab('more')}><MoreIcon />더보기</button>
+        </nav>
+      )}
+      {panel && inRoom && panelProps && <div className="mpanel"><RoomPanel {...panelProps} /></div>}
+    </div>
+  )
+}
+
+function Top({ title, sub, children, onBack }) {
+  return (
+    <header className="top">
+      {onBack && <button className="ib" aria-label="뒤로" onClick={onBack}><BackIcon /></button>}
+      <div className="tt"><h1>{title}</h1>{sub && <p>{sub}</p>}</div>
+      {children}
+    </header>
+  )
+}
+
+function RoomIcon({ r, me, members, profiles, online }) {
+  if (r.type === 'dm') {
+    const other = (members[r.id] || []).find((m) => m.user_id !== me.id)
+    return <span className="rav dm"><Avatar p={profiles[other?.user_id]} online={online?.has(other?.user_id)} /></span>
+  }
+  if (r.type === 'notice') return <span className="rav notice"><MegaIcon /></span>
+  return <span className={`rav ${teamOf(r) ? 'team' : r.type}`}>{r.name[0]}</span>
+}
+
+const GROUPS = [['notice', '공지'], ['team', '팀'], ['room', '채팅방'], ['dm', '1:1 대화']]
+
+function RoomList({ me, rooms, members, unread, profiles, last, roomName, onOpen, setDialog, isManager, online }) {
+  const recent = (r) => last[r.id]?.created_at || r.created_at
+  const groupOf = (r) => (r.type === 'notice' ? 'notice' : r.type === 'dm' ? 'dm' : teamOf(r) ? 'team' : 'room')
+  return (
+    <>
+      <Top title="채팅">
+        <button className="ib" aria-label="1:1 대화 시작" onClick={() => setDialog({ type: 'dm' })}><UserIcon /></button>
+        <button className="ib" aria-label="채팅방 만들기" onClick={() => setDialog({ type: 'room', roomType: 'project' })}><PlusIcon /></button>
+      </Top>
+      <div className="scroll">
+        {!rooms.length && <p className="empty pad">채팅방이 없어요. 오른쪽 위 +로 만들어 보세요.</p>}
+        {GROUPS.map(([g, label]) => {
+          const list = rooms.filter((r) => groupOf(r) === g).sort((a, b) => recent(b).localeCompare(recent(a)))
+          if (!list.length) return null
+          return (
+            <section key={g}>
+              <h2 className="gh">{label}{g === 'notice' && isManager && <button onClick={() => setDialog({ type: 'room', roomType: 'notice' })}>+ 공지방</button>}</h2>
+              {list.map((r) => {
+                const m = last[r.id]
+                const who = m && r.type !== 'dm' ? profiles[m.user_id]?.name : ''
+                return (
+                  <button key={r.id} className="row-room" onClick={() => onOpen(r.id)}>
+                    <RoomIcon r={r} me={me} members={members} profiles={profiles} online={online} />
+                    <span className="rt">
+                      <b>{roomName(r)}{r.type === 'project' && <em>{(members[r.id] || []).length}</em>}</b>
+                      <small>{m ? `${who ? who + ': ' : ''}${m.event_id ? '📅 일정을 공유했습니다' : (parseLoc(m.body) && '📍 위치 공유') || m.body || (m.file_type?.startsWith('audio/') ? '🎤 음성 메시지' : m.file_type?.startsWith('image/') ? '📷 사진' : m.file_name ? `📎 ${m.file_name}` : '')}` : teamOf(r) ? `${teamOf(r)} 팀 채팅방` : r.description || '아직 메시지가 없어요'}</small>
+                    </span>
+                    <span className="rm">
+                      <time>{when(m?.created_at)}</time>
+                      {unread[r.id] > 0 && <i>{unread[r.id] > 99 ? '99+' : unread[r.id]}</i>}
+                    </span>
+                  </button>
+                )
+              })}
+            </section>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
+const REACTS = ['👍', '❤️', '😂', '😮', '🙏', '✅']
+const EMOJIS = ['😀', '😂', '😊', '😍', '🤔', '😅', '😭', '😡', '👍', '👏', '🙏', '💪', '🔥', '🎉', '✅', '❌', '⚠️', '📌', '📎', '📅', '☕', '🚗', '🏗️', '📏']
+const snippet = (m) => m ? ((parseLoc(m.body) && '위치 공유') || m.body || (m.file_type?.startsWith('audio/') ? '음성 메시지' : m.file_type?.startsWith('image/') ? '사진' : m.file_name ? `파일: ${m.file_name}` : m.event_id ? '일정' : '')) : '삭제된 메시지'
+
+// 본문 안의 링크와 @멘션 표시
+const MicIcon = () => (
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+)
+
+function Body({ text, names, myName }) {
+  return text.split(/(https?:\/\/[^\s]+|@[^\s@]+)/g).map((x, i) => {
+    if (/^https?:\/\//.test(x)) return <a key={i} href={x} onClick={(e) => { e.preventDefault(); openUrl(x) }}>{x}</a>
+    if (x.startsWith('@') && names.has(x.slice(1))) return <span key={i} className={`mention ${x.slice(1) === myName ? 'tome' : ''}`}>{x}</span>
+    return x
+  })
+}
+
+function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMembers, memberCount, canPost, canManage, roomName, actions, setDialog, setPanel, onBack, onOpenEvent }) {
+  const all = msgs[room.id]
+  const [text, setText] = useState('')
+  const [q, setQ] = useState(null) // null = 검색 안 함
+  const [reply, setReply] = useState(null)
+  const [editing, setEditing] = useState(null) // { id, text }
+  const [menu, setMenu] = useState(null) // 길게 누른 메시지
+  const [emoji, setEmoji] = useState(false)
+  const [mention, setMention] = useState(null)
+  const [upload, setUpload] = useState(null)
+  const [attach, setAttach] = useState(false) // + 메뉴 (앨범·카메라·파일·위치·음성)
+  const [viewer, setViewer] = useState(null) // 크게 보는 사진
+  const [rec, setRec] = useState(null) // 녹음 중 { r, started }
+  const [, tickRec] = useState(0)
+  const camIn = useRef(null), albumIn = useRef(null)
+  const [note, setNote] = useState('')
+  const box = useRef(null)
+  const ta = useRef(null)
+  const fileIn = useRef(null)
+  const stick = useRef(true)
+  const press = useRef(null)
+
+  const myName = profiles[me.id]?.name
+  const names = new Set(Object.values(profiles).map((x) => x.name))
+  const byId = Object.fromEntries((all || []).map((m) => [m.id, m]))
+  const k = q?.trim()
+  const list = k ? (all || []).filter((m) => m.body?.includes(k) || m.file_name?.includes(k) || profiles[m.user_id]?.name?.includes(k)) : all
+
+  const toEnd = () => { if (box.current) box.current.scrollTop = box.current.scrollHeight }
+  useEffect(() => { stick.current = true; toEnd() }, [room.id])
+  useEffect(() => { if (stick.current && !k) toEnd() }, [list?.length, k])
+  // 키보드가 올라와 화면이 줄어도 맨 아래 대화가 보이게
+  useEffect(() => {
+    const ro = new ResizeObserver(() => { if (stick.current) toEnd() })
+    if (box.current) ro.observe(box.current)
+    return () => ro.disconnect()
+  }, [])
+
+  const flash = (t) => { setNote(t); setTimeout(() => setNote(''), 2500) }
+  const grow = (el) => { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 120) + 'px' }
+
+  const submit = (e) => {
+    e.preventDefault()
+    const v = text.trim()
+    if (!v) return
+    actions.send({ body: v, reply_to: reply?.id ?? null })
+    setText(''); setReply(null); setMention(null); setEmoji(false)
+    stick.current = true
+    if (ta.current) { ta.current.style.height = ''; ta.current.focus() }
+  }
+  const sendFiles = async (files) => {
+    for (let f of files) {
+      f = await shrinkImage(f)
+      if (f.size > 50 * 1024 * 1024) { flash(`${f.name}: 50MB 보다 큰 파일은 보낼 수 없어요.`); continue }
+      setUpload(f.name)
+      try {
+        const meta = await uploadFile(f, me.id)
+        await actions.send({ ...meta, reply_to: reply?.id ?? null })
+        setReply(null); stick.current = true
+      } catch (err) { flash('파일을 보내지 못했어요: ' + (err.message || err)) }
+      setUpload(null)
+    }
+  }
+
+  const shareLoc = async () => {
+    setAttach(false); setUpload('내 위치')
+    try { const at = await getLocation(); await actions.send({ body: locBody(at), reply_to: reply?.id ?? null }); setReply(null); stick.current = true }
+    catch (err) { flash(err.message || '위치를 보내지 못했어요') }
+    setUpload(null)
+  }
+  const recStart = async () => {
+    setAttach(false)
+    try { const r = await startRecording(); setRec(r); navigator.vibrate?.(20) }
+    catch { flash('마이크 권한을 허용해 주세요 (설정 > 앱 > 큐엠톡 > 권한)') }
+  }
+  useEffect(() => { if (!rec) return; const t = setInterval(() => tickRec((x) => x + 1), 500); return () => clearInterval(t) }, [rec])
+  const recSend = async () => {
+    const r = rec; setRec(null)
+    const { file, secs } = await r.finish()
+    if (secs < 1) return flash('너무 짧아요. 1초 이상 녹음해 주세요.')
+    sendFiles([file])
+  }
+  const recRef = useRef(null)
+  recRef.current = rec
+  useEffect(() => () => recRef.current?.cancel(), []) // 방을 나가면 녹음 취소
+
+  // @ 를 치면 사람 추천
+  const onType = (e) => {
+    const v = e.target.value
+    setText(v); grow(e.target)
+    const m = v.slice(0, e.target.selectionStart).match(/@([^\s@]*)$/)
+    setMention(m ? m[1] : null)
+  }
+  const pool = room.type === 'project' || room.type === 'dm'
+    ? roomMembers.map((m) => profiles[m.user_id]).filter(Boolean)
+    : Object.values(profiles).filter(deptOf)
+  const suggest = mention === null ? [] : pool.filter((x) => x.id !== me.id && x.name.includes(mention)).slice(0, 6)
+  const pickMention = (x) => {
+    const el = ta.current
+    const pos = el.selectionStart
+    const before = text.slice(0, pos).replace(/@([^\s@]*)$/, `@${x.name} `)
+    setText(before + text.slice(pos)); setMention(null)
+    setTimeout(() => { el.focus(); el.selectionStart = el.selectionEnd = before.length }, 0)
+  }
+  const insertEmoji = (em) => {
+    const el = ta.current
+    const pos = el?.selectionStart ?? text.length
+    setText(text.slice(0, pos) + em + text.slice(pos))
+    setTimeout(() => { if (el) el.selectionStart = el.selectionEnd = pos + em.length }, 0)
+  }
+  const jump = (id) => {
+    const el = document.getElementById('mm' + id)
+    if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('hl'); setTimeout(() => el.classList.remove('hl'), 1500) }
+  }
+
+  // 길게 누르면 반응·답장·복사·수정·고정·삭제
+  const hold = (m) => ({
+    onTouchStart: () => { press.current = setTimeout(() => { navigator.vibrate?.(15); setMenu(m) }, 450) },
+    onTouchEnd: () => clearTimeout(press.current),
+    onTouchMove: () => clearTimeout(press.current),
+    onContextMenu: (e) => { e.preventDefault(); setMenu(m) }
+  })
+
+  const showReads = room.type === 'project' || room.type === 'dm'
+  const unreadIds = (m) => roomMembers.filter((x) => x.user_id !== m.user_id && new Date(x.last_read_at) < new Date(m.created_at)).map((x) => x.user_id)
+  const unreadBy = (m) => unreadIds(m).length
+  const pinned = room.pinned_message_id && byId[room.pinned_message_id]
+
+  let lastDay = ''
+  const T = today()
+  return (
+    <>
+      <Top title={roomName(room)} sub={`${teamOf(room) ? `${teamOf(room)} 팀` : TYPE_LABEL[room.type] || ''}${room.type === 'dm' ? '' : ` · ${memberCount}명`}`} onBack={onBack}>
+        <button className="ib" aria-label="대화 검색" onClick={() => setQ(q == null ? '' : null)}><SearchIcon /></button>
+        <button className="ib" aria-label="멤버와 방 설정" onClick={() => setPanel(true)}><UsersIcon /></button>
+      </Top>
+      {q != null && (
+        <div className="msearch">
+          <input className="f" autoFocus placeholder="대화·파일 검색" value={q} onChange={(e) => setQ(e.target.value)} />
+          <span>{k ? `${list.length}건` : ''}</span>
+        </div>
+      )}
+      {pinned && !k && (
+        <div className="mpin" onClick={() => jump(pinned.id)}><PinIcon /><span><b>{profiles[pinned.user_id]?.name}</b> {snippet(pinned)}</span>
+          {canManage && <button className="link" onClick={(e) => { e.stopPropagation(); actions.pin(null) }}>해제</button>}
+        </div>
+      )}
+      <div className={`scroll talk ${room.type === 'notice' ? 'notice' : ''}`} ref={box} onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80 }}>
+        {!all && <p className="empty pad">불러오는 중…</p>}
+        {all && !all.length && <p className="empty pad">{room.type === 'notice' ? '아직 공지가 없어요.' : '첫 메시지를 보내보세요.'}</p>}
+        {list?.map((m, i) => {
+          const dk = ds(new Date(m.created_at))
+          const sep = dk !== lastDay && !k ? <div className="day"><span>{dk === T ? '오늘' : fmt(dk)}</span></div> : null
+          lastDay = dk
+          const prev = list[i - 1]
+          const mine = m.user_id === me.id
+          const cont = !sep && !k && !m.reply_to && prev && prev.user_id === m.user_id && new Date(m.created_at) - new Date(prev.created_at) < 5 * 60e3
+          const pr = profiles[m.user_id]
+          const ev = m.event_id && events.find((e) => e.id === m.event_id)
+          const n = showReads && mine ? unreadBy(m) : 0
+          const isImg = m.file_url && m.file_type?.startsWith('image/')
+          const rx = reactions[m.id] || []
+          const grouped = [...new Set(rx.map((r) => r.emoji))].map((e) => ({ e, who: rx.filter((r) => r.emoji === e).map((r) => r.user_id) }))
+          const tome = myName && m.body?.includes('@' + myName)
+          return (
+            <div key={m.id}>
+              {sep}
+              <div id={'mm' + m.id} className={`bub ${mine ? 'mine' : ''} ${cont ? 'cont' : ''} ${tome ? 'ment' : ''}`}>
+                {!mine && (cont ? <span className="avsp" /> : <Avatar p={pr} online={online?.has(m.user_id)} />)}
+                <div className="bw">
+                  {!mine && !cont && <b className="nm">{pr?.name ?? '알 수 없음'}{deptOf(pr) && <small>{deptOf(pr).name}</small>}</b>}
+                  <div className="bl" {...hold(m)}>
+                    <div className="bc">
+                      {m.reply_to && (
+                        <button className="quote" onClick={() => jump(m.reply_to)}>
+                          <b>{profiles[byId[m.reply_to]?.user_id]?.name ?? ''}</b>{snippet(byId[m.reply_to])}
+                        </button>
+                      )}
+                      {m.body && (parseLoc(m.body) ? (
+                        <button className="mloc" onClick={() => openUrl(parseLoc(m.body).url)}><span className="pin">📍</span><span><b>위치 공유</b><small>눌러서 지도 보기</small></span></button>
+                      ) : <p><Body text={m.body} names={names} myName={myName} /></p>)}
+                      {m.file_url && m.file_type?.startsWith('audio/') && <audio className="maud" controls preload="none" src={m.file_url} />}
+                      {isImg && <button className="mimg" onClick={() => setViewer(m)}><img src={m.file_url} alt={m.file_name} loading="lazy" /></button>}
+                      {m.file_url && !isImg && !m.file_type?.startsWith('audio/') && (
+                        <button className="mfile" onClick={() => openUrl(m.file_url)}><ClipIcon /><span><b>{m.file_name}</b><small>{sizeText(m.file_size)} · 열기</small></span></button>
+                      )}
+                      {m.event_id && (ev ? (
+                        <button className="evc" onClick={() => onOpenEvent(ev.date)}>
+                          <span className="d" style={{ background: ev.color }}>{pd(ev.date).getMonth() + 1}월<big>{pd(ev.date).getDate()}</big></span>
+                          <span><b>{ev.title}</b><small>{fmt(ev.date)} {ev.time || '종일'}{ev.memo ? ` · ${ev.memo}` : ''}</small></span>
+                        </button>
+                      ) : <p className="muted">삭제된 일정입니다</p>)}
+                    </div>
+                    <span className="meta">{n > 0 && <i>{n}</i>}{m.edited_at && <em>수정됨</em>}<time>{k ? `${fmt(dk)} ` : ''}{hm(m.created_at)}</time></span>
+                  </div>
+                  {grouped.length > 0 && (
+                    <div className="mrx">
+                      {grouped.map((g) => <button key={g.e} className={g.who.includes(me.id) ? 'on' : ''} onClick={() => actions.react(m.id, g.e)}>{g.e} {g.who.length}</button>)}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+      {(note || upload) && <p className="mnote">{note || `"${upload}" 올리는 중…`}</p>}
+      {reply && (
+        <div className="mreply"><ReplyIcon /><span><b>{profiles[reply.user_id]?.name}</b>에게 답장 · {snippet(reply)}</span>
+          <button className="x" aria-label="답장 취소" onClick={() => setReply(null)}>×</button></div>
+      )}
+      {suggest.length > 0 && (
+        <div className="msuggest">
+          {suggest.map((x) => <button key={x.id} type="button" onMouseDown={(e) => { e.preventDefault(); pickMention(x) }} onTouchEnd={(e) => { e.preventDefault(); pickMention(x) }}><Avatar p={x} small />{x.name}<small>{deptOf(x)?.name}</small></button>)}
+        </div>
+      )}
+      {canPost ? (
+        <>
+          <form className="comp-m" onSubmit={submit}>
+            <button type="button" className={`ib plus ${attach ? 'open' : ''}`} aria-label="사진·카메라·파일·위치·음성 보내기" onClick={() => { setAttach((x) => !x); setEmoji(false) }}><span>+</span></button>
+            <input ref={fileIn} type="file" multiple hidden onChange={(e) => { sendFiles([...e.target.files]); e.target.value = '' }} />
+            <input ref={albumIn} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { sendFiles([...e.target.files]); e.target.value = '' }} />
+            <input ref={camIn} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { sendFiles([...e.target.files]); e.target.value = '' }} />
+            <textarea
+              ref={ta} rows={1} value={text} placeholder="메시지 입력"
+              onChange={onType}
+              onFocus={() => { setEmoji(false); setTimeout(() => { stick.current = true; toEnd() }, 250) }}
+            />
+            <button type="button" className={`ib ${emoji ? 'on' : ''}`} aria-label="이모지" onClick={() => setEmoji((x) => !x)}><SmileIcon /></button>
+            {text.trim() || !navigator.mediaDevices
+              ? <button className="send" aria-label="보내기" disabled={!text.trim()}><SendIcon /></button>
+              : <button type="button" className="send mic" aria-label="음성 메시지 녹음" onClick={recStart}><MicIcon /></button>}
+          </form>
+          {rec && (
+            <div className="mrec">
+              <span className="dot" /><b>녹음 중 {Math.floor((Date.now() - rec.started) / 60000)}:{String(Math.floor((Date.now() - rec.started) / 1000) % 60).padStart(2, '0')}</b>
+              <button type="button" onClick={() => { rec.cancel(); setRec(null) }}>취소</button>
+              <button type="button" className="go" onClick={recSend}>보내기</button>
+            </div>
+          )}
+          {attach && (
+            <div className="mattach">
+              <button type="button" onClick={() => { setAttach(false); albumIn.current?.click() }}><i className="a1">🖼️</i>앨범</button>
+              <button type="button" onClick={() => { setAttach(false); camIn.current?.click() }}><i className="a2">📷</i>카메라</button>
+              <button type="button" onClick={() => { setAttach(false); fileIn.current?.click() }}><i className="a3">📎</i>파일</button>
+              <button type="button" onClick={shareLoc}><i className="a4">📍</i>위치</button>
+              <button type="button" onClick={recStart}><i className="a5">🎤</i>음성</button>
+              <button type="button" onClick={() => { setAttach(false); setDialog({ type: 'event' }) }}><i className="a6">📅</i>일정</button>
+            </div>
+          )}
+          {emoji && (
+            <div className="memoji">
+              {EMOJIS.map((em) => <button type="button" key={em} onClick={() => insertEmoji(em)}>{em}</button>)}
+              <button type="button" className="wide" onClick={() => { setEmoji(false); setDialog({ type: 'event' }) }}><CalIcon />일정 공유</button>
+            </div>
+          )}
+        </>
+      ) : <p className="locked-m">공지방은 경영지원부와 방을 만든 사람만 글을 쓸 수 있어요.</p>}
+
+      {viewer && (
+        <div className="mviewer" onClick={() => setViewer(null)}>
+          <img src={viewer.file_url} alt={viewer.file_name} />
+          <div className="vbar" onClick={(e) => e.stopPropagation()}>
+            <span>{profiles[viewer.user_id]?.name} · {hm(viewer.created_at)}</span>
+            <button onClick={() => openUrl(viewer.file_url)}>저장·공유</button>
+            <button onClick={() => setViewer(null)}>닫기</button>
+          </div>
+        </div>
+      )}
+
+      {menu && (
+        <div className="sheet-bg" onClick={() => setMenu(null)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="sh-rx">{REACTS.map((e) => <button key={e} onClick={() => { actions.react(menu.id, e); setMenu(null) }}>{e}</button>)}</div>
+            {canPost && <button onClick={() => { setReply(menu); setMenu(null); ta.current?.focus() }}>답장</button>}
+            {menu.body && <button onClick={() => { navigator.clipboard?.writeText(menu.body).then(() => flash('복사했어요.'), () => {}); setMenu(null) }}>복사</button>}
+            {menu.user_id === me.id && menu.body && <button onClick={() => { setEditing({ id: menu.id, text: menu.body }); setMenu(null) }}>수정</button>}
+            {menu.user_id === me.id && showReads && unreadIds(menu).length > 0 && (
+              <button onClick={() => { actions.nudge(unreadIds(menu), menu); setMenu(null); flash('안 읽은 사람들에게 다시 알렸어요.') }}>안 읽은 {unreadIds(menu).length}명에게 다시 알리기</button>
+            )}
+            {canManage && <button onClick={() => { actions.pin(menu.id); setMenu(null) }}>상단에 고정</button>}
+            {menu.user_id === me.id && <button className="danger" onClick={() => { actions.delMsg(menu.id); setMenu(null) }}>삭제</button>}
+            <button onClick={() => setMenu(null)}>닫기</button>
+          </div>
+        </div>
+      )}
+      {editing && (
+        <div className="sheet-bg" onClick={() => setEditing(null)}>
+          <form className="sheet req" onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => { e.preventDefault(); if (editing.text.trim()) actions.editMsg(editing.id, editing.text.trim()); setEditing(null) }}>
+            <b>메시지 수정</b>
+            <textarea className="f" rows={4} autoFocus value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })} />
+            <div className="acts"><button type="button" className="btn ghost" onClick={() => setEditing(null)}>취소</button><button className="btn">저장</button></div>
+          </form>
+        </div>
+      )}
+    </>
+  )
+}
+
+function Cal({ events, cats, profiles, me, isManager, calSel, setCalSel, setDialog, actions }) {
+  const T = today()
+  const S = calSel || T
+  const [month, setMonth] = useState(() => { const d = pd(S); return new Date(d.getFullYear(), d.getMonth(), 1) })
+  const [hidden, setHidden] = useState(() => new Set())
+  const [mineOnly, setMineOnly] = useState(false)
+  const shift = (n) => setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1))
+  const catOf = (e) => cats?.find((c) => c.id === e.category_id)
+  const colorOf = (e) => catOf(e)?.color || e.color
+  const visible = events.filter((e) => !hidden.has(e.category_id || 'none') &&
+    (!mineOnly || e.created_by === me.id || (e.attendees || []).includes(me.id)))
+  // 여러 날 일정은 날짜마다 펼친다
+  const byDay = {}
+  for (const e of visible) {
+    const end = e.end_date && e.end_date > e.date ? e.end_date : e.date
+    for (let d = pd(e.date), n = 0; ds(d) <= end && n < 62; d = addDays(d, 1), n++) (byDay[ds(d)] ||= []).push(e)
+  }
+  for (const k in byDay) byDay[k].sort((a, b) => (a.time ? 1 : 0) - (b.time ? 1 : 0) || (a.time || '').localeCompare(b.time || ''))
+  const start = addDays(month, -month.getDay())
+  const cells = []
+  for (let n = 0; n < 42; n++) {
+    const d = addDays(start, n)
+    if (n === 35 && d.getMonth() !== month.getMonth()) break
+    cells.push(d)
+  }
+  const pick = (k) => {
+    setCalSel(k)
+    const d = pd(k)
+    if (d.getMonth() !== month.getMonth()) setMonth(new Date(d.getFullYear(), d.getMonth(), 1))
+  }
+  const toggle = (id) => setHidden((h) => { const n = new Set(h); n.has(id) ? n.delete(id) : n.add(id); return n })
+  const list = byDay[S] || []
+  const sx = useRef(null)
+  const press = useRef(null)
+  return (
+    <>
+      <Top title={`${month.getFullYear()}년 ${month.getMonth() + 1}월`}>
+        <button className="ib" aria-label="이전 달" onClick={() => shift(-1)}>‹</button>
+        <button className="today-b" onClick={() => { const n = new Date(); setMonth(new Date(n.getFullYear(), n.getMonth(), 1)); setCalSel(T) }}>오늘</button>
+        <button className="ib" aria-label="다음 달" onClick={() => shift(1)}>›</button>
+      </Top>
+      <div className="chips">
+        <button className={mineOnly ? 'on' : ''} onClick={() => setMineOnly((x) => !x)}>내 일정만</button>
+        {cats?.map((c) => (
+          <button key={c.id} className={hidden.has(c.id) ? 'off' : ''} style={{ '--c': c.color }}
+            onClick={() => toggle(c.id)}
+            onTouchStart={() => { if (c.created_by === me.id || isManager) press.current = setTimeout(() => { navigator.vibrate?.(15); setDialog({ type: 'cat', cat: c }) }, 500) }}
+            onTouchEnd={() => clearTimeout(press.current)} onTouchMove={() => clearTimeout(press.current)}>
+            <i />{c.name}
+          </button>
+        ))}
+        {cats && <button className="add" onClick={() => setDialog({ type: 'cat' })}>+ 분류</button>}
+      </div>
+      <div className="scroll">
+        <div className="mgrid"
+          onTouchStart={(e) => { sx.current = e.touches[0].clientX }}
+          onTouchEnd={(e) => { const dx = e.changedTouches[0].clientX - (sx.current ?? 0); if (Math.abs(dx) > 60) shift(dx < 0 ? 1 : -1); sx.current = null }}>
+          {WD.map((w, n) => <span key={w} className={`w ${n === 0 ? 'red' : n === 6 ? 'blue' : ''}`}>{w}</span>)}
+          {cells.map((d) => {
+            const k = ds(d), es = byDay[k] || []
+            return (
+              <button key={k} className={`c ${d.getMonth() !== month.getMonth() ? 'out' : ''} ${k === T ? 'today' : ''} ${k === S ? 'sel' : ''} ${dayKind(k)}`}
+                onClick={() => pick(k)} aria-label={`${fmt(k)}${holidayOf(k) ? ' ' + holidayOf(k) : ''} 일정 ${es.length}건`}>
+                <span className="num">{d.getDate()}</span>
+                {holidayOf(k) && <span className="hol">{holidayOf(k)}</span>}
+                {es.slice(0, 3).map((e) => {
+                  const multi = e.end_date && e.end_date > e.date
+                  return <span key={e.id} className={`eb ${multi || !e.time ? 'bar' : ''}`} style={{ '--c': colorOf(e) }}>{multi && k !== e.date && d.getDay() !== 0 ? ' ' : e.title}</span>
+                })}
+                {es.length > 3 && <span className="more">+{es.length - 3}</span>}
+              </button>
+            )
+          })}
+        </div>
+        <div className="dayl">
+          <h3 className={dayKind(S)}>{fmt(S)}{S === T ? ' · 오늘' : ''}{holidayOf(S) ? ` · ${holidayOf(S)}` : ''}</h3>
+          {list.length ? list.map((e) => {
+            const c = catOf(e)
+            const mine = e.created_by === me.id
+            return (
+              <div className="li" key={e.id} onClick={() => mine && setDialog({ type: 'event', ev: e })}>
+                <i style={{ background: colorOf(e) }} />
+                <div className="lib">
+                  <b>{e.title}</b>
+                  <small>
+                    {e.end_date && e.end_date > e.date ? `${fmt(e.date)} ~ ${fmt(e.end_date)} · ` : ''}
+                    {e.time ? `${e.time}${e.end_time ? ' ~ ' + e.end_time : ''}` : '종일'}{c ? ` · ${c.name}` : ''}
+                  </small>
+                  {e.location && <small>장소 {e.location}</small>}
+                  {e.memo && <small>{e.memo}</small>}
+                  {(e.attendees || []).length > 0 && <div className="att">{e.attendees.map((u) => profiles[u] && <Avatar key={u} p={profiles[u]} small />)}</div>}
+                  <small>등록 {profiles[e.created_by]?.name ?? ''}{mine ? ' · 눌러서 수정' : ''}</small>
+                </div>
+                {mine && <button className="x" aria-label="일정 삭제" onClick={(x) => { x.stopPropagation(); actions.delEvent(e.id) }}>×</button>}
+              </div>
+            )
+          }) : <p className="empty">등록된 일정이 없어요.</p>}
+        </div>
+      </div>
+      <button className="fab" aria-label="일정 등록" onClick={() => setDialog({ type: 'event', date: S })}><PlusIcon /></button>
+    </>
+  )
+}
+
+function Tasks({ me, tasks, profiles, actions, setDialog }) {
+  const [seg, setSeg] = useState('mine')
+  const [, tick] = useState(0)
+  useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 60000); return () => clearInterval(t) }, [])
+  const at = (t) => parseTask(t).dueAt?.getTime() ?? Infinity
+  const sort = (a, b) => a.done - b.done || at(a) - at(b)
+  const mine = tasks.filter((t) => t.assignee === me.id).sort(sort)
+  const given = tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id).sort(sort)
+  const list = seg === 'mine' ? mine : given
+  return (
+    <>
+      <Top title="업무" />
+      <div className="seg" role="tablist">
+        <button role="tab" aria-selected={seg === 'mine'} className={seg === 'mine' ? 'on' : ''} onClick={() => setSeg('mine')}>내 업무 {mine.filter((t) => !t.done).length}</button>
+        <button role="tab" aria-selected={seg === 'given'} className={seg === 'given' ? 'on' : ''} onClick={() => setSeg('given')}>내가 지시한 업무 {given.filter((t) => !t.done).length}</button>
+      </div>
+      <div className="scroll">
+        {!list.length && <p className="empty pad">{seg === 'mine' ? '맡은 업무가 없어요' : '지시한 업무가 없어요'}</p>}
+        {list.map((t) => {
+          const pt = parseTask(t)
+          const lv = urgency(t)
+          const who = seg === 'mine' ? (t.created_by !== me.id ? `${profiles[t.created_by]?.name ?? ''} 지시` : '') : `담당 ${profiles[t.assignee]?.name ?? ''}`
+          return (
+            <div key={t.id} className={`mtask ${t.done ? 'done' : ''} ${lv || ''}`}>
+              <span>
+                {pt.urgent && !t.done && <em className="urg">긴급</em>}{pt.title}
+                {pt.memo && <small className="desc">{pt.memo}</small>}
+                <small className={lv ? 'late' : ''}>
+                  {pt.status === 'wait' ? '수락 대기 · ' : pt.status === 'done' ? (pt.checked ? '확인됨 · ' : '완료 · ') : pt.rework ? '보완 요청 · ' : ''}
+                  {[who, dueLabel(t)].filter(Boolean).join(' · ')}
+                </small>
+                <span className="tacts">
+                  {seg === 'mine' && pt.status === 'wait' && <button className="ta pri" onClick={() => actions.taskAction('accept', t)}>수락</button>}
+                  {seg === 'mine' && pt.status === 'doing' && <button className="ta pri" onClick={() => actions.taskAction('done', t)}>완료</button>}
+                  {seg === 'mine' && pt.status === 'done' && <button className="ta" onClick={() => actions.taskAction('undo', t)}>되돌리기</button>}
+                  {seg === 'given' && pt.status === 'done' && !pt.checked && <>
+                    <button className="ta pri" onClick={() => actions.taskAction('check', t)}>확인</button>
+                    <button className="ta" onClick={() => actions.taskAction('rework', t)}>보완 요청</button>
+                  </>}
+                </span>
+              </span>
+              <button className="x" aria-label="업무 삭제" onClick={() => actions.delTask(t.id)}>×</button>
+            </div>
+          )
+        })}
+      </div>
+      <button className="fab" aria-label="업무 추가" onClick={() => setDialog({ type: 'task' })}><PlusIcon /></button>
+    </>
+  )
+}
+
+function More({ me, profiles, rooms, update, theme, toggleTheme, online, onlineDev, setDialog, onDm }) {
+  const [ver, setVer] = useState('')
+  const [checking, setChecking] = useState('')
+  const [notif, setNotif] = useState(null)
+  const [who, setWho] = useState(null) // 누른 사람: 업무 지시 / 1:1 대화
+  const [req, setReq] = useState(null) // 업데이트 요청 글
+  // PC 상단 막대와 같은 방식: '업데이트 요구사항' 전체방에 "[업데이트 요청] ..." 으로 남긴다
+  const sendRequest = async () => {
+    const text = req?.trim()
+    if (!text) return
+    setReq(null)
+    let room = rooms.find((r) => r.name === REQUEST_ROOM && r.type === 'open')
+    if (!room) {
+      const { data, error } = await supabase.from('rooms')
+        .insert({ name: REQUEST_ROOM, type: 'open', description: '큐엠톡 개선 요청을 남겨 주세요', created_by: me.id }).select().single()
+      if (error) return setChecking('요청을 보내지 못했어요: ' + error.message)
+      room = data
+    }
+    const { error } = await supabase.from('messages').insert({ room_id: room.id, user_id: me.id, body: `[업데이트 요청] ${text}` })
+    setChecking(error ? '요청을 보내지 못했어요: ' + error.message : '요청을 보냈어요. 정리해서 반영할게요.')
+  }
+  useEffect(() => { appVersion().then(setVer); if (isAndroid) askNotifyPermission().then(setNotif) }, [])
+  const my = profiles[me.id]
+  const people = Object.values(profiles).filter((x) => x.id !== me.id && online?.has(x.id) && deptOf(x)).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
+  const check = async () => {
+    setChecking('확인 중…')
+    if (canAutoUpdate) {
+      const r = await autoUpdate({ onApk: () => installApk() }).catch(() => 'err')
+      if (r === 'err' || r == null && !navigator.onLine) return setChecking('확인하지 못했어요. 인터넷 연결을 확인해 주세요.')
+      if (r === 'ui') { setChecking('새 화면으로 바꾸는 중…'); return applyUi() }
+      if (r === 'apk') return setChecking('새 버전을 받는 중이에요. 설치 창이 뜨면 설치를 눌러 주세요.')
+      return setChecking('최신 버전이에요.')
+    }
+    const next = await latestVersion()
+    if (!next) return setChecking('확인하지 못했어요. 인터넷 연결을 확인해 주세요.')
+    if (newer(next, ver)) { setChecking(''); openUrl(APK_URL) } else setChecking('최신 버전이에요.')
+  }
+  const share = async () => {
+    try {
+      if (navigator.share) await navigator.share({ title: '큐엠톡 설치', url: APK_URL })
+      else { await navigator.clipboard.writeText(APK_URL); setChecking('설치 링크를 복사했어요.') }
+    } catch {}
+  }
+  return (
+    <>
+      <Top title="더보기" />
+      <div className="scroll">
+        <button className="mprof" onClick={() => setDialog({ type: 'profile' })}>
+          <Avatar p={my} online />
+          <div><b>{my?.name ?? ''}</b><small>{deptOf(my)?.name ?? ''} · 눌러서 사진 바꾸기</small></div>
+          <img src={mark} alt="QM" />
+        </button>
+        {people.length > 0 && <>
+          <h2 className="gh">접속 중 {people.length}명</h2>
+          <div className="onl">
+            {people.map((x) => (
+              <button key={x.id} onClick={() => setWho(x)} aria-label={`${x.name}님에게 업무 지시 또는 1:1 대화`}>
+                <Avatar p={x} online /><span>{x.name}</span><DevTag d={onlineDev?.[x.id]} />
+              </button>
+            ))}
+          </div>
+        </>}
+        <div className="menu-l">
+          {update && <button className="hl" onClick={() => (update.apk ? installApk() : openUrl(APK_URL))}>새 버전 설치하기<small>{update.apk ? '앱이 직접 받아서 설치 창을 띄워요' : `지금 ${update.cur} → ${update.next}`}</small></button>}
+          <button className="tg" onClick={toggleTheme}>{theme === 'light' ? <SunIcon /> : <MoonIcon />}화면 모드<small>{{ gray: '짙은 회색', light: '밝은 화면', dark: '어두운 화면' }[theme] || theme} · 눌러서 바꾸기</small></button>
+          <button onClick={() => setReq('')}>업데이트 요청하기<small>바꾸고 싶은 점, 있었으면 하는 기능을 보내 주세요</small></button>
+          {isAndroid && <button onClick={async () => { if (!(await widget.pin())) alert('홈 화면을 길게 누르고 위젯 > 큐엠톡 에서 추가해 주세요.') }}>홈 화면에 일정 위젯 추가<small>오늘부터 2주 일정과 내 업무를 홈 화면에서 바로 봐요</small></button>}
+          <button onClick={check}>업데이트 확인<small>버전 {ver}{__UI_BUILD__ ? `.${String(__UI_BUILD__).slice(-5)}` : ''}{canAutoUpdate ? ' · 자동 업데이트 켜짐' : ''}{checking && ` · ${checking}`}</small></button>
+          {isAndroid && <div className="it">알림<small>{notif == null ? '' : notif ? '켜짐 · 앱을 쓰는 동안과 쓰고 나서 한동안 새 메시지를 알려줘요' : '꺼짐 · 휴대폰 설정 > 앱 > 큐엠톡 > 알림에서 켜 주세요'}</small></div>}
+          <button onClick={share}>동료에게 설치 링크 보내기<small>{APK_URL.replace('https://', '')}</small></button>
+          <button className="out" onClick={() => supabase.auth.signOut()}>로그아웃</button>
+        </div>
+      </div>
+      {req != null && (
+        <div className="sheet-bg" onClick={() => setReq(null)}>
+          <form className="sheet req" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); sendRequest() }}>
+            <b>업데이트 요청하기</b>
+            <textarea className="f" rows={5} autoFocus maxLength={1000} value={req} onChange={(e) => setReq(e.target.value)} placeholder="예: 캘린더에서 현장별로 색을 따로 보고 싶어요" />
+            <div className="acts"><button type="button" className="btn ghost" onClick={() => setReq(null)}>취소</button><button className="btn" disabled={!req.trim()}>보내기</button></div>
+          </form>
+        </div>
+      )}
+      {who && (
+        <div className="sheet-bg" onClick={() => setWho(null)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="sh-h"><Avatar p={who} online /><b>{who.name}</b><small>{deptOf(who)?.name}</small></div>
+            <button onClick={() => { setDialog({ type: 'task', assignee: who.id }); setWho(null) }}>업무 지시하기</button>
+            <button onClick={() => { onDm(who.id); setWho(null) }}>1:1 대화</button>
+            <button onClick={() => { setDialog({ type: 'call', to: who.id }); setWho(null) }}>부르기 (사장실·회의실로 오라고 알리기)</button>
+            <button onClick={() => setWho(null)}>닫기</button>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}

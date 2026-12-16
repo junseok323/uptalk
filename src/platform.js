@@ -1,0 +1,147 @@
+// 실행 환경별 기능 모음: Windows 앱(Electron), 안드로이드 앱(Capacitor), 그냥 브라우저
+import { Capacitor, registerPlugin } from '@capacitor/core'
+import { LocalNotifications } from '@capacitor/local-notifications'
+import { App as CapApp } from '@capacitor/app'
+import { Browser } from '@capacitor/browser'
+import { desktop } from './util.js'
+
+export const isAndroid = Capacitor.getPlatform() === 'android'
+export const REPO = 'junseok323/uptalk'
+// 안드로이드 앱은 고정 프리릴리스 'android' 에 올린다 (PC 자동 업데이트의 '최신 릴리스'와 섞이지 않게)
+export const APK_URL = `https://github.com/${REPO}/releases/download/android/uptalk.apk`
+
+// 카톡처럼 보이는 메시지 알림 (android/.../QmNotifyPlugin.java)
+const QmNotify = isAndroid ? registerPlugin('QmNotify') : null
+// 그 방을 보면 알림창에 쌓인 그 방 알림을 지운다
+export const clearRoomNotify = (roomId) => QmNotify?.clear({ roomId: String(roomId) }).catch(() => {})
+// 알림의 답장/읽음 버튼: fn('reply'|'read', { roomId, text })
+export function onNotifyAction(fn) {
+  if (!QmNotify) return () => {}
+  const hs = ['reply', 'read'].map((t) => QmNotify.addListener(t, (d) => fn(t, d)))
+  return () => hs.forEach((h) => h.then((x) => x.remove()))
+}
+
+let notifId = 1
+let notifReady = null
+// 안드로이드 13 이상은 알림 권한을 한 번 물어본다
+export function askNotifyPermission() {
+  if (!isAndroid) return Promise.resolve(false)
+  notifReady ||= LocalNotifications.checkPermissions()
+    .then((p) => (p.display === 'granted' ? p : LocalNotifications.requestPermissions()))
+    .then((p) => p.display === 'granted')
+    .then(async (ok) => {
+      if (ok) {
+        await LocalNotifications.createChannel({
+          id: 'chat', name: '채팅·업무 알림', importance: 5, visibility: 1, vibration: true, lights: true, lightColor: '#FFC000'
+        }).catch(() => {})
+      }
+      return ok
+    })
+    .catch(() => false)
+  return notifReady
+}
+
+// n: { title, body, roomId?, view?, initial?, color?, ink? } (PC 알림 팝업과 같은 형식)
+export async function notify(n) {
+  if (desktop) return desktop.notify(n)
+  if (!isAndroid) return
+  if (!(await askNotifyPermission())) return
+  if (QmNotify) {
+    return QmNotify.show({
+      title: String(n.title || '큐엠톡').slice(0, 80), body: String(n.body || '').slice(0, 300),
+      sender: n.sender || '', text: String(n.text ?? n.body ?? '').slice(0, 300),
+      roomId: n.roomId ? String(n.roomId) : '', view: n.view || '', initial: n.initial || '', color: n.color || '', ink: n.ink || ''
+    }).catch(() => {})
+  }
+  notifId = (notifId % 100000) + 1
+  const extra = { roomId: n.roomId || null, view: n.view || null }
+  await LocalNotifications.schedule({
+    notifications: [{ id: notifId, title: String(n.title || '큐엠톡').slice(0, 80), body: String(n.body || '').slice(0, 200), channelId: 'chat', extra, group: 'uptalk' }]
+  }).catch(() => {})
+}
+
+export function onNotifyTap(cb) {
+  if (!isAndroid) return () => {}
+  const h = LocalNotifications.addListener('localNotificationActionPerformed', (a) => cb(a.notification?.extra || {}))
+  return () => { h.then((x) => x.remove()) }
+}
+
+export async function appVersion() {
+  if (desktop) return desktop.version()
+  if (isAndroid) return (await CapApp.getInfo()).version
+  return __APP_VERSION__
+}
+
+// 'android' 릴리스에 올라간 앱 버전 (예: '0.6.7'). 제목이 "큐엠톡 안드로이드 v0.6.7". 실패하면 null
+export async function latestVersion() {
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO}/releases/tags/android`, { headers: { Accept: 'application/vnd.github+json' } })
+    if (!r.ok) return null
+    const j = await r.json()
+    if (!j.assets?.some((a) => a.name === 'uptalk.apk')) return null
+    return (j.name || '').match(/(\d+\.\d+\.\d+)/)?.[1] || null
+  } catch { return null }
+}
+
+export const newer = (a, b) => {
+  const x = a.split('.').map(Number), y = b.split('.').map(Number)
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0)
+  return false
+}
+
+export const openUrl = (url) => (isAndroid ? Browser.open({ url }) : window.open(url, '_blank'))
+
+export { CapApp }
+
+// 앱이 화면에 떠 있는지 (안드로이드는 백그라운드로 가도 hasFocus 가 true 로 남는 경우가 있다)
+let active = true
+if (isAndroid) CapApp.addListener('appStateChange', (s) => { active = s.isActive })
+export const onScreen = () => (isAndroid ? active && document.visibilityState === 'visible' : document.hasFocus())
+
+// 홈 화면 캘린더 위젯 (안드로이드 전용, android/.../QmWidgetPlugin.java)
+const QmWidget = isAndroid ? registerPlugin('QmWidget') : null
+export const widget = {
+  update: (data) => QmWidget?.update({ data: JSON.stringify(data) }).catch(() => {}),
+  status: () => (QmWidget ? QmWidget.status().catch(() => null) : Promise.resolve(null)),
+  pin: () => (QmWidget ? QmWidget.pin().then((r) => r?.ok).catch(() => false) : Promise.resolve(false))
+}
+// 위젯을 누르면 qmtalk://cal/2026-12-16 같은 주소로 앱이 열린다
+export function onAppLink(fn) {
+  if (!isAndroid) return () => {}
+  CapApp.getLaunchUrl().then((r) => r?.url && fn(r.url)).catch(() => {})
+  const h = CapApp.addListener('appUrlOpen', (e) => fn(e.url))
+  return () => h.then((x) => x.remove())
+}
+
+// 자동 업데이트 (android/.../QmUpdatePlugin.java)
+// 'android' 릴리스의 파일 이름으로 판단한다:
+//   ui-<빌드>-n<필요 네이티브>.html : 새 화면 (재설치 없이 바꿔 끼움)
+//   native-<N>.txt                   : 올라간 APK 의 네이티브 단계. 내 것보다 높으면 APK 를 받아 설치 창을 띄운다
+const QmUpdate = isAndroid ? registerPlugin('QmUpdate') : null
+export const canAutoUpdate = !!QmUpdate
+let fetched = 0, apkAsked = false, uiPending = false
+export async function autoUpdate({ onApk } = {}) {
+  if (!QmUpdate) return null
+  const info = await QmUpdate.info().catch(() => null)
+  if (!info) return null
+  const r = await fetch(`https://api.github.com/repos/${REPO}/releases/tags/android`, { headers: { Accept: 'application/vnd.github+json' } }).catch(() => null)
+  if (!r?.ok) return null
+  const assets = (await r.json()).assets || []
+  const apkN = Math.max(0, ...assets.map((a) => +(a.name.match(/^native-(\d+)\.txt$/)?.[1] || 0)))
+  if (apkN > info.native) {
+    // 앱 본체가 바뀜: APK 를 받아 설치 창 (켤 때마다 한 번)
+    if (!apkAsked) { apkAsked = true; onApk?.() }
+    return 'apk'
+  }
+  const have = Math.max(info.uiBuild || 0, __UI_BUILD__, fetched)
+  const ui = assets.map((a) => { const m = a.name.match(/^ui-(\d+)-n(\d+)\.html$/); return m && { url: a.browser_download_url, build: +m[1], need: +m[2] } })
+    .filter((x) => x && x.build > have && x.need <= info.native).sort((a, b) => b.build - a.build)[0]
+  if (!ui) return uiPending ? 'ui' : null
+  await QmUpdate.fetchUi({ url: ui.url, build: ui.build })
+  fetched = ui.build; uiPending = true
+  return 'ui'
+}
+// 받아 둔 새 화면으로 바꾼다 (화면이 새로고침된다. 앱이 뒤로 갔을 때 부른다)
+export const applyUi = () => { if (uiPending) { uiPending = false; return QmUpdate?.apply() } }
+export const uiReady = () => QmUpdate?.ready().catch(() => {})
+export const installApk = () => QmUpdate?.installApk({ url: APK_URL })

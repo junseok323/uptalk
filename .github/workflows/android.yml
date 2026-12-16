@@ -1,0 +1,111 @@
+name: 안드로이드 앱(APK) 만들기
+
+# main 에서 package.json 의 version 이 바뀌면 Windows 설치 파일과 함께 APK 도 같은 릴리스에 올린다.
+# claude/* 브랜치에 push 하면 시험용 APK 만 만들어 Actions 결과물(artifact)로 남긴다.
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['package.json', 'index.html', 'vite.config.js', 'android/**', 'src/**', 'capacitor.config.json', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      IS_RELEASE: ${{ github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      # main 에서는 version 이 바뀐 push 일 때만 새로 만든다 (화면 코드만 바뀐 push 는 건너뜀)
+      - name: 새 버전인지 확인
+        id: ver
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "v=$V" >> "$GITHUB_OUTPUT"
+          # 화면 자동 업데이트 순서 번호 = 커밋 시각
+          echo "UI_BUILD=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+          # 이 화면이 필요로 하는 앱 본체(네이티브) 단계. 없으면(안드로이드 코드가 없는 main) 화면을 올리지 않는다
+          N=$(grep -oP 'int NATIVE = \K\d+' android/app/src/main/java/com/qm/uptalk/QmUpdatePlugin.java 2>/dev/null || true)
+          echo "NATIVE=$N" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v4
+        if: steps.ver.outputs.skip != 'true'
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        if: steps.ver.outputs.skip != 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: 화면 빌드
+        if: steps.ver.outputs.skip != 'true'
+        run: |
+          npm ci
+          npx vite build
+          cp dist/index.html "$RUNNER_TEMP/ui.html"
+          npx cap sync android
+
+      # 서명: 저장소 비밀값 ANDROID_KEYSTORE_BASE64 가 있으면 여기서 서명해 바로 올린다.
+      # 없으면 서명 안 된 APK 를 'android-unsigned' 프리릴리스에 올리고, 보관 중인 키로 따로 서명해서 'android' 릴리스에 올린다.
+      - name: 서명 키 준비
+        if: steps.ver.outputs.skip != 'true'
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/uptalk.jks"
+            echo "UPTALK_KEYSTORE=$RUNNER_TEMP/uptalk.jks" >> "$GITHUB_ENV"
+            echo "UPTALK_KEYSTORE_PASSWORD=$KS_PW" >> "$GITHUB_ENV"
+            echo "SIGNED=true" >> "$GITHUB_ENV"
+          fi
+
+      - name: APK 빌드
+        if: steps.ver.outputs.skip != 'true'
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+          ls app/build/outputs/apk/release/
+          if [ "$SIGNED" = true ]; then cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/uptalk.apk"
+          else cp app/build/outputs/apk/release/app-release-unsigned.apk "$GITHUB_WORKSPACE/uptalk-unsigned.apk"; fi
+
+      # 휴대폰 화면 자동 업데이트: main 에 화면 코드가 바뀔 때마다 새 화면 한 파일을 올린다.
+      # 앱은 ui-<빌드>-n<필요 네이티브>.html 를 보고 재설치 없이 바꿔 끼운다.
+      - name: 휴대폰 화면 자동 업데이트 파일 올리기
+        if: steps.ver.outputs.skip != 'true' && env.IS_RELEASE == 'true' && env.NATIVE != ''
+        run: |
+          NAME="ui-${UI_BUILD}-n${NATIVE}.html"
+          cp "$RUNNER_TEMP/ui.html" "$NAME"
+          gh release upload android "$NAME" --clobber
+          # 예전 화면 파일 정리 (최근 3개만 남김)
+          gh release view android --json assets --jq '.assets[].name' | grep -E '^ui-[0-9]+-n[0-9]+\.html$' | sort -t- -k2 -n | head -n -3 | while read -r a; do gh release delete-asset android "$a" -y; done
+
+      - name: 서명된 APK 를 'android' 릴리스에 올리기 (직원 폰은 여기서 받고 업데이트한다)
+        if: steps.ver.outputs.skip != 'true' && env.IS_RELEASE == 'true' && env.SIGNED == 'true'
+        run: |
+          V="${{ steps.ver.outputs.v }}"
+          gh release view android >/dev/null 2>&1 || gh release create android --prerelease --title "큐엠톡 안드로이드 v$V" --notes "큐엠톡 안드로이드 앱"
+          gh release upload android uptalk.apk --clobber
+          gh release edit android --title "큐엠톡 안드로이드 v$V"
+
+      - name: 서명 전 APK 보관 (android-unsigned)
+        if: steps.ver.outputs.skip != 'true' && env.SIGNED != 'true'
+        run: |
+          V="${{ steps.ver.outputs.v }}"
+          echo "$V ${{ github.sha }}" > unsigned-version.txt
+          gh release view android-unsigned >/dev/null 2>&1 || gh release create android-unsigned --prerelease --title "서명 전 APK (직원용 아님)" --notes "서명 전 빌드. 설치용이 아닙니다."
+          gh release upload android-unsigned uptalk-unsigned.apk unsigned-version.txt --clobber

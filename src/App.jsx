@@ -9,6 +9,8 @@ import Calendar from './Calendar.jsx'
 import RoomPanel from './RoomPanel.jsx'
 import { teamOf, TaskDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog } from './Dialogs.jsx'
 import UpdateBar from './UpdateBar.jsx'
+import Mobile, { useMobile } from './mobile/Mobile.jsx'
+import { notify, onScreen, isAndroid, clearRoomNotify, onNotifyAction } from './platform.js'
 import TopBar, { WindowButton } from './TopBar.jsx'
 import WhatsNew from './WhatsNew.jsx'
 import { UI_VERSION } from './changelog.js'
@@ -53,7 +55,9 @@ function Workspace({ me }) {
   const [panel, setPanel] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [error, setError] = useState('')
+  const mobile = useMobile()
   const [online, setOnline] = useState(new Set())
+  const [onlineDev, setOnlineDev] = useState({}) // userId -> Set('pc'|'m')
   const [version, setVersion] = useState('')
   useEffect(() => { setVersion(UI_VERSION) }, [])
 
@@ -140,6 +144,7 @@ function Workspace({ me }) {
   const markRead = useCallback(async (rid) => {
     if (!rid) return
     setUnread((u) => (u[rid] ? { ...u, [rid]: 0 } : u))
+    clearRoomNotify(rid)
     await supabase.from('room_members').update({ last_read_at: new Date().toISOString() })
       .eq('room_id', rid).eq('user_id', me.id)
   }, [me.id])
@@ -154,7 +159,7 @@ function Workspace({ me }) {
         })
         if (m.user_id === me.id) return
         const { view, roomId, profiles, rooms } = live.current
-        const looking = view === 'chat' && roomId === m.room_id && document.hasFocus()
+        const looking = view === 'chat' && roomId === m.room_id && onScreen()
         if (looking) { markRead(m.room_id); return }
         setUnread((u) => ({ ...u, [m.room_id]: (u[m.room_id] || 0) + 1 }))
         // 나와 관련된 톡만 우측 하단 팝업: 1:1, 내가 속한 프로젝트방, 공지, 나를 @언급, 내 글에 답장
@@ -162,16 +167,18 @@ function Workspace({ me }) {
         const myName = profiles[me.id]?.name
         const mentioned = myName && m.body?.includes('@' + myName)
         const repliedToMe = m.reply_to && Object.values(live.current.msgs || {}).flat().some((x) => x.id === m.reply_to && x.user_id === me.id)
-        if (!(room && ['dm', 'project', 'notice'].includes(room.type)) && !mentioned && !repliedToMe) return
+        // 휴대폰 앱은 카톡처럼 모든 방의 새 메시지를 알린다. PC 는 1:1·프로젝트·공지와 나를 부른 메시지만
+        if (!isAndroid && !(room && ['dm', 'project', 'notice'].includes(room.type)) && !mentioned && !repliedToMe) return
         if (room?.type === 'notice' && desktop?.showNotice) return // 공지는 [읽음] 창으로 따로 띄운다
         const p = profiles[m.user_id]
         const d = deptOf(p)
         const where = room?.type === 'dm' ? '' : room?.type === 'notice' ? ` · [공지] ${room.name}` : ` · ${room?.name ?? ''}`
         const what = m.body || (m.file_type?.startsWith('image/') ? '사진을 보냈어요' : m.file_name ? `파일: ${m.file_name}` : m.event_id ? '일정을 공유했어요' : '')
-        desktop?.notify({
+        notify({
           title: room?.type === 'dm' ? `${p?.name || ''} (1:1)` : room?.type === 'notice' ? `[공지] ${room.name}` : room?.name || '큐엠톡',
           body: `${p?.name || ''}: ` + (mentioned ? '(나를 언급) ' : repliedToMe ? '(답장) ' : '') + what,
-          roomId: m.room_id, initial: (p?.name || 'Q')[0], color: d?.color, ink: d?.ink
+          roomId: m.room_id, initial: (p?.name || 'Q')[0], color: d?.color, ink: d?.ink,
+          sender: p?.name || '', text: (mentioned ? '(나를 언급) ' : repliedToMe ? '(답장) ' : '') + what
         })
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' }, ({ new: m }) => {
@@ -214,7 +221,7 @@ function Workspace({ me }) {
           const who = live.current.profiles[p.new.created_by]?.name || '동료'
           const p2 = live.current.profiles[p.new.created_by], d2 = deptOf(p2)
           const pt = parseTask(p.new)
-          desktop?.notify({ title: `${who}님이 ${pt.urgent ? '긴급 ' : ''}업무를 지시했어요`, body: pt.title + (pt.dueAt ? ` (${dueLabel(p.new)})` : ''), initial: pt.urgent ? '!' : (who || 'Q')[0], color: pt.urgent ? '#d93025' : d2?.color, ink: pt.urgent ? '#fff' : d2?.ink })
+          notify({ title: `${who}님이 ${pt.urgent ? '긴급 ' : ''}업무를 지시했어요`, body: pt.title + (pt.dueAt ? ` (${dueLabel(p.new)})` : ''), initial: pt.urgent ? '!' : (who || 'Q')[0], color: pt.urgent ? '#d93025' : d2?.color, ink: pt.urgent ? '#fff' : d2?.ink, view: 'tasks' })
         }
         // 업무 상태 변화 알림: 수락·완료(지시한 사람에게), 보완 요청(담당자에게)
         if (p.eventType === 'UPDATE') {
@@ -223,11 +230,11 @@ function Workspace({ me }) {
           const a = parseTask(old), b = parseTask(p.new)
           const name = (id) => live.current.profiles[id]?.name || '동료'
           if (p.new.created_by === me.id && p.new.assignee !== me.id) {
-            if (a.status === 'wait' && b.status !== 'wait') desktop?.notify({ title: `${name(p.new.assignee)}님이 업무를 수락했어요`, body: b.title, initial: '✓' })
-            if (!old.done && p.new.done) desktop?.notify({ title: `${name(p.new.assignee)}님이 업무를 끝냈어요`, body: `${b.title} · 확인해 주세요`, initial: '✓' })
+            if (a.status === 'wait' && b.status !== 'wait') notify({ title: `${name(p.new.assignee)}님이 업무를 수락했어요`, body: b.title, initial: '✓' })
+            if (!old.done && p.new.done) notify({ title: `${name(p.new.assignee)}님이 업무를 끝냈어요`, body: `${b.title} · 확인해 주세요`, initial: '✓' })
           }
           if (p.new.assignee === me.id && p.new.created_by !== me.id && !a.rework && b.rework) {
-            desktop?.notify({ title: `${name(p.new.created_by)}님이 보완을 요청했어요`, body: b.title, initial: '!', color: '#d93025', ink: '#fff' })
+            notify({ title: `${name(p.new.created_by)}님이 보완을 요청했어요`, body: b.title, initial: '!', color: '#d93025', ink: '#fff' })
           }
         }
       })
@@ -254,28 +261,44 @@ function Workspace({ me }) {
       ch = null
       if (old) supabase.removeChannel(old)
       const c = ch = supabase.channel('online', { config: { presence: { key: me.id } } })
-      const sync = () => setOnline(new Set([me.id, ...Object.values(c.presenceState()).flat().map((x) => x.user_id)]))
+      const sync = () => {
+        const all = Object.values(c.presenceState()).flat()
+        setOnline(new Set([me.id, ...all.map((x) => x.user_id)]))
+        // 사람별 접속 기기: 'pc' | 'm' (둘 다면 둘 다)
+        const dev = {}
+        for (const x of all) (dev[x.user_id] ||= new Set()).add(x.dev || 'pc')
+        setOnlineDev(dev)
+      }
       c.on('presence', { event: 'sync' }, sync)
         .subscribe((s) => {
           if (c !== ch) return // 예전 연결의 알림은 무시
-          if (s === 'SUBSCRIBED') c.track({ user_id: me.id, at: new Date().toISOString() })
+          if (s === 'SUBSCRIBED') c.track({ user_id: me.id, at: new Date().toISOString(), dev: isAndroid ? 'm' : 'pc' })
           if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED') { clearTimeout(retry); retry = setTimeout(join, 5000) }
         })
     }
     setOnline((o) => new Set([...o, me.id]))
     join()
     const wake = () => { if (ch?.state !== 'joined') join() }
-    window.addEventListener('focus', wake); window.addEventListener('online', wake)
-    const i = setInterval(wake, 60000)
-    return () => { dead = true; clearTimeout(retry); clearInterval(i); window.removeEventListener('focus', wake); window.removeEventListener('online', wake); if (ch) supabase.removeChannel(ch) }
+    const vis = () => { if (document.visibilityState === 'visible') wake() }
+    window.addEventListener('focus', wake); window.addEventListener('online', wake); document.addEventListener('visibilitychange', vis)
+    const i = setInterval(wake, isAndroid ? 20000 : 60000)
+    return () => { dead = true; clearTimeout(retry); clearInterval(i); window.removeEventListener('focus', wake); window.removeEventListener('online', wake); document.removeEventListener('visibilitychange', vis); if (ch) supabase.removeChannel(ch) }
   }, [me.id])
+
+  // 휴대폰 알림의 답장/읽음 버튼
+  useEffect(() => onNotifyAction(async (type, d) => {
+    if (!d?.roomId) return
+    if (type === 'reply' && d.text) await supabase.from('messages').insert({ room_id: d.roomId, user_id: me.id, body: d.text })
+    markRead(d.roomId)
+  }), [me.id, markRead])
 
   // 보고 있는 방은 읽음 처리
   useEffect(() => {
-    const check = () => { if (view === 'chat' && roomId && document.hasFocus()) markRead(roomId) }
+    const check = () => { if (view === 'chat' && roomId && onScreen()) markRead(roomId) }
     check()
     window.addEventListener('focus', check)
-    return () => window.removeEventListener('focus', check)
+    document.addEventListener('visibilitychange', check)
+    return () => { window.removeEventListener('focus', check); document.removeEventListener('visibilitychange', check) }
   }, [view, roomId, markRead])
 
   const totalUnread = Object.entries(unread).filter(([k]) => rooms.some((r) => r.id === k)).reduce((a, [, b]) => a + b, 0)
@@ -294,7 +317,7 @@ function Workspace({ me }) {
         const s = (seen[r.id] ||= { at: now, done: false })
         if (!s.done && now - s.at > 10 * 60000) {
           s.done = true
-          desktop?.notify({ title: `안 읽은 ${r.type === 'notice' ? '공지' : '메시지'} ${n}개가 있어요`, body: `${roomName(r)} · 눌러서 확인해 주세요`, roomId: r.id, initial: '!' })
+          notify({ title: `안 읽은 ${r.type === 'notice' ? '공지' : '메시지'} ${n}개가 있어요`, body: `${roomName(r)} · 눌러서 확인해 주세요`, roomId: r.id, initial: '!' })
         }
       }
     }, 60000)
@@ -463,6 +486,71 @@ function Workspace({ me }) {
   const calls = useCalls(me, profiles)
   const openRoom = (rid) => { setView('chat'); setRoomId(rid); calls.dropNudge(rid) }
 
+  // 방 정보 패널 (PC 오른쪽 / 휴대폰 전체 화면 공용)
+  const panelProps = room && {
+    me, room, title: roomName(room), profiles, members: roomMembers, msgs: msgs[roomId] || [], online,
+    isOwner, canManage, memberCount,
+    onClose: () => setPanel(false),
+    onInvite: () => setDialog({ type: 'invite' }),
+    onKick: (uid) => setDialog({ type: 'confirm', title: '내보내기', text: `${profiles[uid]?.name}님을 이 방에서 내보낼까요?`, ok: '내보내기', run: () => kick(uid) }),
+    onEdit: () => setDialog({ type: 'edit' }),
+    onLeave: () => setDialog({ type: 'confirm', title: '방 나가기', text: '이 방에서 나갈까요? 다시 들어오려면 초대를 받아야 해요.', ok: '나가기', run: leave }),
+    onDeleteRoom: () => setDialog({ type: 'confirm', title: '방 삭제', text: '방과 모든 대화가 삭제돼요. 되돌릴 수 없어요.', ok: '삭제', run: deleteRoom }),
+    onUnpin: () => pin(null)
+  }
+  const dialogs = (
+    <>
+      {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} date={dialog.date} endDate={dialog.endDate} cats={cats} profiles={profiles}
+        rooms={rooms.filter((r) => r.type !== 'notice' || isManager)} roomId={view === 'chat' ? roomId : null} roomName={roomName}
+        onClose={close} onSave={(ev, share) => (dialog.ev ? updateEvent(dialog.ev.id, ev) : addEvent(ev, share))}
+        onNewCat={() => setDialog({ type: 'cat', back: dialog })} />}
+      {dialog?.type === 'cat' && <CategoryDialog cat={dialog.cat} onClose={() => setDialog(dialog.back || null)}
+        onSave={(c) => saveCat(dialog.cat?.id, c)}
+        onDelete={dialog.cat ? () => { delCat(dialog.cat.id); setDialog(null) } : null} />}
+      {dialog?.type === 'task' && <TaskDialog me={me} profiles={profiles} assignee={dialog.assignee} onClose={close} onSave={addTask} />}
+      {dialog?.type === 'room' && <NewRoomDialog me={me} profiles={profiles} isManager={isManager} initialType={dialog.roomType} onClose={close} onSave={createRoom} />}
+      {dialog?.type === 'dm' && <DmDialog me={me} profiles={profiles} onClose={close} onSave={openDm} />}
+      {dialog?.type === 'invite' && <InviteDialog profiles={profiles} exclude={roomMembers.map((m) => m.user_id)} onClose={close} onSave={invite} />}
+      {dialog?.type === 'edit' && room && <EditRoomDialog room={room} onClose={close} onSave={editRoom} />}
+      {dialog?.type === 'profile' && <ProfileDialog me={me} profile={myProfile} onClose={close} onSaved={loadProfiles} />}
+      {dialog?.type === 'call' && <CallDialog to={dialog.to} profiles={profiles} onClose={close} onCall={calls.call} />}
+      {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
+    </>
+  )
+
+  if (mobile) {
+    return (
+      <>
+        <Mobile
+          me={me} profiles={profiles} rooms={rooms} members={members} msgs={msgs} events={events} tasks={tasks}
+          roomId={roomId} setRoomId={setRoomId} view={view} setView={setView} unread={unread} roomName={roomName}
+          calSel={calSel} setCalSel={setCalSel} dialog={dialog} setDialog={setDialog} error={error} setError={setError}
+          isManager={isManager} canPost={canPost} canManage={canManage} memberCount={memberCount} roomMembers={roomMembers}
+          panel={panel} setPanel={setPanel} panelProps={panelProps} online={online} onlineDev={onlineDev} cats={cats}
+          reactions={reactions}
+          noticeBoard={(r, back) => (
+            <NoticeBoard key={r.id} me={me} room={r} title={roomName(r)} msgs={msgs[r.id]} profiles={profiles}
+              members={roomMembers} memberCount={memberCount} canPost={canPost} canManage={canManage} reactions={reactions}
+              onMenu={back} onPanel={() => setPanel((x) => !x)} onSend={send}
+              onDelete={(id) => setDialog({ type: 'confirm', title: '공지 삭제', text: '이 공지를 지울까요?', ok: '삭제', run: () => delMsg(id) })}
+              onAck={ackNotice} onNudge={(to, m) => calls.nudge(to, r.id, roomName(r), parseNotice(m).title)} />
+          )}
+          actions={{ send, editMsg, react, delMsg, pin, delEvent, taskAction, delTask, openDm, nudge: (to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '') }}
+        />
+        {dialogs}
+        <WhatsNew />
+        <div className="mob-alerts">
+          <AlarmBar me={me} alarms={alarms} onDismiss={dismissAlarm} onDone={(t) => !t.done && taskAction('done', t)} />
+          <AcceptBar tasks={tasks.filter((t) => t.assignee === me.id && parseTask(t).status === 'wait')} profiles={profiles} onAccept={(t) => taskAction('accept', t)} />
+          <NudgeBar nudges={calls.nudges} onOpen={openRoom} onClose={calls.dropNudge} />
+          <CallStatus out={calls.outgoing} profiles={profiles} onClose={calls.clearOutgoing} />
+        </div>
+        <CallOverlay calls={calls.incoming} profiles={profiles} onAnswer={calls.answer} />
+        <NoticePopup notices={pending} profiles={profiles} onAck={ackNotice} onOpen={openRoom} />
+      </>
+    )
+  }
+
   // 따로 띄운 채팅방 창: 그 방 대화만 보여준다
   if (SOLO) {
     return (
@@ -520,7 +608,7 @@ function Workspace({ me }) {
         onNewDm={() => setDialog({ type: 'dm' })}
         onAddTask={() => setDialog({ type: 'task' })}
         onTask={taskAction} onDelTask={delTask}
-        online={online} onDmWith={openDm} onProfile={() => setDialog({ type: 'profile' })}
+        online={online} onlineDev={onlineDev} onDmWith={openDm} onProfile={() => setDialog({ type: 'profile' })}
         onAssign={(uid) => setDialog({ type: 'task', assignee: uid })}
         onCall={(uid) => setDialog({ type: 'call', to: uid })}
         onPopout={desktop?.popout}
@@ -574,34 +662,8 @@ function Workspace({ me }) {
           </>
         )}
       </main>
-      {panel && view === 'chat' && room && (
-        <RoomPanel
-          me={me} room={room} title={roomName(room)} profiles={profiles} members={roomMembers} msgs={msgs[roomId] || []} online={online}
-          isOwner={isOwner} canManage={canManage} memberCount={memberCount}
-          onClose={() => setPanel(false)}
-          onInvite={() => setDialog({ type: 'invite' })}
-          onKick={(uid) => setDialog({ type: 'confirm', title: '내보내기', text: `${profiles[uid]?.name}님을 이 방에서 내보낼까요?`, ok: '내보내기', run: () => kick(uid) })}
-          onEdit={() => setDialog({ type: 'edit' })}
-          onLeave={() => setDialog({ type: 'confirm', title: '방 나가기', text: '이 방에서 나갈까요? 다시 들어오려면 초대를 받아야 해요.', ok: '나가기', run: leave })}
-          onDeleteRoom={() => setDialog({ type: 'confirm', title: '방 삭제', text: '방과 모든 대화가 삭제돼요. 되돌릴 수 없어요.', ok: '삭제', run: deleteRoom })}
-          onUnpin={() => pin(null)}
-        />
-      )}
-      {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} date={dialog.date} endDate={dialog.endDate} cats={cats} profiles={profiles}
-        rooms={rooms.filter((r) => r.type !== 'notice' || isManager)} roomId={view === 'chat' ? roomId : null} roomName={roomName}
-        onClose={close} onSave={(ev, share) => (dialog.ev ? updateEvent(dialog.ev.id, ev) : addEvent(ev, share))}
-        onNewCat={() => setDialog({ type: 'cat', back: dialog })} />}
-      {dialog?.type === 'cat' && <CategoryDialog cat={dialog.cat} onClose={() => setDialog(dialog.back || null)}
-        onSave={(c) => saveCat(dialog.cat?.id, c)}
-        onDelete={dialog.cat ? () => { delCat(dialog.cat.id); setDialog(null) } : null} />}
-      {dialog?.type === 'task' && <TaskDialog me={me} profiles={profiles} assignee={dialog.assignee} onClose={close} onSave={addTask} />}
-      {dialog?.type === 'room' && <NewRoomDialog me={me} profiles={profiles} isManager={isManager} initialType={dialog.roomType} onClose={close} onSave={createRoom} />}
-      {dialog?.type === 'dm' && <DmDialog me={me} profiles={profiles} onClose={close} onSave={openDm} />}
-      {dialog?.type === 'invite' && <InviteDialog profiles={profiles} exclude={roomMembers.map((m) => m.user_id)} onClose={close} onSave={invite} />}
-      {dialog?.type === 'edit' && room && <EditRoomDialog room={room} onClose={close} onSave={editRoom} />}
-      {dialog?.type === 'profile' && <ProfileDialog me={me} profile={myProfile} onClose={close} onSaved={loadProfiles} />}
-      {dialog?.type === 'call' && <CallDialog to={dialog.to} profiles={profiles} onClose={close} onCall={calls.call} />}
-      {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
+      {panel && view === 'chat' && room && <RoomPanel {...panelProps} />}
+      {dialogs}
     </div>
     </div>
   )

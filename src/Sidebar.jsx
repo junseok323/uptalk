@@ -9,7 +9,7 @@ import { deptOf } from './config.js'
 import { useEffect, useState } from 'react'
 import mark from './qm-mark.png'
 
-export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout }) {
+export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev }) {
   const T = today()
   // 남은 시간 표시가 계속 줄어들도록 30초마다 다시 그린다
   const [now, setNow] = useState(Date.now())
@@ -115,7 +115,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
             onClick={(e) => { e.stopPropagation(); setMenu({ id: p.id, x: e.clientX, y: e.clientY }) }}
             onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenu({ id: p.id, x: e.clientX, y: e.clientY }) }}
             title="누르거나 오른쪽 클릭: 부르기, 업무 지시, 1:1 대화">
-            <Avatar p={p} small online /><span className="nm">{p.name}{p.id === me.id ? ' (나)' : ''}</span><small>{deptOf(p)?.name}</small>
+            <Avatar p={p} small online /><span className="nm">{p.name}{p.id === me.id ? ' (나)' : ''}</span><small>{deptOf(p)?.name}</small><DevTag d={onlineDev?.[p.id]} me={p.id === me.id} />
             {p.id !== me.id && <span className="callbtn" role="button" tabIndex={0} title={`${p.name}님 부르기`}
               onClick={(e) => { e.stopPropagation(); onCall(p.id) }}>부르기</span>}
           </button>
@@ -145,4 +145,11 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
       </div>
     </aside>
   )
+}
+
+// 접속 기기 표시: PC / 모바일 / PC·모바일
+export function DevTag({ d, me }) {
+  if (!d || me) return null
+  const t = d.has('m') && d.has('pc') ? 'PC·모바일' : d.has('m') ? '모바일' : 'PC'
+  return <span className={`devtag ${d.has('m') ? 'm' : ''}`}>{t}</span>
 }
