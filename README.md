@@ -9,23 +9,21 @@ Windows 프로그램(Electron)으로 설치하고, 새 버전을 올리면 직�
 |---|---|
 | 화면 | React + Vite (`src/`) |
 | 데스크톱 프로그램, 트레이, 알림, 자동 업데이트 | Electron + electron-updater (`electron/`) |
-| 로그인, DB, 실시간 채팅, 업데이트 파일 보관 | Supabase (`supabase/schema.sql`) |
+| 로그인, DB, 실시간 채팅 | Supabase (`supabase/schema.sql`) |
+| 업데이트 파일 보관 | GitHub Releases |
 | 설치 파일(.exe) 자동 빌드 | GitHub Actions (`.github/workflows/release.yml`) |
 
 ## 처음 한 번 설정
 
 1. **Supabase**: supabase.com 에서 새 프로젝트를 만들고 SQL Editor 에 `supabase/schema.sql` 전체를 붙여넣어 실행합니다.
    Authentication > Sign In / Providers > Email 에서 "Confirm email" 을 끄면 직원이 메일 확인 없이 바로 가입할 수 있습니다.
-2. **GitHub Secrets**: 이 저장소 Settings > Secrets and variables > Actions 에 세 개를 넣습니다.
-   - `SUPABASE_URL` : Project URL (예: `https://abcd.supabase.co`)
-   - `SUPABASE_ANON_KEY` : Publishable key (`sb_publishable_...`)
-   - `SUPABASE_SECRET_KEY` : Secret key (`sb_secret_...`, 업데이트 파일 업로드용, 절대 다른 곳에 붙여넣지 마세요)
-3. **첫 배포**: `npm run release` (또는 GitHub Actions 탭에서 "Run workflow").
+2. 접속 정보는 `.env.production` 에 들어 있습니다 (publishable 키는 공개되어도 되는 키입니다).
+3. **첫 배포**: `npm run release`
 
 ## 직원 설치 주소
 
 ```
-https://<프로젝트>.supabase.co/storage/v1/object/public/releases/uptalk-setup.exe
+https://github.com/junseok323/uptalk/releases/latest
 ```
 
 이 링크를 사내에 공유하면 됩니다. 코드 서명 인증서가 없으면 Windows가 "알 수 없는 게시자" 경고를 띄웁니다. "추가 정보 > 실행"을 누르면 설치됩니다.

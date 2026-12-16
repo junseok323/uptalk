@@ -3,13 +3,13 @@ name: Windows 설치 파일 만들기
 on:
   push:
     tags: ['v*']
-  workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: windows-latest
-    env:
-      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,30 +19,7 @@ jobs:
       - run: npm ci
       - name: 화면 빌드
         run: npx vite build
+      - name: 설치 파일 빌드 후 GitHub Releases 에 올리기 (직원 앱은 여기서 업데이트를 받는다)
+        run: npx electron-builder --win --publish always
         env:
-          VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-      - name: 설치 파일 빌드
-        shell: bash
-        run: npx electron-builder --win --publish never -c.publish.provider=generic -c.publish.url="$SUPABASE_URL/storage/v1/object/public/releases"
-      - name: 업데이트 서버(Supabase Storage)에 올리기
-        shell: bash
-        env:
-          KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-        run: |
-          up() {
-            curl -sf -X POST "$SUPABASE_URL/storage/v1/object/releases/$(basename "$1")" \
-              -H "apikey: $KEY" -H "x-upsert: true" \
-              -H "Content-Type: $2" --data-binary "@$1" > /dev/null && echo "uploaded $(basename "$1")"
-          }
-          for f in release/*.exe; do up "$f" application/octet-stream; done
-          for f in release/*.blockmap; do up "$f" application/octet-stream; done
-          # 직원들이 처음 설치할 때 쓰는 고정 주소용 사본
-          mkdir -p release/fixed && cp release/*.exe release/fixed/uptalk-setup.exe
-          up release/fixed/uptalk-setup.exe application/octet-stream
-          # latest.yml 은 맨 마지막에: 이게 바뀌는 순간 직원 앱들이 새 버전을 받기 시작한다
-          up release/latest.yml text/yaml
-      - uses: actions/upload-artifact@v4
-        with:
-          name: uptalk-setup
-          path: release/*.exe
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -111,6 +111,3 @@ alter publication supabase_realtime add table public.messages, public.events, pu
 -- 기본 채팅방
 insert into public.rooms (name, created_by) values ('전체 공지', null), ('잡담', null);
 
--- 업데이트 파일 보관함 (설치 파일과 latest.yml 이 여기 올라가고, 앱이 여기서 새 버전을 확인한다)
-insert into storage.buckets (id, name, public) values ('releases', 'releases', true)
-on conflict (id) do nothing;

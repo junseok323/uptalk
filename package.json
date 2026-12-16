@@ -52,8 +52,10 @@
     },
     "publish": [
       {
-        "provider": "generic",
-        "url": "https://YOUR-PROJECT.supabase.co/storage/v1/object/public/releases"
+        "provider": "github",
+        "owner": "junseok323",
+        "repo": "uptalk",
+        "releaseType": "release"
       }
     ]
   }
