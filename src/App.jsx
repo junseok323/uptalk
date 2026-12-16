@@ -189,6 +189,7 @@ function Workspace({ me }) {
         setReactions((all) => ({ ...all, [r.message_id]: (all[r.message_id] || []).filter((x) => !(x.user_id === r.user_id && x.emoji === r.emoji)) }))
       })
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, ({ old }) => {
+        desktop?.closeNotice?.(old.id) // 지운 공지의 확인 창도 닫는다
         setMsgs((all) => Object.fromEntries(Object.entries(all).map(([k, v]) => [k, v.filter((x) => x.id !== old.id)])))
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'room_members' }, (p) => {
@@ -320,7 +321,13 @@ function Workspace({ me }) {
 
   // 알림 팝업을 누르면 그 방을 연다
   useEffect(() => desktop?.onOpenRoom?.((rid) => { setView('chat'); setRoomId(rid); calls.dropNudge(rid) }), [])
-  const delMsg = async (id) => fail((await supabase.from('messages').delete().eq('id', id)).error)
+  const delMsg = async (id) => {
+    const { data, error } = await supabase.from('messages').delete().eq('id', id).select('id')
+    if (error) return fail(error)
+    if (!data?.length) return setError('이 글을 지울 권한이 없어요. (서버 설정 004 적용 후 경영지원부·방장은 지울 수 있어요)')
+    setMsgs((all) => Object.fromEntries(Object.entries(all).map(([k, v]) => [k, v.filter((x) => x.id !== id)])))
+    desktop?.closeNotice?.(id)
+  }
 
   const createRoom = async (fields, invite) => {
     const { data, error } = await supabase.from('rooms').insert({ ...fields, created_by: me.id }).select().single()
