@@ -75,7 +75,9 @@ drop policy if exists "read rooms" on public.rooms;
 drop policy if exists "create rooms" on public.rooms;
 drop policy if exists "delete own rooms" on public.rooms;
 drop policy if exists "update rooms" on public.rooms;
-create policy "read rooms" on public.rooms for select to authenticated using (public.can_see_room(id));
+-- 방 자체의 열로 바로 판단한다 (함수로 rooms 를 다시 읽으면 방금 만든 방이 안 보여서 만들기가 실패함)
+create policy "read rooms" on public.rooms for select to authenticated
+  using (type in ('notice','open') or created_by = auth.uid() or public.is_room_member(id));
 create policy "create rooms" on public.rooms for insert to authenticated
   with check (created_by = auth.uid() and (type <> 'notice' or public.is_manager()));
 create policy "update rooms" on public.rooms for update to authenticated
