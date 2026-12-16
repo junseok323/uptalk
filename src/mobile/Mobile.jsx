@@ -10,7 +10,7 @@ import { parseTask, urgency, dueLabel } from '../taskmeta.js'
 import { useTheme } from '../theme.js'
 import { WD, addDays, ds, fmt, hm, pd, today } from '../util.js'
 import { deptOf } from '../config.js'
-import { APK_URL, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl } from '../platform.js'
+import { APK_URL, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl, widget, onAppLink } from '../platform.js'
 import { SystemBars, SystemBarsStyle } from '@capacitor/core'
 import mark from '../qm-mark.png'
 import { REQUEST_ROOM } from '../TopBar.jsx'
@@ -102,6 +102,38 @@ export default function Mobile(p) {
     setPanel(false)
     if (x.roomId) { setRoomId(x.roomId); setTab('chat'); setInRoom(true) } else if (x.view) { setTab(x.view); setInRoom(false) }
   }), [setRoomId, setPanel])
+
+  // 홈 화면 위젯: 앞으로 2주 일정과 내 업무를 넘겨 준다
+  const widgetData = isAndroid && JSON.stringify({
+    events: p.events.filter((e) => (e.end_date || e.date) >= today()).map((e) => ({
+      d: e.date, e: e.end_date || e.date, t: e.time ? e.time.slice(0, 5) : '', title: e.title,
+      c: p.cats?.find((c) => c.id === e.category_id)?.color || e.color || '#FFC000'
+    })),
+    tasks: p.tasks.filter((t) => t.assignee === me.id && !t.done).slice(0, 20).map((t) => ({
+      title: parseTask(t).title, due: dueLabel(t).replace(/ 남음$/, ''), u: ['over', 'fire', 'hot'].includes(urgency(t))
+    }))
+  })
+  useEffect(() => { if (widgetData) widget.update(JSON.parse(widgetData)) }, [widgetData])
+  // 위젯을 누르면 그 날짜의 캘린더나 업무 화면으로
+  useEffect(() => onAppLink((url) => {
+    const m = url.match(/^qmtalk:\/\/(cal|add|tasks)\/?([\d-]*)/)
+    if (!m) return
+    setPanel(false); setInRoom(false)
+    if (m[1] === 'tasks') return setTab('tasks')
+    setTab('cal')
+    if (m[2]) p.setCalSel(m[2])
+    if (m[1] === 'add') setDialog({ type: 'event', date: m[2] || today() })
+  }), []) // eslint-disable-line
+  // 처음 한 번: 홈 화면에 위젯을 놓을지 묻는다
+  useEffect(() => {
+    if (!isAndroid || localStorage.getItem('qm-widget-asked')) return
+    const t = setTimeout(async () => {
+      const s = await widget.status()
+      localStorage.setItem('qm-widget-asked', '1')
+      if (s && !s.placed && s.canPin) widget.pin()
+    }, 4000)
+    return () => clearTimeout(t)
+  }, [])
 
   // 안드로이드 뒤로 가기 버튼
   const back = useRef(null)
@@ -689,6 +721,7 @@ function More({ me, profiles, rooms, update, theme, toggleTheme, online, setDial
           {update && <button className="hl" onClick={() => openUrl(APK_URL)}>새 버전 {update.next} 설치하기<small>지금 {update.cur}</small></button>}
           <button className="tg" onClick={toggleTheme}>{theme === 'light' ? <SunIcon /> : <MoonIcon />}화면 모드<small>{{ gray: '짙은 회색', light: '밝은 화면', dark: '어두운 화면' }[theme] || theme} · 눌러서 바꾸기</small></button>
           <button onClick={() => setReq('')}>업데이트 요청하기<small>바꾸고 싶은 점, 있었으면 하는 기능을 보내 주세요</small></button>
+          {isAndroid && <button onClick={async () => { if (!(await widget.pin())) alert('홈 화면을 길게 누르고 위젯 > 큐엠톡 에서 추가해 주세요.') }}>홈 화면에 일정 위젯 추가<small>오늘부터 2주 일정과 내 업무를 홈 화면에서 바로 봐요</small></button>}
           <button onClick={check}>업데이트 확인<small>버전 {ver}{checking && ` · ${checking}`}</small></button>
           {isAndroid && <div className="it">알림<small>{notif == null ? '' : notif ? '켜짐 · 앱을 쓰는 동안과 쓰고 나서 한동안 새 메시지를 알려줘요' : '꺼짐 · 휴대폰 설정 > 앱 > 큐엠톡 > 알림에서 켜 주세요'}</small></div>}
           <button onClick={share}>동료에게 설치 링크 보내기<small>{APK_URL.replace('https://', '')}</small></button>

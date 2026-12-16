@@ -1,5 +1,5 @@
 // 실행 환경별 기능 모음: Windows 앱(Electron), 안드로이드 앱(Capacitor), 그냥 브라우저
-import { Capacitor } from '@capacitor/core'
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { App as CapApp } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
@@ -79,3 +79,18 @@ export { CapApp }
 let active = true
 if (isAndroid) CapApp.addListener('appStateChange', (s) => { active = s.isActive })
 export const onScreen = () => (isAndroid ? active && document.visibilityState === 'visible' : document.hasFocus())
+
+// 홈 화면 캘린더 위젯 (안드로이드 전용, android/.../QmWidgetPlugin.java)
+const QmWidget = isAndroid ? registerPlugin('QmWidget') : null
+export const widget = {
+  update: (data) => QmWidget?.update({ data: JSON.stringify(data) }).catch(() => {}),
+  status: () => (QmWidget ? QmWidget.status().catch(() => null) : Promise.resolve(null)),
+  pin: () => (QmWidget ? QmWidget.pin().then((r) => r?.ok).catch(() => false) : Promise.resolve(false))
+}
+// 위젯을 누르면 qmtalk://cal/2026-12-16 같은 주소로 앱이 열린다
+export function onAppLink(fn) {
+  if (!isAndroid) return () => {}
+  CapApp.getLaunchUrl().then((r) => r?.url && fn(r.url)).catch(() => {})
+  const h = CapApp.addListener('appUrlOpen', (e) => fn(e.url))
+  return () => h.then((x) => x.remove())
+}
