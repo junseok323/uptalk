@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase, configured } from './supabase.js'
 import { desktop, today } from './util.js'
-import { deptOf } from './config.js'
+import { deptOf, DEPTS } from './config.js'
 import Login from './Login.jsx'
 import Sidebar from './Sidebar.jsx'
 import Chat from './Chat.jsx'
 import Calendar from './Calendar.jsx'
 import RoomPanel from './RoomPanel.jsx'
-import { TaskDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog } from './Dialogs.jsx'
+import { teamOf, TaskDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog } from './Dialogs.jsx'
 import UpdateBar from './UpdateBar.jsx'
 import TopBar from './TopBar.jsx'
 import WhatsNew from './WhatsNew.jsx'
@@ -308,7 +308,8 @@ function Workspace({ me }) {
     if (error) return fail(error)
     const rows = [{ room_id: data.id, user_id: me.id, role: 'owner' }, ...invite.map((u) => ({ room_id: data.id, user_id: u }))]
     fail((await supabase.from('room_members').insert(rows)).error)
-    if (invite.length) await supabase.from('messages').insert({ room_id: data.id, user_id: me.id, body: `${invite.map((u) => profiles[u]?.name).join(', ')}님을 초대했어요.` })
+    if (teamOf(data)) await supabase.from('messages').insert({ room_id: data.id, user_id: me.id, body: `${teamOf(data)} 팀 채팅방을 만들었어요. 부서원은 자동으로 들어와요.` })
+    else if (invite.length) await supabase.from('messages').insert({ room_id: data.id, user_id: me.id, body: `${invite.map((u) => profiles[u]?.name).join(', ')}님을 초대했어요.` })
     await loadRooms()
     setRoomId(data.id); setView('chat')
   }
@@ -389,6 +390,19 @@ function Workspace({ me }) {
     ? Object.values(profiles).filter(deptOf).length
     : roomMembers.length
   const close = () => setDialog(null)
+
+  // 팀 채팅방: 내가 들어가 있는 팀방에 아직 없는 같은 부서 사람을 자동으로 넣는다 (나중에 가입한 사람 포함)
+  useEffect(() => {
+    const rows = []
+    for (const r of rooms) {
+      const team = teamOf(r)
+      const list = members[r.id] || []
+      if (!team || !list.some((m) => m.user_id === me.id)) continue
+      const d = DEPTS.find((x) => x.name === team)
+      for (const p of Object.values(profiles)) if (d && p.color === d.color && !list.some((m) => m.user_id === p.id)) rows.push({ room_id: r.id, user_id: p.id })
+    }
+    if (rows.length) supabase.from('room_members').upsert(rows, { onConflict: 'room_id,user_id', ignoreDuplicates: true }).then(() => {})
+  }, [rooms, members, profiles, me.id])
   const [alarms, dismissAlarm] = useTaskAlarms(me, tasks, profiles)
   const calls = useCalls(me, profiles)
   const openRoom = (rid) => { setView('chat'); setRoomId(rid); calls.dropNudge(rid) }
