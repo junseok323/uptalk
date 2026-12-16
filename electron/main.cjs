@@ -1,5 +1,5 @@
 // 큐엠톡 데스크톱 앱: 창, 트레이 아이콘, 우측 하단 알림 팝업, 자동 업데이트
-const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, shell, powerMonitor, screen } = require('electron')
+const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, nativeImage, shell, powerMonitor, screen } = require('electron')
 const path = require('path')
 const { autoUpdater } = require('electron-updater')
 
@@ -209,7 +209,22 @@ function showToast({ title, body, roomId, initial, color, ink }) {
   if (win && !win.isFocused()) win.flashFrame(true)
 }
 
-ipcMain.handle('notify', (_e, data) => showToast(data || {}))
+// Windows 기본 알림(오른쪽 아래 알림 센터 팝업). 창을 닫아 트레이에만 있어도 뜬다.
+// 앱 이름·아이콘은 설치 때 만든 시작 메뉴 바로가기(AppUserModelId = com.company.uptalk, 이름 큐엠톡)를 따른다.
+const live = new Set() // 알림 객체를 잡아 둬야 클릭이 동작한다
+function nativeToast({ title, body, roomId }) {
+  if (win && win.isVisible() && win.isFocused()) return
+  if (!Notification.isSupported()) return showToast({ title, body, roomId })
+  const n = new Notification({ title: String(title || '큐엠톡').slice(0, 80), body: String(body || '').slice(0, 250), icon: icon(), silent: false })
+  live.add(n)
+  const done = () => live.delete(n)
+  n.on('click', () => { showWindow(); if (roomId) win?.webContents.send('open-room', roomId); done() })
+  n.on('close', done)
+  n.on('failed', () => { done(); showToast({ title, body, roomId }) })
+  n.show()
+  if (win && !win.isFocused()) win.flashFrame(true)
+}
+ipcMain.handle('notify', (_e, data) => nativeToast(data || {}))
 
 function badgeIcon() {
   // 작업표시줄 아이콘 위 노란 점

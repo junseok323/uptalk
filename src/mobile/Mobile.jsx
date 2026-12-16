@@ -52,7 +52,7 @@ export default function Mobile(p) {
   useEffect(() => { document.body.classList.add('is-mob'); return () => document.body.classList.remove('is-mob') }, [])
   useEffect(() => { if (isAndroid) askNotifyPermission() }, [])
   useEffect(() => {
-    if (isAndroid) SystemBars.setStyle({ style: theme === 'dark' ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => {})
+    if (isAndroid) SystemBars.setStyle({ style: theme === 'light' ? SystemBarsStyle.Light : SystemBarsStyle.Dark }).catch(() => {})
   }, [theme])
 
   // 채팅방 목록의 마지막 메시지 미리보기
@@ -665,7 +665,7 @@ function More({ me, profiles, rooms, update, theme, toggleTheme, online, setDial
         </>}
         <div className="menu-l">
           {update && <button className="hl" onClick={() => openUrl(APK_URL)}>새 버전 {update.next} 설치하기<small>지금 {update.cur}</small></button>}
-          <button className="tg" onClick={toggleTheme}>{theme === 'dark' ? <MoonIcon /> : <SunIcon />}화면 모드<small>{theme === 'dark' ? '어두운 화면' : '밝은 화면'} · 눌러서 바꾸기</small></button>
+          <button className="tg" onClick={toggleTheme}>{theme === 'light' ? <SunIcon /> : <MoonIcon />}화면 모드<small>{{ gray: '짙은 회색', light: '밝은 화면', dark: '어두운 화면' }[theme] || theme} · 눌러서 바꾸기</small></button>
           <button onClick={() => setReq('')}>업데이트 요청하기<small>바꾸고 싶은 점, 있었으면 하는 기능을 보내 주세요</small></button>
           <button onClick={check}>업데이트 확인<small>버전 {ver}{checking && ` · ${checking}`}</small></button>
           {isAndroid && <div className="it">알림<small>{notif == null ? '' : notif ? '켜짐 · 앱을 쓰는 동안과 쓰고 나서 한동안 새 메시지를 알려줘요' : '꺼짐 · 휴대폰 설정 > 앱 > 큐엠톡 > 알림에서 켜 주세요'}</small></div>}

@@ -87,6 +87,8 @@ function Workspace({ me }) {
       setMembers(g)
     }
     if (r.data) {
+      // 처음에 기본으로 만들어졌던 '잡담' 방은 쓰지 않는다 (사용자 요청)
+      r.data = r.data.filter((x) => !(x.name === '잡담' && !x.created_by))
       setRooms(r.data)
       setRoomId((cur) => (cur && r.data.some((x) => x.id === cur) ? cur : r.data[0]?.id ?? null))
       // 공지·전체방은 자동으로 멤버가 된다 (안 읽은 수 계산용)
@@ -164,8 +166,8 @@ function Workspace({ me }) {
         const where = room?.type === 'dm' ? '' : room?.type === 'notice' ? ` · [공지] ${room.name}` : ` · ${room?.name ?? ''}`
         const what = m.body || (m.file_type?.startsWith('image/') ? '사진을 보냈어요' : m.file_name ? `파일: ${m.file_name}` : m.event_id ? '일정을 공유했어요' : '')
         notify({
-          title: `${p?.name || '새 메시지'}${where}`,
-          body: (mentioned ? '[나를 언급] ' : repliedToMe ? '[답장] ' : '') + what,
+          title: room?.type === 'dm' ? `${p?.name || ''} (1:1)` : room?.type === 'notice' ? `[공지] ${room.name}` : room?.name || '큐엠톡',
+          body: `${p?.name || ''}: ` + (mentioned ? '(나를 언급) ' : repliedToMe ? '(답장) ' : '') + what,
           roomId: m.room_id, initial: (p?.name || 'Q')[0], color: d?.color, ink: d?.ink
         })
       })
@@ -255,6 +257,12 @@ function Workspace({ me }) {
       : await supabase.from('message_reactions').insert({ message_id: mid, user_id: me.id, emoji })
     fail(r.error)
   }
+
+  // 경영지원부가 접속하면 기본 '잡담' 방을 서버에서도 지운다 (한 번만 실행됨)
+  useEffect(() => {
+    if (!isManager) return
+    supabase.from('rooms').delete().eq('name', '잡담').is('created_by', null).then(() => {})
+  }, [isManager])
 
   // 알림 팝업을 누르면 그 방을 연다
   useEffect(() => desktop?.onOpenRoom?.((rid) => { setView('chat'); setRoomId(rid) }), [])

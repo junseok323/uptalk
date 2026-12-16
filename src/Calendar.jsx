@@ -56,7 +56,8 @@ export default function Calendar({ me, events, cats, profiles, isManager, sel, s
         <h4>업무 분류</h4>
         {cats ? <>
           {cats.map((c) => (
-            <div key={c.id} className="cat">
+            <div key={c.id} className="cat" title={(c.created_by === me.id || isManager) ? '더블클릭해서 이름·색 바꾸기' : ''}
+              onDoubleClick={() => { if (c.created_by === me.id || isManager) onEditCat(c) }}>
               <label className="inline"><input type="checkbox" checked={!hidden.has(c.id)} onChange={() => toggle(c.id)} style={{ accentColor: c.color }} /> <i style={{ background: c.color }} />{c.name}</label>
               {(c.created_by === me.id || isManager) && <button className="link xs" onClick={() => onEditCat(c)}>수정</button>}
             </div>
