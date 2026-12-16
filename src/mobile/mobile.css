@@ -142,7 +142,7 @@
 /* 다크 모드 (theme.js 가 html[data-theme] 를 바꾼다) */
 :root[data-theme=dark] .mob{--m-talk:#0f0f0f;--m-bub:#262626;--m-chip:#ffffff1a;--m-sep:#262626}
 
-.mob .talk.notice .msearch{display:flex;align-items:center;gap:8px;padding:0 12px 8px}
+.mob .talk.notice .bc{border-left:3px solid var(--acc)}
 .msearch .f{min-height:40px}
 .msearch span{font-size:13px;color:var(--mute);white-space:nowrap}
 .mpin{display:flex;align-items:center;gap:8px;padding:8px 14px;background:var(--accs);font-size:14px;border-bottom:1px solid var(--line)}
