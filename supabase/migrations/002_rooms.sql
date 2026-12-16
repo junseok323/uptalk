@@ -133,3 +133,40 @@ create policy "avatar update" on storage.objects for update to authenticated
   using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "avatar delete" on storage.objects for delete to authenticated
   using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- 일정 분류 (직원이 직접 추가, 분류마다 색)
+create table if not exists public.event_categories (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (char_length(name) between 1 and 30),
+  color text not null,
+  created_by uuid references public.profiles(id) on delete set null default auth.uid(),
+  created_at timestamptz not null default now()
+);
+alter table public.event_categories enable row level security;
+drop policy if exists "read categories" on public.event_categories;
+drop policy if exists "add categories" on public.event_categories;
+drop policy if exists "edit categories" on public.event_categories;
+drop policy if exists "delete categories" on public.event_categories;
+create policy "read categories" on public.event_categories for select to authenticated using (true);
+create policy "add categories" on public.event_categories for insert to authenticated with check (created_by = auth.uid());
+create policy "edit categories" on public.event_categories for update to authenticated using (created_by = auth.uid() or public.is_manager());
+create policy "delete categories" on public.event_categories for delete to authenticated using (created_by = auth.uid() or public.is_manager());
+grant select, insert, update, delete on public.event_categories to authenticated;
+insert into public.event_categories (name, color, created_by)
+select v.name, v.color, null from (values
+  ('회의', '#ffc000'), ('현장 계측', '#2f6fed'), ('정밀 진단', '#0f9d76'),
+  ('출장', '#8a5cf6'), ('교육', '#d93a7a'), ('휴가', '#8d8d8d')
+) as v(name, color)
+where not exists (select 1 from public.event_categories);
+
+-- 일정 세부 항목 (예전 앱은 date/time/color/memo 만 써도 그대로 동작)
+alter table public.events add column if not exists category_id uuid references public.event_categories(id) on delete set null;
+alter table public.events add column if not exists end_date date;
+alter table public.events add column if not exists end_time text;
+alter table public.events add column if not exists location text;
+alter table public.events add column if not exists attendees uuid[] not null default '{}';
+alter table public.events add column if not exists room_id uuid references public.rooms(id) on delete set null;
+
+do $$ begin
+  alter publication supabase_realtime add table public.event_categories;
+exception when duplicate_object then null; end $$;
