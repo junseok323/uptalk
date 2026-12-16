@@ -387,3 +387,12 @@ header .sp,.btn.sp{flex:none}
 .winmenu .seg button{flex:1;padding:4px 0;border:1px solid var(--line);font-size:12.5px}
 .catacts{display:flex;gap:2px;opacity:.35}
 .cat:hover .catacts,.catacts:focus-within{opacity:1}
+
+/* AI 일정 등록 */
+.aibar{position:relative;flex:1;max-width:560px;display:flex;align-items:center;gap:8px;padding:4px 4px 4px 12px;border:1px solid var(--line);border-radius:var(--r2);background:var(--card)}
+.aibar svg{flex:none;color:var(--acc)}
+.aibar input{flex:1;min-width:0;border:0;background:transparent;color:inherit;font:inherit;outline:none;padding:6px 0}
+.aibar .btn{flex:none}
+.aibar .aierr{position:absolute;left:0;top:100%;margin:4px 0 0;font-size:12px;color:var(--danger);z-index:5}
+.aibar.compact{max-width:none;margin:8px 12px}
+.ainote{margin:0;padding:8px 10px;border-radius:var(--r2);background:var(--accs);font-size:13px}
