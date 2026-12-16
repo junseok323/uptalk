@@ -27,8 +27,16 @@ function icon() {
   // electron/ 폴더는 설치본에 들어가므로 아이콘도 여기 둔다 (build/ 는 설치본에 없음 → 트레이 아이콘이 안 보였던 원인)
   // Windows 는 여러 크기가 든 .ico 가 작업표시줄에서 선명하다
   const ico = path.join(__dirname, 'icon.ico')
-  if (process.platform === 'win32' && fs.existsSync(ico)) return nativeImage.createFromPath(ico)
+  if (process.platform === 'win32') {
+    const im = nativeImage.createFromPath(ico)
+    if (!im.isEmpty()) return im
+  }
   return nativeImage.createFromPath(path.join(__dirname, 'icon.png'))
+}
+// 작업표시줄·바로가기에 쓰는 아이콘 파일 (설치 폴더 resources\icon.ico, 없으면 exe 자체)
+function iconFile() {
+  const f = path.join(process.resourcesPath || '', 'icon.ico')
+  return app.isPackaged && fs.existsSync(f) ? f : process.execPath
 }
 
 function showWindow() {
@@ -64,7 +72,7 @@ function createWindow() {
   // 작업표시줄 아이콘·고정을 이 프로그램(exe)의 QM 아이콘으로 확실히 묶는다 (빈 아이콘 방지)
   if (process.platform === 'win32') {
     try {
-      win.setAppDetails({ appId: 'com.company.uptalk', appIconPath: process.execPath, appIconIndex: 0, relaunchCommand: `"${process.execPath}"`, relaunchDisplayName: '큐엠톡' })
+      win.setAppDetails({ appId: 'com.company.uptalk', appIconPath: iconFile(), appIconIndex: 0, relaunchCommand: `"${process.execPath}"`, relaunchDisplayName: '큐엠톡' })
     } catch {}
   }
   // 윈도우 시작 때(--hidden)는 작업표시줄에만 최소화해서 띄운다
@@ -107,7 +115,7 @@ function createTray() {
 const SHELL_API = 2
 // 프로그램(electron/ 폴더) 자체를 바꿀 때만 올린다. 이 숫자가 올라간 릴리스만 설치 파일로 업데이트하고,
 // 나머지는 화면만 바꿔서 창이 닫히지 않는다.
-const SHELL_BUILD = 7
+const SHELL_BUILD = 8
 const UI_BASE = 'https://github.com/junseok323/uptalk/releases/latest/download/'
 const uiDir = () => path.join(app.getPath('userData'), 'ui')
 const newer = (a, b) => {
@@ -274,7 +282,7 @@ function openPopout(roomId) {
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#26282c', symbolColor: '#d4d5d8', height: 34 },
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
   })
-  if (process.platform === 'win32') { try { p.setAppDetails({ appId: 'com.company.uptalk', appIconPath: process.execPath, appIconIndex: 0 }) } catch {} }
+  if (process.platform === 'win32') { try { p.setAppDetails({ appId: 'com.company.uptalk', appIconPath: iconFile(), appIconIndex: 0 }) } catch {} }
   p.once('ready-to-show', () => p.show())
   p.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' } })
   const save = () => { try { const all = readBounds(); all[roomId] = p.getNormalBounds(); fs.writeFileSync(boundsFile(), JSON.stringify(all)) } catch {} }
@@ -349,7 +357,7 @@ ipcMain.handle('shortcut:create', () => {
   const link = path.join(app.getPath('desktop'), '큐엠톡.lnk')
   const ok = shell.writeShortcutLink(link, 'create', {
     target: process.execPath,
-    icon: process.execPath,
+    icon: iconFile(),
     iconIndex: 0,
     appUserModelId: 'com.company.uptalk',
     description: '큐엠톡'
@@ -465,7 +473,7 @@ app.whenReady().then(() => {
   }
   // 설치 위치가 바뀌었을 수 있으니(모든 사용자 → 내 계정) 시작 메뉴·바탕화면 바로가기를 지금 exe 로 다시 맞춘다
   if (process.platform === 'win32' && app.isPackaged) {
-    const opts = { target: process.execPath, icon: process.execPath, iconIndex: 0, appUserModelId: 'com.company.uptalk', description: '큐엠톡' }
+    const opts = { target: process.execPath, icon: iconFile(), iconIndex: 0, appUserModelId: 'com.company.uptalk', description: '큐엠톡' }
     const start = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', '큐엠톡.lnk')
     const desk = path.join(app.getPath('desktop'), '큐엠톡.lnk')
     for (const l of [start, desk]) {
@@ -473,7 +481,7 @@ app.whenReady().then(() => {
         let cur = null
         try { cur = shell.readShortcutLink(l) } catch {}
         if (l === start || cur) {
-          if (!cur || cur.target !== process.execPath || cur.appUserModelId !== opts.appUserModelId) shell.writeShortcutLink(l, cur ? 'replace' : 'create', opts)
+          if (!cur || cur.target !== process.execPath || cur.appUserModelId !== opts.appUserModelId || cur.icon !== opts.icon) shell.writeShortcutLink(l, cur ? 'replace' : 'create', opts)
         }
       } catch {}
     }
@@ -484,7 +492,7 @@ app.whenReady().then(() => {
       const old = path.join(app.getPath('desktop'), '업무톡.lnk')
       if (fs.existsSync(old)) {
         shell.writeShortcutLink(path.join(app.getPath('desktop'), '큐엠톡.lnk'), 'create',
-          { target: process.execPath, icon: process.execPath, iconIndex: 0, appUserModelId: 'com.company.uptalk', description: '큐엠톡' })
+          { target: process.execPath, icon: iconFile(), iconIndex: 0, appUserModelId: 'com.company.uptalk', description: '큐엠톡' })
         fs.unlinkSync(old)
       }
     } catch {}
