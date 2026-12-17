@@ -715,3 +715,28 @@ dialog h3{font-size:16px;font-weight:700;letter-spacing:-.02em}
 .m:not(.mine) .tools,.m.cont:not(.mine) .tools{left:54px;right:auto}
 .m.mine .tools,.m.mine.cont .tools{right:10px;left:auto}
 .phonerow{display:flex;gap:6px}.phonerow .f{flex:1}
+/* 당번 (DutyDialog, 왼쪽 '오늘 당번') */
+.duty-nav .demo{width:20px;text-align:center;flex:none}
+.duty-nav small{margin-left:auto;color:var(--side-mute);font-size:12.5px;white-space:nowrap}
+.duty-nav.mine small{color:var(--acc);font-weight:700}
+.duty{border:1px solid var(--line);padding:12px 14px;margin:0 0 12px;background:var(--card)}
+.duty-h{display:flex;gap:8px;align-items:center}
+.duty-h b{font-size:16px}
+.duty-h .btn{flex:none;white-space:nowrap}
+.duty-h .emo{width:52px;flex:none;text-align:center}
+.duty-today{margin:8px 0 2px}
+.duty-today b.mine{background:var(--accs);color:var(--acc-ink);padding:0 4px}
+.duty-ahead{margin:0 0 8px}
+.duty-opts{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.duty-opts label{flex:none;display:flex;flex-direction:column;gap:4px;font-size:13.5px;color:var(--mute)}
+.duty-opts label>span{color:var(--ink)}
+.duty-times{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.duty-times input{width:auto}
+.duty-opts select{width:auto}
+.duty-list{list-style:none;padding:0;margin:0 0 8px}
+.duty-list li{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--line)}
+.duty-list li.on .nm{font-weight:700}
+.duty-list li em{font-style:normal;font-size:12px;background:var(--acc);color:var(--on-acc);padding:0 6px}
+.duty-list .dacts{margin-left:auto;display:flex;align-items:center;gap:2px}
+.duty-list .ib{width:30px;height:30px}
+.duty-add{display:flex;gap:8px}
