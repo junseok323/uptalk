@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { isNative, openUrl } from '../platform.js'
+import { isNative, openUrl, openNavApp } from '../platform.js'
 import { MEAS_URL } from '../TopBar.jsx'
 import { getLocation } from './media.js'
 import { GuardSheet } from './person.jsx'
@@ -51,11 +51,16 @@ const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d }
 const save = (k, v) => localStorage.setItem(k, JSON.stringify(v))
 export const openNav = (mode) => window.dispatchEvent(new CustomEvent('qm-nav', { detail: mode }))
 
-function go(app, dest) {
+// 마지막에 쓴 내비 앱을 기억해서 다음에 기본으로 고른다
+async function go(app, dest) {
   if (dest.name) save('qm-nav-recent', [dest.name, ...load('qm-nav-recent', []).filter((x) => x !== dest.name)].slice(0, 5))
+  if (isNative) save('qm-nav', app)
   const url = navUrl(app, dest)
-  if (isNative && !/^https?:/.test(url)) window.location.href = url
-  else openUrl(url)
+  if (!isNative || /^https?:/.test(url)) return openUrl(url), true
+  // 펼친 폴드(넓은 화면)는 화면 분할 옆 창으로
+  const ok = await openNavApp(url, window.matchMedia('(min-width: 700px)').matches)
+  if (!ok && app !== 'google') { await openNavApp(navUrl('google', dest), window.matchMedia('(min-width: 700px)').matches); return false }
+  return ok
 }
 
 export function QuickBar() {
@@ -92,8 +97,7 @@ export function NavSheet({ events, me, profiles }) {
 export const navAppName = () => NAV_APPS.find((a) => a.id === load('qm-nav', null))?.name || ''
 
 function NavInner({ mode, events, me, profiles, onClose }) {
-  const [app, setApp] = useState(() => (isNative ? load('qm-nav', null) : 'kakao'))
-  const [pending, setPending] = useState(null) // 앱을 아직 안 골랐을 때 갈 곳
+  const [app, setApp] = useState(() => (isNative ? load('qm-nav', 'tmap') : 'kakao'))
   const [q, setQ] = useState('')
   const [edit, setEdit] = useState(false) // 내 집 저장 중
   const [addr, setAddr] = useState('')
@@ -104,10 +108,7 @@ function NavInner({ mode, events, me, profiles, onClose }) {
   const upc = upcoming(events)
   const myHome = homeOf(profiles[me?.id])
   const others = Object.values(profiles).filter((p) => p.id !== me?.id && homeOf(p)).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'))
-  const start = (dest) => {
-    if (!app) return setPending(dest)
-    go(app, dest); onClose()
-  }
+  const start = (dest) => { go(app, dest); onClose() }
   const store = async (v) => {
     setBusy(true); setErr('')
     const m = await saveHome(me.id, v)
@@ -119,18 +120,7 @@ function NavInner({ mode, events, me, profiles, onClose }) {
     setBusy(true); setErr('')
     try { const p = await getLocation(); await store({ name: '저장한 위치', lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6) }) } catch (e) { setErr(e.message); setBusy(false) }
   }
-  if (pending) return (
-    <GuardSheet onClose={onClose}>
-      <div className="sheet req mnav" onClick={(e) => e.stopPropagation()}>
-        <b>어떤 내비 앱을 쓸까요?</b>
-        <small className="muted">한 번 고르면 다음부터 바로 열려요. 나중에 더보기 › 길안내 앱에서 바꿀 수 있어요.</small>
-        <div className="nav-apps big">
-          {NAV_APPS.map((a) => <button key={a.id} type="button" onClick={() => { save('qm-nav', a.id); go(a.id, pending); onClose() }}>{a.name}</button>)}
-        </div>
-      </div>
-    </GuardSheet>
-  )
-  const foot = isNative && app && <p className="nav-foot">{NAV_APPS.find((a) => a.id === app)?.name}로 열려요 · 바꾸려면 더보기 › 길안내 앱</p>
+  const foot = isNative && <><h4>내비 앱 <small>(마지막에 쓴 앱이 골라져 있어요)</small></h4><div className="nav-apps">{NAV_APPS.map((a) => <button key={a.id} type="button" className={app === a.id ? 'on' : ''} onClick={() => setApp(a.id)}>{a.name}</button>)}</div></>
   return (
     <GuardSheet onClose={onClose}>
       <div className="sheet req mnav" onClick={(e) => e.stopPropagation()}>
