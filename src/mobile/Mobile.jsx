@@ -11,6 +11,7 @@ import { parseTask, urgency, dueLabel } from '../taskmeta.js'
 import { useTheme } from '../theme.js'
 import { WD, addDays, ds, fmt, hm, pd, today } from '../util.js'
 import { deptOf } from '../config.js'
+import { AdminTag } from '../AdminDialog.jsx'
 import { HOLIDAYS, holidayOf, dayKind } from '../holidays.js'
 import { IcAlbum, IcCamera, IcFile, IcPlace, IcMic, IcCal, IcPoll, IcClock } from './icons.jsx'
 import { APK_URL, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl, widget, onAppLink, canAutoUpdate, autoUpdate, applyUi, uiReady, installApk, onShare, nativeLevel, readClip } from '../platform.js'
@@ -920,7 +921,7 @@ function Tasks({ me, tasks, profiles, actions, setDialog }) {
   )
 }
 
-function More({ me, profiles, rooms, update, theme, toggleTheme, online, onlineDev, setDialog, onDm, duties }) {
+function More({ me, profiles, rooms, isAdmin, update, theme, toggleTheme, online, onlineDev, setDialog, onDm, duties }) {
   const [ver, setVer] = useState('')
   const [nat, setNat] = useState(0)
   const [checking, setChecking] = useState('')
@@ -971,7 +972,7 @@ function More({ me, profiles, rooms, update, theme, toggleTheme, online, onlineD
       <div className="scroll">
         <button className="mprof" onClick={() => setDialog({ type: 'profile' })}>
           <Avatar p={my} online />
-          <div><b>{my?.name ?? ''}</b><small>{deptOf(my)?.name ?? ''} · 눌러서 사진 바꾸기</small></div>
+          <div><b>{my?.name ?? ''}{isAdmin && <AdminTag />}</b><small>{deptOf(my)?.name ?? ''} · 눌러서 사진 바꾸기</small></div>
           <img src={mark} alt="QM" />
         </button>
         {people.length > 0 && <>
@@ -987,6 +988,7 @@ function More({ me, profiles, rooms, update, theme, toggleTheme, online, onlineD
         <div className="menu-l">
           {update && <button className="hl" onClick={() => (update.apk ? installApk() : openUrl(APK_URL))}>새 버전 설치하기<small>{update.apk ? '앱이 직접 받아서 설치 창을 띄워요' : `지금 ${update.cur} → ${update.next}`}</small></button>}
           <button className="tg" onClick={toggleTheme}>{theme === 'light' ? <SunIcon /> : <MoonIcon />}화면 모드<small>{{ gray: '짙은 회색', light: '밝은 화면', dark: '어두운 화면' }[theme] || theme} · 눌러서 바꾸기</small></button>
+          {isAdmin && <button className="hl" onClick={() => setDialog({ type: 'admin' })}>가입자 관리<small>관리자 · 가입자 목록, 부서·전화번호 변경, 비밀번호 초기화, 정지</small></button>}
           {duties && <button className={duties.some((t) => dutyOn(t, today()) === me.id) ? 'hl' : ''} onClick={() => setDialog({ type: 'duty' })}>당번 (커피·재활용 등)<small>{duties.length ? duties.map((t) => { const id = dutyOn(t, today()); return `${t.emoji} ${t.name} ${id ? (id === me.id ? '나' : profiles[id]?.name ?? '') : '-'}` }).join(' · ') : '아직 정한 당번이 없어요'}</small></button>}
           <button onClick={() => setPhone(true)}>내 전화번호<small>{phoneOf(my) || '넣어 두면 동료가 내 프로필을 길게 눌러 바로 전화할 수 있어요'}</small></button>
           <button onClick={() => setReq('')}>업데이트 요청하기<small>바꾸고 싶은 점, 있었으면 하는 기능을 보내 주세요</small></button>

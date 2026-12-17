@@ -16,6 +16,7 @@ import WhatsNew from './WhatsNew.jsx'
 import TipTicker, { PC_TIPS } from './Tips.jsx'
 import { UI_VERSION } from './changelog.js'
 import ProfileDialog, { PhoneAsk } from './ProfileDialog.jsx'
+import AdminDialog from './AdminDialog.jsx'
 import { EventDialog, CategoryDialog } from './EventDialog.jsx'
 import GcalDialog from './GcalDialog.jsx'
 import { useGcal } from './gcal.js'
@@ -26,7 +27,7 @@ import { isMuted, toggleRoomPref, useRoomPrefs } from './roomprefs.js'
 import { flushSched } from './sched.js'
 import { useEventReminders } from './reminders.js'
 import { useDuties, useDutyAlarms } from './duty.js'
-import DutyDialog, { useIsAdmin } from './DutyDialog.jsx'
+import DutyDialog from './DutyDialog.jsx'
 
 export default function App() {
   const [session, setSession] = useState(undefined)
@@ -55,6 +56,7 @@ function Workspace({ me }) {
   const [events, setEvents] = useState([])
   const [cats, setCats] = useState(null) // null = 서버에 분류 표가 아직 없음
   const [tasks, setTasks] = useState([])
+  const [admins, setAdmins] = useState(new Set()) // 관리자 user_id (서버에 007 이 없으면 비어 있음)
   const [view, setView] = useState('chat')
   const [roomId, setRoomId] = useState(SOLO)
   const [unread, setUnread] = useState({})
@@ -78,7 +80,8 @@ function Workspace({ me }) {
   const [phoneAsked, setPhoneAsked] = useState(false)
   const askPhone = !SOLO && !phoneAsked && myProfile && 'phone' in myProfile && !myProfile.phone && deptOf(myProfile)
     && Date.now() - Number((() => { try { return localStorage.getItem('qm-phone-later') } catch { return 0 } })() || 0) > 3 * 86400000
-  const isManager = deptOf(myProfile)?.name === '경영지원부'
+  const isAdmin = admins.has(me.id)
+  const isManager = deptOf(myProfile)?.name === '경영지원부' || isAdmin
 
   // 1:1 방 이름은 상대방 이름
   const roomName = useCallback((r) => {
@@ -92,6 +95,10 @@ function Workspace({ me }) {
     const { data, error } = await supabase.from('profiles').select('*')
     fail(error)
     if (data) setProfiles(Object.fromEntries(data.map((p) => [p.id, p])))
+  }, [])
+  const loadAdmins = useCallback(async () => {
+    const { data } = await supabase.from('admins').select('user_id')
+    setAdmins(new Set((data || []).map((x) => x.user_id)))
   }, [])
   const loadRooms = useCallback(async () => {
     const [r, m] = await Promise.all([
@@ -179,7 +186,7 @@ function Workspace({ me }) {
   }, [me.id])
 
   useEffect(() => {
-    loadProfiles(); loadRooms().then(loadUnread); loadEvents(); loadTasks(); loadCats()
+    loadProfiles(); loadAdmins(); loadRooms().then(loadUnread); loadEvents(); loadTasks(); loadCats()
     const ch = supabase.channel('uptalk')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, ({ new: m }) => {
         setMsgs((all) => {
@@ -271,6 +278,7 @@ function Workspace({ me }) {
         }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, loadProfiles)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'admins' }, loadAdmins)
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           const rid = live.current.roomId
@@ -279,7 +287,7 @@ function Workspace({ me }) {
         }
       })
     return () => { supabase.removeChannel(ch) }
-  }, [me.id, loadProfiles, loadRooms, loadUnread, loadEvents, loadTasks, loadMsgs, markRead, loadCats, syncUnread])
+  }, [me.id, loadProfiles, loadAdmins, loadRooms, loadUnread, loadEvents, loadTasks, loadMsgs, markRead, loadCats, syncUnread])
 
   useEffect(() => { if (roomId && !msgs[roomId]) loadMsgs(roomId) }, [roomId, msgs, loadMsgs])
 
@@ -528,7 +536,6 @@ function Workspace({ me }) {
   useEventReminders(events, me.id) // 일정 하루 전·3시간 전 알림 (관련자 모두)
   const [duties, loadDuties] = useDuties(me.id) // 커피·재활용 등 당번
   useDutyAlarms(duties, me.id) // 당번인 날 9시·13시·17시 "치워 주세요" 알림
-  const isAdmin = useIsAdmin(me.id)
   // 구글 캘린더에서 가져온 일정 (읽기 전용)을 캘린더 화면에만 겹쳐 보인다
   const gcal = useGcal(me)
   const calEvents = useMemo(() => (gcal.events.length ? [...events, ...gcal.events] : events), [events, gcal.events])
@@ -566,7 +573,8 @@ function Workspace({ me }) {
       {dialog?.type === 'invite' && <InviteDialog profiles={profiles} exclude={roomMembers.map((m) => m.user_id)} onClose={close} onSave={invite} />}
       {dialog?.type === 'edit' && room && <EditRoomDialog room={room} onClose={close} onSave={editRoom} />}
       {askPhone && !dialog && <PhoneAsk me={me} onClose={() => setPhoneAsked(true)} onSaved={loadProfiles} />}
-      {dialog?.type === 'profile' && <ProfileDialog me={me} profile={myProfile} onClose={close} onSaved={loadProfiles} />}
+      {dialog?.type === 'profile' && <ProfileDialog me={me} profile={myProfile} isAdmin={isAdmin} onClose={close} onSaved={loadProfiles} />}
+      {dialog?.type === 'admin' && isAdmin && <AdminDialog me={me} onClose={close} onChanged={() => { loadProfiles(); loadAdmins() }} />}
       {dialog?.type === 'call' && <CallDialog to={dialog.to} profiles={profiles} onClose={close} onCall={calls.call} />}
       {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
       {dialog?.type === 'gcal' && <GcalDialog me={me} gcal={gcal} onClose={close} />}
@@ -581,7 +589,7 @@ function Workspace({ me }) {
           me={me} profiles={profiles} rooms={rooms} members={members} msgs={msgs} events={events} tasks={tasks}
           roomId={roomId} setRoomId={setRoomId} view={view} setView={setView} unread={unread} roomName={roomName}
           calSel={calSel} setCalSel={setCalSel} dialog={dialog} setDialog={setDialog} error={error} setError={setError}
-          isManager={isManager} canPost={canPost} canManage={canManage} memberCount={memberCount} roomMembers={roomMembers}
+          isManager={isManager} isAdmin={isAdmin} canPost={canPost} canManage={canManage} memberCount={memberCount} roomMembers={roomMembers}
           panel={panel} setPanel={setPanel} panelProps={panelProps} online={online} onlineDev={onlineDev} cats={cats}
           calEvents={calEvents} feeds={gcal.feeds} duties={duties}
           reactions={reactions}
@@ -661,7 +669,8 @@ function Workspace({ me }) {
     <div className={`app ${menuOpen ? 'open' : ''}`}>
       <Sidebar
         me={me} profiles={profiles} rooms={rooms} members={members} tasks={tasks} events={events}
-        view={view} roomId={roomId} unread={unread} go={go} roomName={roomName} isManager={isManager}
+        view={view} roomId={roomId} unread={unread} go={go} roomName={roomName} isManager={isManager} isAdmin={isAdmin}
+        onAdmin={() => setDialog({ type: 'admin' })}
         onNewRoom={(type) => setDialog({ type: 'room', roomType: type })}
         onNewDm={() => setDialog({ type: 'dm' })}
         onAddTask={() => setDialog({ type: 'task' })}
