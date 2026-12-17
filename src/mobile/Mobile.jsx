@@ -964,11 +964,13 @@ function Tasks({ me, tasks, profiles, actions, setDialog }) {
                 {pt.urgent && !t.done && <em className="urg">긴급</em>}{pt.title}
                 {pt.memo && <small className="desc">{pt.memo}</small>}
                 <small className={lv ? 'late' : ''}>
-                  {pt.status === 'wait' ? '수락 대기 · ' : pt.status === 'done' ? (pt.checked ? '확인됨 · ' : '완료 · ') : pt.rework ? '보완 요청 · ' : ''}
+                  {pt.status === 'rejected' ? <b className="rej">{seg === 'mine' ? '거절함' : '거절'}{pt.rejectReason ? `: ${pt.rejectReason}` : ''} · </b> : pt.status === 'wait' ? '수락 대기 · ' : pt.status === 'done' ? (pt.checked ? '확인됨 · ' : '완료 · ') : pt.rework ? '보완 요청 · ' : ''}
                   {[who, dueLabel(t)].filter(Boolean).join(' · ')}
                 </small>
                 <span className="tacts">
                   {seg === 'mine' && pt.status === 'wait' && <button className="ta pri" onClick={() => actions.taskAction('accept', t)}>수락</button>}
+                  {seg === 'mine' && pt.status === 'rejected' && <button className="ta" onClick={() => actions.taskAction('accept', t)}>다시 수락</button>}
+                  {seg === 'given' && pt.status === 'rejected' && <button className="ta pri" onClick={() => actions.taskAction('reassign', t)}>다시 지시</button>}
                   {seg === 'mine' && pt.status === 'doing' && <button className="ta pri" onClick={() => actions.taskAction('done', t)}>완료</button>}
                   {seg === 'mine' && pt.status === 'done' && <button className="ta" onClick={() => actions.taskAction('undo', t)}>되돌리기</button>}
                   {t.created_by === me.id && !t.done && <button className="ta" onClick={() => setDialog({ type: 'task', task: t })}>수정</button>}
