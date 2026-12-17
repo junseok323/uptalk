@@ -93,7 +93,7 @@ export const newer = (a, b) => {
   return false
 }
 
-export const openUrl = (url) => (isAndroid ? Browser.open({ url }) : window.open(url, '_blank'))
+export const openUrl = (url) => (isAndroid && /^(tel|mailto|sms):/.test(url) ? (window.location.href = url) : isAndroid ? Browser.open({ url }) : window.open(url, '_blank'))
 
 export { CapApp }
 
@@ -183,4 +183,27 @@ export function onShare(fn) {
   take()
   const h = QmShare.addListener('shared', take)
   return () => h.then((x) => x.remove())
+}
+
+// 클립보드 읽기 (폰): { text } 또는 { file } (캡처한 사진). 못 읽으면 {}
+const QmClip = isAndroid ? registerPlugin('QmClip') : null
+export async function readClip() {
+  try {
+    if (QmClip) {
+      const r = await QmClip.read()
+      if (r?.path) {
+        const blob = await (await fetch(Capacitor.convertFileSrc(r.path))).blob()
+        return { file: new File([blob], r.name || '붙여넣은 사진.png', { type: r.type || blob.type }) }
+      }
+      return r?.text ? { text: r.text } : {}
+    }
+    if (navigator.clipboard?.read) {
+      for (const it of await navigator.clipboard.read()) {
+        const t = it.types.find((x) => x.startsWith('image/'))
+        if (t) return { file: new File([await it.getType(t)], '붙여넣은 사진.png', { type: t }) }
+      }
+    }
+    const text = await navigator.clipboard?.readText?.()
+    return text ? { text } : {}
+  } catch { return {} }
 }
