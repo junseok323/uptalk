@@ -129,7 +129,7 @@ function createTray() {
 const SHELL_API = 2
 // 프로그램(electron/ 폴더) 자체를 바꿀 때만 올린다. 이 숫자가 올라간 릴리스만 설치 파일로 업데이트하고,
 // 나머지는 화면만 바꿔서 창이 닫히지 않는다.
-const SHELL_BUILD = 11
+const SHELL_BUILD = 12
 const UI_BASE = 'https://github.com/junseok323/uptalk/releases/latest/download/'
 const uiDir = () => path.join(app.getPath('userData'), 'ui')
 const newer = (a, b) => {
@@ -359,6 +359,77 @@ ipcMain.handle('notice:close', (_e, id) => {
   id = String(id)
   for (const [k, w] of noticeWins) if ((k === id || k.startsWith(id + '|')) && !w.isDestroyed()) w.close()
 })
+
+// ---------- 사진 보기 창: 카톡 PC 처럼 따로 뜨는 창. 창의 X 는 사진 창만 닫는다 ----------
+let photoWin = null
+function openPhotos({ items, index } = {}) {
+  const list = (Array.isArray(items) ? items : []).filter((x) => x && /^https:\/\//.test(String(x.url || ''))).slice(0, 500)
+    .map((x) => ({ url: String(x.url), name: String(x.name || '사진').slice(0, 200), who: String(x.who || '').slice(0, 60), at: String(x.at || '').slice(0, 40) }))
+  if (!list.length) return
+  const start = Math.min(Math.max(0, Number(index) || 0), list.length - 1)
+  if (photoWin && !photoWin.isDestroyed()) photoWin.close()
+  const wa = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
+  const w = new BrowserWindow({
+    width: Math.min(1100, wa.width - 80), height: Math.min(820, wa.height - 60), minWidth: 420, minHeight: 320,
+    title: '사진 보기 - 큐엠톡', icon: icon(), autoHideMenuBar: true, backgroundColor: '#111214', show: false,
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
+  })
+  photoWin = w
+  const data = JSON.stringify(list).replace(/</g, '\\u003c')
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+  <title>사진 보기 - 큐엠톡</title><style>
+  *{box-sizing:border-box;margin:0}
+  html,body{height:100%;background:#111214;color:#e6e6e8;font:13px/1.5 Pretendard,"Malgun Gothic",sans-serif;overflow:hidden;user-select:none}
+  #st{position:absolute;inset:0 0 56px 0;overflow:hidden;cursor:grab}
+  #st.drag{cursor:grabbing}
+  #im{position:absolute;inset:0;margin:auto;max-width:100%;max-height:100%;transform-origin:center center;transition:transform .08s ease-out;will-change:transform}
+  .nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:64px;border:0;border-radius:10px;background:#0008;color:#fff;font-size:26px;cursor:pointer;opacity:.0;transition:opacity .15s}
+  body:hover .nav{opacity:.85}.nav:hover{background:#000c}.nav[hidden]{display:none}
+  #pv{left:12px}#nx{right:12px}
+  .bar{position:absolute;left:0;right:0;bottom:0;height:56px;display:flex;align-items:center;gap:8px;padding:0 14px;background:#17181a;border-top:1px solid #26282b}
+  .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.nm small{color:#8b8e95;margin-left:8px}
+  .ct{color:#8b8e95;min-width:54px;text-align:center}
+  button.b{font:inherit;border:1px solid #2f3136;background:#1e1f22;color:#e6e6e8;padding:6px 12px;border-radius:8px;cursor:pointer}
+  button.b:hover{background:#2a2c30}button.p{background:#ffc000;border-color:#ffc000;color:#141414;font-weight:700}button.p:hover{background:#ffcc33}
+  .zm{color:#8b8e95;width:46px;text-align:right}
+  </style></head><body>
+  <div id="st"><img id="im" alt="" draggable="false"></div>
+  <button class="nav" id="pv" title="이전 (←)">‹</button><button class="nav" id="nx" title="다음 (→)">›</button>
+  <div class="bar"><div class="nm" id="nm"></div><span class="ct" id="ct"></span>
+    <button class="b" id="zo" title="축소 (-)">−</button><span class="zm" id="zl">100%</span><button class="b" id="zi" title="확대 (+)">+</button>
+    <button class="b" id="fit" title="창에 맞추기 (0)">맞춤</button><button class="b p" id="sv" title="저장 (Ctrl+S)">저장</button></div>
+  <script>
+  const L=${data};let i=${start},z=1,x=0,y=0;const im=document.getElementById('im'),st=document.getElementById('st');
+  const ap=()=>{im.style.transform='translate('+x+'px,'+y+'px) scale('+z+')';document.getElementById('zl').textContent=Math.round(z*100)+'%'};
+  const reset=()=>{z=1;x=0;y=0;ap()};
+  const show=()=>{const it=L[i];im.src=it.url;const n=document.getElementById('nm');n.textContent=it.name;if(it.who||it.at){const s=document.createElement('small');s.textContent=[it.who,it.at].filter(Boolean).join(' · ');n.appendChild(s)}
+    document.getElementById('ct').textContent=(i+1)+' / '+L.length;document.getElementById('pv').hidden=i<=0;document.getElementById('nx').hidden=i>=L.length-1;document.title=it.name+' - 사진 보기';reset()};
+  const go=(d)=>{const n=i+d;if(n>=0&&n<L.length){i=n;show()}};
+  const zoom=(f)=>{z=Math.min(8,Math.max(.2,z*f));if(z<=1){x=0;y=0}ap()};
+  document.getElementById('pv').onclick=()=>go(-1);document.getElementById('nx').onclick=()=>go(1);
+  document.getElementById('zi').onclick=()=>zoom(1.25);document.getElementById('zo').onclick=()=>zoom(.8);document.getElementById('fit').onclick=reset;
+  const save=()=>window.open('qmsave:'+i);document.getElementById('sv').onclick=save;
+  st.addEventListener('wheel',(e)=>{e.preventDefault();zoom(e.deltaY<0?1.15:.87)},{passive:false});
+  st.addEventListener('dblclick',()=>{z>1?reset():(z=2,ap())});
+  let dr=null;st.addEventListener('mousedown',(e)=>{dr={sx:e.clientX-x,sy:e.clientY-y};st.classList.add('drag')});
+  addEventListener('mousemove',(e)=>{if(dr){x=e.clientX-dr.sx;y=e.clientY-dr.sy;ap()}});addEventListener('mouseup',()=>{dr=null;st.classList.remove('drag')});
+  addEventListener('keydown',(e)=>{if(e.key==='ArrowLeft')go(-1);else if(e.key==='ArrowRight')go(1);else if(e.key==='Escape')window.close();
+    else if(e.key==='+'||e.key==='=')zoom(1.25);else if(e.key==='-')zoom(.8);else if(e.key==='0')reset();else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();save()}});
+  show();
+  </script></body></html>`
+  w.webContents.setWindowOpenHandler(({ url }) => {
+    const m = /^qmsave:(\d+)$/.exec(url)
+    const it = m && list[Number(m[1])]
+    if (it) w.webContents.downloadURL(it.url + (it.url.includes('?') ? '&' : '?') + 'download=' + encodeURIComponent(it.name)) // 저장할 곳을 묻는 창이 뜬다
+    return { action: 'deny' }
+  })
+  w.webContents.on('will-navigate', (e) => e.preventDefault())
+  w.once('ready-to-show', () => { w.show(); w.focus() })
+  w.on('closed', () => { if (photoWin === w) photoWin = null })
+  w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
+}
+ipcMain.handle('photo:open', (_e, o) => openPhotos(o || {}))
 
 ipcMain.handle('win:popout', (_e, roomId) => openPopout(String(roomId || '')))
 // 알림을 눌렀을 때: 따로 띄운 창이 있으면 그 창을, 없으면 메인 창에서 방을 연다

@@ -57,7 +57,7 @@ export default function RoomPanel({ online, me, room, title, profiles, members, 
             <b>{l.url.replace(/^https?:\/\//, '')}</b><small>{profiles[l.m.user_id]?.name} · {day(l.m.created_at)}</small>
           </a>))}</div>
       ) : <p className="empty">이 방에서 주고받은 링크가 아직 없어요.</p>)}
-      {lb !== null && <Lightbox items={media.photos} index={lb} onClose={() => setLb(null)} />}
+      {lb !== null && <Lightbox items={media.photos} index={lb} profiles={profiles} onClose={() => setLb(null)} />}
       {tab === 'people' && <>
       <h4>멤버 {memberCount}명{everyone && <small> · 모든 직원</small>}</h4>
       <div className="mlist">

@@ -439,7 +439,7 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
       {pollOpen && <PollDialog onClose={() => setPollOpen(false)} onSend={(body) => onSend({ body })} />}
       {schedOpen && <SchedDialog text={text} onClose={() => setSchedOpen(false)}
         onSave={(body, at) => { addSched(me.id, room.id, body, at); if (body === text.trim()) { setText(''); if (ta.current) ta.current.style.height = '' } flash(`${whenText(at.toISOString())}에 보내도록 예약했어요.`) }} />}
-      {lb !== null && lb >= 0 && <Lightbox items={photos} index={lb} onClose={() => setLb(null)} />}
+      {lb !== null && lb >= 0 && <Lightbox items={photos} index={lb} profiles={profiles} onClose={() => setLb(null)} />}
     </section>
   )
 }
