@@ -7,7 +7,7 @@ import Sidebar from './Sidebar.jsx'
 import Chat from './Chat.jsx'
 import Calendar from './Calendar.jsx'
 import RoomPanel from './RoomPanel.jsx'
-import { teamOf, TaskDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog } from './Dialogs.jsx'
+import { teamOf, TaskDialog, OrderDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog } from './Dialogs.jsx'
 import UpdateBar from './UpdateBar.jsx'
 import Mobile, { useMobile } from './mobile/Mobile.jsx'
 import { notify, onScreen, isAndroid, clearRoomNotify, onNotifyAction } from './platform.js'
@@ -477,6 +477,7 @@ function Workspace({ me }) {
     if (kind === 'check') return saveTask(t, { k: true })
     if (kind === 'rework') return setDialog({ type: 'confirm', title: '보완 요청', text: `"${name}" 업무를 다시 담당자에게 돌려보낼까요?`, ok: '보완 요청', run: () => saveTask(t, { c: null, k: false, f: true }, false) })
   }
+  const updateTask = async (id, f) => { fail((await supabase.from('tasks').update(f).eq('id', id)).error); loadTasks() }
   const delTask = async (id) => { fail((await supabase.from('tasks').delete().eq('id', id)).error); loadTasks() }
 
   const room = rooms.find((r) => r.id === roomId)
@@ -564,7 +565,8 @@ function Workspace({ me }) {
       {dialog?.type === 'cat' && <CategoryDialog cat={dialog.cat} onClose={() => setDialog(dialog.back || null)}
         onSave={(c) => saveCat(dialog.cat?.id, c)}
         onDelete={dialog.cat ? () => { delCat(dialog.cat.id); setDialog(null) } : null} />}
-      {dialog?.type === 'task' && <TaskDialog me={me} profiles={profiles} assignee={dialog.assignee} onClose={close} onSave={addTask} />}
+      {dialog?.type === 'order' && <OrderDialog me={me} profiles={profiles} onClose={close} onSave={addTask} />}
+      {dialog?.type === 'task' && <TaskDialog me={me} profiles={profiles} assignee={dialog.assignee} task={dialog.task} onClose={close} onSave={dialog.task ? (f) => updateTask(dialog.task.id, f) : addTask} />}
       {dialog?.type === 'room' && <NewRoomDialog me={me} profiles={profiles} isManager={isManager} initialType={dialog.roomType} onClose={close} onSave={createRoom} />}
       {dialog?.type === 'dm' && <DmDialog me={me} profiles={profiles} onClose={close} onSave={openDm} />}
       {dialog?.type === 'invite' && <InviteDialog profiles={profiles} exclude={roomMembers.map((m) => m.user_id)} onClose={close} onSave={invite} />}
@@ -636,7 +638,7 @@ function Workspace({ me }) {
               me={me} room={room} title={roomName(room)} msgs={msgs[roomId]} profiles={profiles} events={events}
               members={roomMembers} memberCount={memberCount} canPost={canPost} canManage={canManage}
               onMenu={() => {}} onPanel={() => {}}
-              onSend={send} onEdit={editMsg} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions}
+              onSend={send} onEdit={editMsg} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions} isManager={isManager}
               onEvent={(draft) => setDialog({ type: 'event', draft })}
               onOpenEvent={() => {}}
               onNudge={(to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '')}
@@ -670,7 +672,7 @@ function Workspace({ me }) {
         onNewRoom={(type) => setDialog({ type: 'room', roomType: type })}
         onNewDm={() => setDialog({ type: 'dm' })}
         onAddTask={() => setDialog({ type: 'task' })}
-        onTask={taskAction} onDelTask={delTask}
+        onTask={taskAction} onDelTask={delTask} onEditTask={(t) => setDialog({ type: 'task', task: t })} onOrder={() => setDialog({ type: 'order' })}
         online={online} onlineDev={onlineDev} onDmWith={openDm} onProfile={() => setDialog({ type: 'profile' })}
         onAssign={(uid) => setDialog({ type: 'task', assignee: uid })}
         onCall={(uid) => setDialog({ type: 'call', to: uid })}
@@ -693,7 +695,7 @@ function Workspace({ me }) {
             me={me} room={room} title={roomName(room)} msgs={msgs[roomId]} profiles={profiles} events={events}
             members={roomMembers} memberCount={memberCount} canPost={canPost} canManage={canManage}
             onMenu={() => setMenuOpen(true)} onPanel={() => setPanel((x) => !x)}
-            onSend={send} onEdit={editMsg} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions}
+            onSend={send} onEdit={editMsg} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions} isManager={isManager}
             onEvent={(draft) => setDialog({ type: 'event', draft })}
             onOpenEvent={(d) => { setCalSel(d); setView('cal') }}
             onNudge={(to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '')}

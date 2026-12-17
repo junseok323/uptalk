@@ -1,7 +1,7 @@
 import TimePicker from './TimePicker.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { COLORS, today } from './util.js'
-import { END_HOUR, buildTitle } from './taskmeta.js'
+import { END_HOUR, buildTitle, parseTask, withText } from './taskmeta.js'
 import { DEPTS } from './config.js'
 import PeoplePicker from './PeoplePicker.jsx'
 
@@ -58,11 +58,13 @@ const rushAt = (h) => {
 }
 const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 
-export function TaskDialog({ me, profiles, assignee: preset, onClose, onSave }) {
-  const [title, setTitle] = useState('')
-  const [memo, setMemo] = useState('')
-  const [kind, setKind] = useState('1')
-  const [due, setDue] = useState(plusDays(1))
+// task 를 주면 수정 화면 (할 일·설명·마감일. 긴급 업무의 마감 시각은 그대로)
+export function TaskDialog({ me, profiles, assignee: preset, task, onClose, onSave }) {
+  const pt = task ? parseTask(task) : null
+  const [title, setTitle] = useState(pt?.title || '')
+  const [memo, setMemo] = useState(pt?.memo || '')
+  const [kind, setKind] = useState(task ? 'custom' : '1')
+  const [due, setDue] = useState(task ? task.due || '' : plusDays(1))
   const [rush, setRush] = useState(2)
   const [assignee, setAssignee] = useState(preset || me.id)
   const people = Object.values(profiles).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
@@ -72,6 +74,7 @@ export function TaskDialog({ me, profiles, assignee: preset, onClose, onSave }) 
   const urgent = kind === 'urgent'
   const save = () => {
     if (!title.trim()) return false
+    if (task) return onSave({ title: withText(task, title.trim(), memo.trim()), ...(pt.urgent ? {} : { due: due || null }) })
     if (urgent) {
       const at = rushAt(rush)
       const d = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`
@@ -80,11 +83,14 @@ export function TaskDialog({ me, profiles, assignee: preset, onClose, onSave }) 
     return onSave({ title: buildTitle(title.trim(), memo.trim()), due: due || null, assignee })
   }
   return (
-    <Modal title={other ? `${profiles[assignee]?.name ?? ''}님에게 업무 지시` : '업무 추가 · 지시'} ok={other ? (urgent ? '긴급 지시하기' : '지시하기') : '추가'} onClose={onClose}
+    <Modal title={task ? '업무 수정' : other ? `${profiles[assignee]?.name ?? ''}님에게 업무 지시` : '업무 추가 · 지시'} ok={task ? '저장' : other ? (urgent ? '긴급 지시하기' : '지시하기') : '추가'} onClose={onClose}
       onSubmit={save}>
       <label>할 일<input id="task-title" className="f" required autoFocus maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: ○○교 계측 보고서 작성" /></label>
       <label>설명 (선택)<input id="task-memo" className="f" maxLength={40} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="참고 사항" /></label>
-      {!preset && (
+      {task && (pt.urgent
+        ? <p className="muted small" style={{ margin: 0 }}>긴급 업무 · 마감 {hhmm(pt.dueAt)} (마감 시각은 그대로예요)</p>
+        : <label>마감일<input id="task-due" className="f" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>)}
+      {!task && !preset && (
         <label>담당자<select id="task-assignee" className="f" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
           {DEPTS.map((d) => inDept(d).length > 0 && (
             <optgroup key={d.name} label={d.name}>
@@ -93,7 +99,7 @@ export function TaskDialog({ me, profiles, assignee: preset, onClose, onSave }) 
           ))}
         </select></label>
       )}
-      <div>
+      {!task && <><div>
         <span className="lbl">마감</span>
         <div className="chips">
           {DUE.map(([k, n, d]) => (
@@ -112,7 +118,44 @@ export function TaskDialog({ me, profiles, assignee: preset, onClose, onSave }) 
         ? <input id="task-due" className="f" type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-label="마감일" />
         : <p className="muted small" style={{ margin: 0 }}>
             {urgent ? `오늘 ${hhmm(rushAt(rush))}까지 · 마감이 다가오면 1시간, 30분, 10분 전에 알려요` : `마감: ${due} 오후 6시 · 하루 전과 2시간 전에 알려요`}
-          </p>}
+          </p>}</>}
+    </Modal>
+  )
+}
+
+// 발주 등록: 발주를 받은 사람이 현장·품목·수량을 적고 담당자를 정하면, 담당자의 업무(수락 → 완료)로 들어간다
+export const ORDER_TAG = '📦 발주'
+export function OrderDialog({ me, profiles, onClose, onSave }) {
+  const [site, setSite] = useState('')
+  const [item, setItem] = useState('')
+  const [qty, setQty] = useState('1')
+  const [memo, setMemo] = useState('')
+  const [assignee, setAssignee] = useState('')
+  const [due, setDue] = useState(plusDays(3))
+  const people = Object.values(profiles).filter((p) => DEPTS.some((d) => d.color === p.color)).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
+  const inDept = (d) => people.filter((p) => p.color === d.color)
+  return (
+    <Modal title="발주 등록" ok="담당자에게 보내기" onClose={onClose} onSubmit={() => {
+      if (!site.trim() || !item.trim() || !assignee) return false
+      const n = Math.max(1, parseInt(qty, 10) || 1)
+      return onSave({ title: buildTitle(`${ORDER_TAG} · ${site.trim()} · ${item.trim()} ${n}개`, memo.trim()), due: due || null, assignee })
+    }}>
+      <label>현장<input id="ord-site" className="f" required autoFocus maxLength={40} value={site} onChange={(e) => setSite(e.target.value)} placeholder="예: 합천 ○○교" /></label>
+      <div className="row">
+        <label>품목·센서<input id="ord-item" className="f" required maxLength={40} value={item} onChange={(e) => setItem(e.target.value)} placeholder="예: 변위계" /></label>
+        <label>수량<input id="ord-qty" className="f" type="number" min="1" max="9999" required value={qty} onChange={(e) => setQty(e.target.value)} /></label>
+      </div>
+      <label>메모 (선택)<input id="ord-memo" className="f" maxLength={40} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="납품처, 연락처 등" /></label>
+      <label>담당자<select id="ord-assignee" className="f" required value={assignee} onChange={(e) => setAssignee(e.target.value)}>
+        <option value="">고르세요</option>
+        {DEPTS.map((d) => inDept(d).length > 0 && (
+          <optgroup key={d.name} label={d.name}>
+            {inDept(d).map((p) => <option key={p.id} value={p.id}>{p.id === me.id ? `${p.name} (나)` : p.name}</option>)}
+          </optgroup>
+        ))}
+      </select></label>
+      <label>처리 기한<input id="ord-due" className="f" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
+      <p className="muted small" style={{ margin: 0 }}>담당자는 [수락] → 물건 처리 후 [완료]를 누르고, 등록한 사람이 [확인]하면 끝나요.</p>
     </Modal>
   )
 }
