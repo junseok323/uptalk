@@ -29,6 +29,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(QmWidgetPlugin.class);
         registerPlugin(QmNotifyPlugin.class);
         registerPlugin(QmUpdatePlugin.class);
+        registerPlugin(QmSharePlugin.class);
         guardHotUi();
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
@@ -36,5 +37,12 @@ public class MainActivity extends BridgeActivity {
         try {
             androidx.core.content.ContextCompat.startForegroundService(this, new android.content.Intent(this, KeepAliveService.class));
         } catch (Exception ignored) {}
+        if (savedInstanceState == null) QmSharePlugin.handle(this, getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        QmSharePlugin.handle(this, intent);
     }
 }

@@ -105,17 +105,27 @@ export const onScreen = () => (isAndroid ? active && document.visibilityState ==
 // 홈 화면 캘린더 위젯 (안드로이드 전용, android/.../QmWidgetPlugin.java)
 const QmWidget = isAndroid ? registerPlugin('QmWidget') : null
 export const widget = {
-  update: (data) => QmWidget?.update({ data: JSON.stringify(data) }).catch(() => {}),
+  update: (data, at) => QmWidget?.update({ data: JSON.stringify(data), ...(at || {}) }).catch(() => {}),
   status: () => (QmWidget ? QmWidget.status().catch(() => null) : Promise.resolve(null)),
   pin: () => (QmWidget ? QmWidget.pin().then((r) => r?.ok).catch(() => false) : Promise.resolve(false))
 }
 // 위젯을 누르면 qmtalk://cal/2026-12-16 같은 주소로 앱이 열린다
 export function onAppLink(fn) {
   if (!isAndroid) return () => {}
-  CapApp.getLaunchUrl().then((r) => r?.url && fn(r.url)).catch(() => {})
-  const h = CapApp.addListener('appUrlOpen', (e) => fn(e.url))
-  return () => h.then((x) => x.remove())
+  // 같은 주소가 두 길(appUrlOpen, 네이티브 보관)로 와도 한 번만
+  let lastUrl = '', lastAt = 0
+  const go = (url) => { if (!url || (url === lastUrl && Date.now() - lastAt < 3000)) return; lastUrl = url; lastAt = Date.now(); fn(url) }
+  const take = () => QmShareP?.takeLink().then((r) => go(r?.url)).catch(() => {})
+  CapApp.getLaunchUrl().then((r) => r?.url && go(r.url)).catch(() => {})
+  take()
+  const hs = [
+    CapApp.addListener('appUrlOpen', (e) => go(e.url)),
+    CapApp.addListener('appStateChange', (s) => { if (s.isActive) setTimeout(take, 50) }),
+    ...(QmShareP ? [QmShareP.addListener('link', take)] : [])
+  ]
+  return () => hs.forEach((h) => h.then((x) => x.remove()))
 }
+const QmShareP = isAndroid ? registerPlugin('QmShare') : null
 
 // 자동 업데이트 (android/.../QmUpdatePlugin.java)
 // 'android' 릴리스의 파일 이름으로 판단한다:
@@ -149,3 +159,25 @@ export async function autoUpdate({ onApk } = {}) {
 export const applyUi = () => { if (uiPending) { uiPending = false; return QmUpdate?.apply() } }
 export const uiReady = () => QmUpdate?.ready().catch(() => {})
 export const installApk = () => QmUpdate?.installApk({ url: APK_URL })
+
+// 다른 앱에서 '공유 → 큐엠톡' (android/.../QmSharePlugin.java). fn({ text, files: File[] })
+const QmShare = QmShareP
+export function onShare(fn) {
+  if (!QmShare) return () => {}
+  const take = async () => {
+    const r = await QmShare.take().catch(() => null)
+    const s = r?.share
+    if (!s) return
+    const files = []
+    for (const f of s.files || []) {
+      try {
+        const blob = await (await fetch(Capacitor.convertFileSrc(f.path))).blob()
+        files.push(new File([blob], f.name, { type: f.type || blob.type || 'application/octet-stream' }))
+      } catch {}
+    }
+    if (files.length || s.text) fn({ text: s.text || '', files })
+  }
+  take()
+  const h = QmShare.addListener('shared', take)
+  return () => h.then((x) => x.remove())
+}

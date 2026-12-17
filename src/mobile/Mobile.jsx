@@ -12,11 +12,12 @@ import { useTheme } from '../theme.js'
 import { WD, addDays, ds, fmt, hm, pd, today } from '../util.js'
 import { deptOf } from '../config.js'
 import { HOLIDAYS, holidayOf, dayKind } from '../holidays.js'
-import { APK_URL, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl, widget, onAppLink, canAutoUpdate, autoUpdate, applyUi, uiReady, installApk } from '../platform.js'
+import { APK_URL, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl, widget, onAppLink, canAutoUpdate, autoUpdate, applyUi, uiReady, installApk, onShare } from '../platform.js'
 import { SystemBars, SystemBarsStyle } from '@capacitor/core'
 import mark from '../qm-mark.png'
 import { REQUEST_ROOM } from '../TopBar.jsx'
 import { shrinkImage, getLocation, locBody, parseLoc, startRecording } from './media.js'
+import { ShareSheet } from './share.jsx'
 import { parsePoll, PollCard, PollSheet, ReadersSheet, SchedSheet, addSched, delSched, useSchedList, useScheduler, schedLabel, useRoomPrefs } from './extras.jsx'
 import { parseWhen } from './parsewhen.js'
 import './mobile.css'
@@ -54,6 +55,7 @@ export default function Mobile(p) {
   const { me, rooms, msgs, roomId, setRoomId, setView, unread, dialog, setDialog, error, setError, panel, setPanel, panelProps } = p
   const [tab, setTab] = useState('chat') // chat | cal | tasks | more
   const [inRoom, setInRoom] = useState(false)
+  const [only, setOnly] = useState(false) // 채팅 목록: 안 읽은 방만
   const [update, setUpdate] = useState(null) // { cur, next, asked }
   const [last, setLast] = useState({}) // roomId -> 마지막 메시지
   const [theme, toggleTheme] = useTheme()
@@ -136,15 +138,23 @@ export default function Mobile(p) {
 
   // 홈 화면 위젯: 앞으로 2주 일정과 내 업무를 넘겨 준다
   const widgetData = isAndroid && JSON.stringify({
+    me: p.profiles[me.id]?.name || '',
     events: p.events.filter((e) => (e.end_date || e.date) >= today()).map((e) => ({
-      d: e.date, e: e.end_date || e.date, t: e.time ? e.time.slice(0, 5) : '', title: e.title,
+      d: e.date, e: e.end_date || e.date, t: e.time ? e.time.slice(0, 5) : '', title: e.title, m: (e.attendees || []).includes(me.id) ? 1 : 0,
       c: p.cats?.find((c) => c.id === e.category_id)?.color || e.color || '#FFC000'
     })).concat(Object.entries(HOLIDAYS).filter(([d]) => d >= today()).slice(0, 12).map(([d, name]) => ({ d, e: d, t: '', title: name, c: '#e5534b', h: 1 }))),
     tasks: p.tasks.filter((t) => t.assignee === me.id && !t.done).slice(0, 20).map((t) => ({
       title: parseTask(t).title, due: dueLabel(t).replace(/ 남음$/, ''), u: ['over', 'fire', 'hot'].includes(urgency(t))
     }))
   })
-  useEffect(() => { if (widgetData) widget.update(JSON.parse(widgetData)) }, [widgetData])
+  // 위젯 날씨용 위치: 위젯을 놓은 사람만, 켤 때 한 번 (대략적인 위치면 충분)
+  const [here, setHere] = useState(null)
+  useEffect(() => {
+    if (!isAndroid) return
+    widget.status().then((s) => s?.placed && navigator.geolocation?.getCurrentPosition(
+      (x) => setHere({ lat: x.coords.latitude, lng: x.coords.longitude }), () => {}, { enableHighAccuracy: false, timeout: 20000, maximumAge: 30 * 60e3 }))
+  }, [])
+  useEffect(() => { if (widgetData) widget.update(JSON.parse(widgetData), here) }, [widgetData, here])
   // 위젯을 누르면 그 날짜의 캘린더나 업무 화면으로
   useEffect(() => onAppLink((url) => {
     const m = url.match(/^qmtalk:\/\/(cal|add|tasks|room)\/?([\w-]*)/)
@@ -167,9 +177,14 @@ export default function Mobile(p) {
     return () => clearTimeout(t)
   }, [])
 
+  // 다른 앱에서 공유받은 사진·파일·글: 보낼 방 고르기
+  const [shared, setShared] = useState(null)
+  useEffect(() => onShare(setShared), [])
+
   // 안드로이드 뒤로 가기 버튼
   const back = useRef(null)
   back.current = () => {
+    if (shared) return setShared(null)
     if (dialog) return setDialog(null)
     if (panel) return setPanel(false)
     if (inRoom) return setInRoom(false)
@@ -197,14 +212,14 @@ export default function Mobile(p) {
     // 펼친 폴드: 왼쪽 목록, 오른쪽 대화방
     screen = (
       <div className="msplit">
-        <div className="mleft"><RoomList {...p} last={last} onOpen={openRoom} active={inRoom ? roomId : null} /></div>
+        <div className="mleft"><RoomList {...p} last={last} onOpen={openRoom} only={only} setOnly={setOnly} active={inRoom ? roomId : null} /></div>
         <div className="mright">{inRoom && roomScreen ? <div className="mroom" key={room.id}>{roomScreen}</div> : <div className="mpick"><img src={mark} alt="" /><p>왼쪽에서 대화방을 골라 주세요</p></div>}</div>
       </div>
     )
   } else if (tab === 'chat' && inRoom && roomScreen) {
     screen = roomScreen
   } else if (tab === 'chat') {
-    screen = <RoomList {...p} last={last} onOpen={openRoom} />
+    screen = <RoomList {...p} last={last} onOpen={openRoom} only={only} setOnly={setOnly} />
   } else if (tab === 'cal') {
     screen = <Cal {...p} />
   } else if (tab === 'tasks') {
@@ -224,9 +239,15 @@ export default function Mobile(p) {
       )}
       {error && <div className="err" role="alert">{error}<button onClick={() => setError('')} aria-label="닫기">×</button></div>}
       {screen}
+      {shared && <ShareSheet share={shared} me={me} rooms={rooms} roomName={p.roomName} isManager={p.isManager} members={p.members} profiles={p.profiles}
+        onClose={() => setShared(null)} onDone={(rid) => { setShared(null); setTab('chat'); openRoom(rid) }} />}
       {!(tab === 'chat' && inRoom && !wide) && (
         <nav className="tabs">
-          <button className={tab === 'chat' ? 'on' : ''} onClick={() => setTab('chat')}><ChatIcon />채팅{totalUnread > 0 && <i>{totalUnread > 99 ? '99+' : totalUnread}</i>}</button>
+          <button className={tab === 'chat' ? 'on' : ''} onClick={() => {
+            // 채팅 탭에서 한 번 더 누르면 안 읽은 방만 (카톡처럼)
+            if (tab === 'chat' && (!inRoom || wide) && totalUnread > 0) setOnly((x) => !x)
+            setTab('chat')
+          }}><ChatIcon />채팅{totalUnread > 0 && <i>{totalUnread > 99 ? '99+' : totalUnread}</i>}</button>
           <button className={tab === 'cal' ? 'on' : ''} onClick={() => setTab('cal')}><CalIcon />캘린더</button>
           <button className={tab === 'tasks' ? 'on' : ''} onClick={() => setTab('tasks')}><TaskIcon />업무{myOpen > 0 && <i className="soft">{myOpen}</i>}</button>
           <button className={tab === 'more' ? 'on' : ''} onClick={() => setTab('more')}><MoreIcon />더보기</button>
@@ -258,8 +279,7 @@ function RoomIcon({ r, me, members, profiles, online }) {
 
 const GROUPS = [['notice', '공지'], ['team', '팀'], ['room', '채팅방'], ['dm', '1:1 대화']]
 
-function RoomList({ me, rooms: allRooms, members, unread, profiles, last, roomName, onOpen, setDialog, isManager, online, active }) {
-  const [only, setOnly] = useState(false) // 안 읽은 방만
+function RoomList({ me, rooms: allRooms, members, unread, profiles, last, roomName, onOpen, setDialog, isManager, online, active, only, setOnly }) {
   const { pin, mute, togglePin, toggleMute } = useRoomPrefs()
   const [opt, setOpt] = useState(null) // 길게 누른 방
   const press = useRef(null)
@@ -885,7 +905,7 @@ function More({ me, profiles, rooms, update, theme, toggleTheme, online, onlineD
           {update && <button className="hl" onClick={() => (update.apk ? installApk() : openUrl(APK_URL))}>새 버전 설치하기<small>{update.apk ? '앱이 직접 받아서 설치 창을 띄워요' : `지금 ${update.cur} → ${update.next}`}</small></button>}
           <button className="tg" onClick={toggleTheme}>{theme === 'light' ? <SunIcon /> : <MoonIcon />}화면 모드<small>{{ gray: '짙은 회색', light: '밝은 화면', dark: '어두운 화면' }[theme] || theme} · 눌러서 바꾸기</small></button>
           <button onClick={() => setReq('')}>업데이트 요청하기<small>바꾸고 싶은 점, 있었으면 하는 기능을 보내 주세요</small></button>
-          {isAndroid && <button onClick={async () => { if (!(await widget.pin())) alert('홈 화면을 길게 누르고 위젯 > 큐엠톡 에서 추가해 주세요.') }}>홈 화면에 일정 위젯 추가<small>오늘부터 2주 일정과 내 업무를 홈 화면에서 바로 봐요</small></button>}
+          {isAndroid && <button onClick={async () => { if (!(await widget.pin())) alert('홈 화면을 길게 누르고 위젯 > 큐엠톡 에서 추가해 주세요.') }}>홈 화면에 일정 위젯 추가<small>일정, 날씨, 내 업무를 홈 화면에서 바로 봐요. 길게 눌러 크기 조절</small></button>}
           <button onClick={check}>업데이트 확인<small>버전 {ver}{__UI_BUILD__ ? `.${String(__UI_BUILD__).slice(-5)}` : ''}{canAutoUpdate ? ' · 자동 업데이트 켜짐' : ''}{checking && ` · ${checking}`}</small></button>
           {isAndroid && <div className="it">알림<small>{notif == null ? '' : notif ? '켜짐 · 앱을 쓰는 동안과 쓰고 나서 한동안 새 메시지를 알려줘요' : '꺼짐 · 휴대폰 설정 > 앱 > 큐엠톡 > 알림에서 켜 주세요'}</small></div>}
           <button onClick={share}>동료에게 설치 링크 보내기<small>{APK_URL.replace('https://', '')}</small></button>

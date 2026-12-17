@@ -20,7 +20,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * 큐엠톡 홈 화면 위젯: 오늘부터 2주간의 일정과 내 업무.
+ * 큐엠톡 홈 화면 위젯: 오늘부터 한 달 일정과 내 업무 (크기를 키우면 더 많이 보인다).
  * 데이터는 앱이 QmWidgetPlugin 으로 넘겨준 요약(SharedPreferences)을 쓴다.
  * 날짜가 바뀌면 주기적 갱신(30분) 때 '오늘'이 다시 계산된다.
  */
@@ -39,6 +39,48 @@ public class CalendarWidget extends AppWidgetProvider {
     @Override
     public void onUpdate(Context ctx, AppWidgetManager m, int[] ids) {
         for (int id : ids) draw(ctx, m, id);
+        // 날씨는 30분마다 새로 받는다 (앱이 알려 준 마지막 위치 기준)
+        PendingResult pr = goAsync();
+        new Thread(() -> { try { if (fetchWeather(ctx)) refreshAll(ctx); } finally { pr.finish(); } }).start();
+    }
+
+    /** Open-Meteo (키 없는 무료 날씨). 위치는 앱이 저장해 둔 lat/lng */
+    static boolean fetchWeather(Context ctx) {
+        android.content.SharedPreferences p = ctx.getSharedPreferences(PREFS, 0);
+        float lat = p.getFloat("lat", 999), lng = p.getFloat("lng", 999);
+        if (lat == 999) return false;
+        if (System.currentTimeMillis() - p.getLong("wx_at", 0) < 20 * 60 * 1000) return false;
+        try {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(
+                "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lng + "&current=temperature_2m,weather_code&timezone=auto").openConnection();
+            c.setConnectTimeout(10000); c.setReadTimeout(10000);
+            String body = new java.util.Scanner(c.getInputStream(), "UTF-8").useDelimiter("\\A").next();
+            JSONObject cur = new JSONObject(body).getJSONObject("current");
+            p.edit().putFloat("wx_t", (float) cur.getDouble("temperature_2m")).putInt("wx_c", cur.getInt("weather_code"))
+                .putLong("wx_at", System.currentTimeMillis()).apply();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    static String wxIcon(int c) {
+        if (c == 0) return "☀";
+        if (c <= 2) return "⛅";
+        if (c == 3) return "☁";
+        if (c == 45 || c == 48) return "🌫";
+        if (c >= 71 && c <= 77 || c == 85 || c == 86) return "❄";
+        if (c >= 95) return "⛈";
+        if (c >= 51) return "🌧";
+        return "☁";
+    }
+
+    private static void drawWeather(Context ctx, RemoteViews v) {
+        android.content.SharedPreferences p = ctx.getSharedPreferences(PREFS, 0);
+        long at = p.getLong("wx_at", 0);
+        if (at == 0 || System.currentTimeMillis() - at > 6 * 3600 * 1000L) { v.setTextViewText(R.id.w_weather, ""); return; }
+        String place = p.getString("place", "");
+        v.setTextViewText(R.id.w_weather, wxIcon(p.getInt("wx_c", 3)) + " " + Math.round(p.getFloat("wx_t", 0)) + "°" + (place.isEmpty() ? "" : " " + place));
     }
 
     @Override
@@ -93,13 +135,14 @@ public class CalendarWidget extends AppWidgetProvider {
         String today = ds(now);
         Calendar t2 = (Calendar) now.clone(); t2.add(Calendar.DAY_OF_MONTH, 1);
         String tomorrow = ds(t2);
-        Calendar end = (Calendar) now.clone(); end.add(Calendar.DAY_OF_MONTH, 14);
+        Calendar end = (Calendar) now.clone(); end.add(Calendar.DAY_OF_MONTH, 31);
         String last = ds(end);
 
         v.setTextViewText(R.id.w_title, (now.get(Calendar.MONTH) + 1) + "월 " + now.get(Calendar.DAY_OF_MONTH) + "일 (" + WD[now.get(Calendar.DAY_OF_WEEK) - 1] + ")");
         v.setOnClickPendingIntent(R.id.w_head, open(ctx, "cal/" + today, 1));
         v.setOnClickPendingIntent(R.id.w_add, open(ctx, "add/" + today, 2));
         v.removeAllViews(R.id.w_rows);
+        drawWeather(ctx, v);
 
         // 위젯 높이에 맞춰 몇 줄 보일지
         Bundle o = m.getAppWidgetOptions(id);
@@ -131,6 +174,21 @@ public class CalendarWidget extends AppWidgetProvider {
                 list.add(new String[] { day + " " + (time.isEmpty() ? "00" : "1" + time), day, time.isEmpty() ? (span.isEmpty() ? "종일" : span) : time, e.optString("title"), e.optString("c", "#FFC000"), d });
             }
             Collections.sort(list, (a, b) -> a[0].compareTo(b[0]));
+            // 내가 참석자인 오늘 일정: "김준석님, 오늘 계측기 설치입니다"
+            List<String> mine = new ArrayList<>();
+            for (int i = 0; evs != null && i < evs.length(); i++) {
+                JSONObject e = evs.getJSONObject(i);
+                String d = e.optString("d"), ed = e.optString("e", d);
+                if (e.optInt("m") == 1 && d.compareTo(today) <= 0 && ed.compareTo(today) >= 0) mine.add(e.optString("title"));
+            }
+            String me = data.optString("me", "");
+            if (!mine.isEmpty()) {
+                String what = mine.get(0) + (mine.size() > 1 ? " 외 " + (mine.size() - 1) + "건" : "");
+                v.setTextViewText(R.id.w_me, (me.isEmpty() ? "" : me + "님, ") + "오늘 " + what + "입니다");
+                v.setViewVisibility(R.id.w_me, android.view.View.VISIBLE);
+                v.setOnClickPendingIntent(R.id.w_me, open(ctx, "cal/" + today, 5));
+                maxRows = Math.max(2, maxRows - 1);
+            } else v.setViewVisibility(R.id.w_me, android.view.View.GONE);
             JSONArray tasks = data.optJSONArray("tasks");
             int nTasks = tasks == null ? 0 : tasks.length();
             int evRows = nTasks > 0 ? Math.max(1, maxRows - Math.min(nTasks, 2) - 1) : maxRows;
@@ -158,7 +216,7 @@ public class CalendarWidget extends AppWidgetProvider {
             }
             if (list.isEmpty()) {
                 RemoteViews dh = new RemoteViews(pkg, R.layout.widget_day);
-                dh.setTextViewText(R.id.w_day, "2주 안에 일정이 없어요");
+                dh.setTextViewText(R.id.w_day, "한 달 안에 일정이 없어요");
                 dh.setTextColor(R.id.w_day, 0xFFAAAAAA);
                 v.addView(R.id.w_rows, dh);
                 rows++;

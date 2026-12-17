@@ -16,8 +16,13 @@ public class QmWidgetPlugin extends Plugin {
     @PluginMethod
     public void update(PluginCall call) {
         String data = call.getString("data", "{}");
-        getContext().getSharedPreferences(CalendarWidget.PREFS, 0).edit().putString(CalendarWidget.KEY, data).apply();
+        android.content.SharedPreferences.Editor e = getContext().getSharedPreferences(CalendarWidget.PREFS, 0).edit().putString(CalendarWidget.KEY, data);
+        Double lat = call.getDouble("lat"), lng = call.getDouble("lng");
+        if (lat != null && lng != null) e.putFloat("lat", lat.floatValue()).putFloat("lng", lng.floatValue());
+        e.apply();
         CalendarWidget.refreshAll(getContext());
+        android.content.Context ctx = getContext();
+        if (lat != null) new Thread(() -> { if (CalendarWidget.fetchWeather(ctx)) CalendarWidget.refreshAll(ctx); }).start();
         call.resolve();
     }
 

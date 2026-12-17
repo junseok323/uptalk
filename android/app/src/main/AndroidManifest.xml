@@ -22,6 +22,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- 다른 앱의 '공유' 목록에 큐엠톡 (캡처, 사진, 파일, 글) -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+
             <!-- 위젯을 누르면 qmtalk://cal/날짜 로 앱의 그 화면을 연다 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
