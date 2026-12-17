@@ -7,6 +7,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 | 1 | `supabase/schema.sql` | profiles, rooms, events, messages, tasks, 권한, 이메일 자동 확인 |
 | 2 | `supabase/migrations/002_rooms.sql` | 방 종류, room_members, 읽음 기록, 공지 고정, 프로필 사진, 일정 분류 |
 | 3 | `supabase/migrations/003_messages.sql` | 답장, 수정, 파일·사진, 이모지 반응 |
+| 7 | `supabase/migrations/007_admin.sql` | 관리자(`admins`), 가입자 관리 함수 `admin_*` |
 
 ## 로그인
 이메일 대신 이름. `src/config.js` 의 `nameToEmail(name)` 으로 `u<이름 UTF-8 hex>@qm.local` 을 만들어 Supabase 이메일 로그인에 쓴다.
@@ -45,3 +46,9 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 ## 업데이트 안내 창
 - 새 버전을 낼 때 `src/changelog.js` 맨 위에 `{ version, items }` 를 추가한다 (package.json version 과 같게, 직원이 읽기 쉬운 말로).
 - 앱은 마지막으로 본 버전(localStorage `qm-seen-version`) 이후의 안내를 한 번 보여준다.
+
+## 관리자 (007)
+- `admins(user_id)`: 관리자 명단. 직원은 읽기만, 바꾸기는 `admin_set_admin(uid, make)` 으로만 (마지막 관리자는 해제 불가).
+- `is_manager()` 는 관리자도 참: 관리자는 경영지원부 권한을 같이 가진다. 앱의 `isManager` 도 같다.
+- 관리자 전용 함수: `admin_users()` 목록(가입일·마지막 로그인·정지), `admin_set_profile(uid, new_name, new_color)` 표시 이름·부서, `admin_reset_password(uid, new_password)`, `admin_set_banned(uid, ban)` 사용 정지(`auth.users.banned_until`), `admin_delete_user(uid)` 계정 삭제(메시지도 지워짐).
+- 화면: `src/AdminDialog.jsx` (PC 왼쪽 아래 '가입자 관리', 휴대폰 더보기 > 가입자 관리).

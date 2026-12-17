@@ -6,11 +6,12 @@ import Avatar from './Avatar.jsx'
 import { today } from './util.js'
 import { parseTask, urgency, dueLabel } from './taskmeta.js'
 import { deptOf } from './config.js'
+import { AdminTag } from './AdminDialog.jsx'
 import { useEffect, useState } from 'react'
 import mark from './qm-mark-white.png'
 import { useRoomPrefs, toggleRoomPref } from './roomprefs.js'
 
-export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev }) {
+export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, isAdmin, onAdmin, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev }) {
   const T = today()
   // 남은 시간 표시가 계속 줄어들도록 30초마다 다시 그린다
   const [now, setNow] = useState(Date.now())
@@ -163,7 +164,8 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
       )}
       <div className="me">
         <button className="mebtn" onClick={onProfile} title="내 프로필, 사진 바꾸기"><Avatar p={myProfile} online /></button>
-        <div className="who">{myProfile?.name ?? ''}<small>{deptOf(myProfile)?.name ?? ''}</small></div>
+        <div className="who">{myProfile?.name ?? ''}{isAdmin && <AdminTag />}<small>{deptOf(myProfile)?.name ?? ''}</small></div>
+        {isAdmin && <button className="link" onClick={onAdmin} title="가입자 목록 보고 관리하기">가입자 관리</button>}
         <button className="link" onClick={() => supabase.auth.signOut()}>로그아웃</button>
       </div>
     </aside>

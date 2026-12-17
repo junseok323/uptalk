@@ -15,6 +15,7 @@ import TopBar, { WindowButton } from './TopBar.jsx'
 import WhatsNew from './WhatsNew.jsx'
 import { UI_VERSION } from './changelog.js'
 import ProfileDialog from './ProfileDialog.jsx'
+import AdminDialog from './AdminDialog.jsx'
 import { EventDialog, CategoryDialog } from './EventDialog.jsx'
 import NoticeBoard, { ACK, pendingNotices, parseNotice, noticeTime, NoticePopup, repeatText } from './Notice.jsx'
 import { useTaskAlarms, AlarmBar, AcceptBar, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
@@ -49,6 +50,7 @@ function Workspace({ me }) {
   const [events, setEvents] = useState([])
   const [cats, setCats] = useState(null) // null = 서버에 분류 표가 아직 없음
   const [tasks, setTasks] = useState([])
+  const [admins, setAdmins] = useState(new Set()) // 관리자 user_id (서버에 007 이 없으면 비어 있음)
   const [view, setView] = useState('chat')
   const [roomId, setRoomId] = useState(SOLO)
   const [unread, setUnread] = useState({})
@@ -68,7 +70,8 @@ function Workspace({ me }) {
   const fail = (e) => { if (e) setError(e.message || String(e)) }
 
   const myProfile = profiles[me.id]
-  const isManager = deptOf(myProfile)?.name === '경영지원부'
+  const isAdmin = admins.has(me.id)
+  const isManager = deptOf(myProfile)?.name === '경영지원부' || isAdmin
 
   // 1:1 방 이름은 상대방 이름
   const roomName = useCallback((r) => {
@@ -82,6 +85,10 @@ function Workspace({ me }) {
     const { data, error } = await supabase.from('profiles').select('*')
     fail(error)
     if (data) setProfiles(Object.fromEntries(data.map((p) => [p.id, p])))
+  }, [])
+  const loadAdmins = useCallback(async () => {
+    const { data } = await supabase.from('admins').select('user_id')
+    setAdmins(new Set((data || []).map((x) => x.user_id)))
   }, [])
   const loadRooms = useCallback(async () => {
     const [r, m] = await Promise.all([
@@ -155,7 +162,7 @@ function Workspace({ me }) {
   }, [me.id])
 
   useEffect(() => {
-    loadProfiles(); loadRooms().then(loadUnread); loadEvents(); loadTasks(); loadCats()
+    loadProfiles(); loadAdmins(); loadRooms().then(loadUnread); loadEvents(); loadTasks(); loadCats()
     const ch = supabase.channel('uptalk')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, ({ new: m }) => {
         setMsgs((all) => {
@@ -245,6 +252,7 @@ function Workspace({ me }) {
         }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, loadProfiles)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'admins' }, loadAdmins)
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           const rid = live.current.roomId
@@ -253,7 +261,7 @@ function Workspace({ me }) {
         }
       })
     return () => { supabase.removeChannel(ch) }
-  }, [me.id, loadProfiles, loadRooms, loadUnread, loadEvents, loadTasks, loadMsgs, markRead, loadCats])
+  }, [me.id, loadProfiles, loadAdmins, loadRooms, loadUnread, loadEvents, loadTasks, loadMsgs, markRead, loadCats])
 
   useEffect(() => { if (roomId && !msgs[roomId]) loadMsgs(roomId) }, [roomId, msgs, loadMsgs])
 
@@ -530,7 +538,8 @@ function Workspace({ me }) {
       {dialog?.type === 'dm' && <DmDialog me={me} profiles={profiles} onClose={close} onSave={openDm} />}
       {dialog?.type === 'invite' && <InviteDialog profiles={profiles} exclude={roomMembers.map((m) => m.user_id)} onClose={close} onSave={invite} />}
       {dialog?.type === 'edit' && room && <EditRoomDialog room={room} onClose={close} onSave={editRoom} />}
-      {dialog?.type === 'profile' && <ProfileDialog me={me} profile={myProfile} onClose={close} onSaved={loadProfiles} />}
+      {dialog?.type === 'profile' && <ProfileDialog me={me} profile={myProfile} isAdmin={isAdmin} onClose={close} onSaved={loadProfiles} />}
+      {dialog?.type === 'admin' && isAdmin && <AdminDialog me={me} onClose={close} onChanged={() => { loadProfiles(); loadAdmins() }} />}
       {dialog?.type === 'call' && <CallDialog to={dialog.to} profiles={profiles} onClose={close} onCall={calls.call} />}
       {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
     </>
@@ -543,7 +552,7 @@ function Workspace({ me }) {
           me={me} profiles={profiles} rooms={rooms} members={members} msgs={msgs} events={events} tasks={tasks}
           roomId={roomId} setRoomId={setRoomId} view={view} setView={setView} unread={unread} roomName={roomName}
           calSel={calSel} setCalSel={setCalSel} dialog={dialog} setDialog={setDialog} error={error} setError={setError}
-          isManager={isManager} canPost={canPost} canManage={canManage} memberCount={memberCount} roomMembers={roomMembers}
+          isManager={isManager} isAdmin={isAdmin} canPost={canPost} canManage={canManage} memberCount={memberCount} roomMembers={roomMembers}
           panel={panel} setPanel={setPanel} panelProps={panelProps} online={online} onlineDev={onlineDev} cats={cats}
           reactions={reactions}
           noticeBoard={(r, back) => (
@@ -621,7 +630,8 @@ function Workspace({ me }) {
     <div className={`app ${menuOpen ? 'open' : ''}`}>
       <Sidebar
         me={me} profiles={profiles} rooms={rooms} members={members} tasks={tasks} events={events}
-        view={view} roomId={roomId} unread={unread} go={go} roomName={roomName} isManager={isManager}
+        view={view} roomId={roomId} unread={unread} go={go} roomName={roomName} isManager={isManager} isAdmin={isAdmin}
+        onAdmin={() => setDialog({ type: 'admin' })}
         onNewRoom={(type) => setDialog({ type: 'room', roomType: type })}
         onNewDm={() => setDialog({ type: 'dm' })}
         onAddTask={() => setDialog({ type: 'task' })}

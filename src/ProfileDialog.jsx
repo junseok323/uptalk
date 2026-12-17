@@ -3,8 +3,9 @@ import { uploadAvatar, removeAvatar } from './avatar.js'
 import { Modal } from './Dialogs.jsx'
 import Avatar from './Avatar.jsx'
 import { deptOf } from './config.js'
+import { AdminTag } from './AdminDialog.jsx'
 
-export default function ProfileDialog({ me, profile, onClose, onSaved }) {
+export default function ProfileDialog({ me, profile, isAdmin, onClose, onSaved }) {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [preview, setPreview] = useState(profile)
@@ -33,7 +34,7 @@ export default function ProfileDialog({ me, profile, onClose, onSaved }) {
       <div className="prof">
         <div className="big"><Avatar p={preview} /></div>
         <div>
-          <b style={{ fontSize: 18 }}>{profile?.name}</b>
+          <b style={{ fontSize: 18 }}>{profile?.name}{isAdmin && <AdminTag />}</b>
           <p className="muted" style={{ margin: 0 }}>{deptOf(profile)?.name}</p>
         </div>
       </div>

@@ -1,0 +1,146 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { supabase } from './supabase.js'
+import { Modal } from './Dialogs.jsx'
+import Avatar from './Avatar.jsx'
+import { DEPTS, deptOf } from './config.js'
+
+// 관리자 표시 (이름 옆)
+export const AdminTag = () => <span className="admtag">관리자</span>
+
+const day = (t) => {
+  if (!t) return '없음'
+  const d = new Date(t)
+  return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`
+}
+const ago = (t) => {
+  if (!t) return '로그인 기록 없음'
+  const m = (Date.now() - new Date(t)) / 60000
+  if (m < 60) return '방금 로그인'
+  if (m < 1440) return `${Math.floor(m / 60)}시간 전 로그인`
+  if (m < 1440 * 30) return `${Math.floor(m / 1440)}일 전 로그인`
+  return `${day(t)} 로그인`
+}
+const FILTERS = [['all', '전체'], ['nodept', '부서 없음'], ['banned', '정지'], ['admin', '관리자']]
+const MSG = (e) => {
+  const m = e?.message || String(e)
+  if (/admin_users|function .* does not exist|schema cache/i.test(m)) return '서버에 관리자 설정(007)이 아직 없어요. Supabase SQL Editor 에서 007_admin.sql 을 실행해 주세요.'
+  return m
+}
+
+// 가입자 목록과 관리 (PC·휴대폰 같은 화면)
+export default function AdminDialog({ me, onClose, onChanged }) {
+  const [list, setList] = useState(null)
+  const [err, setErr] = useState('')
+  const [note, setNote] = useState('')
+  const [q, setQ] = useState('')
+  const [filter, setFilter] = useState('all')
+  const [open, setOpen] = useState(null) // 펼친 사람 id
+  const [edit, setEdit] = useState({}) // { name, color }
+  const [pw, setPw] = useState(null) // 비밀번호 초기화 입력 중이면 문자열
+  const [sure, setSure] = useState('') // 'ban' | 'del' 한 번 더 누르기
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.rpc('admin_users')
+    if (error) return setErr(MSG(error))
+    setErr(''); setList(data || [])
+  }, [])
+  useEffect(() => { load() }, [load])
+
+  const shown = useMemo(() => {
+    const s = q.trim()
+    return (list || []).filter((u) => (!s || u.name.includes(s) || (deptOf(u)?.name || '').includes(s)) &&
+      (filter === 'all' || (filter === 'nodept' && !deptOf(u)) || (filter === 'banned' && u.banned) || (filter === 'admin' && u.is_admin)))
+  }, [list, q, filter])
+  const count = (f) => (list || []).filter((u) => (f === 'nodept' ? !deptOf(u) : f === 'banned' ? u.banned : f === 'admin' ? u.is_admin : true)).length
+
+  const toggle = (u) => {
+    setPw(null); setSure(''); setNote('')
+    if (open === u.id) return setOpen(null)
+    setOpen(u.id); setEdit({ name: u.name, color: deptOf(u)?.color || '' })
+  }
+  const run = async (fn, args, done) => {
+    setBusy(true); setNote('')
+    const { error } = await supabase.rpc(fn, args)
+    setBusy(false); setSure('')
+    if (error) return setNote(MSG(error))
+    setNote(done); await load(); onChanged?.()
+  }
+
+  return (
+    <Modal title="가입자 관리" ok="닫기" hideCancel wide onClose={onClose} onSubmit={() => true}>
+      {err ? <p className="note">{err}</p> : <>
+        <input className="f" type="search" placeholder="이름이나 부서로 찾기" value={q} onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} />
+        <div className="chips">
+          {FILTERS.map(([k, t]) => (
+            <button type="button" key={k} className={`chip ${filter === k ? 'on' : ''}`} onClick={() => setFilter(k)}>
+              {t} {list ? count(k) : ''}
+            </button>
+          ))}
+        </div>
+        {!list ? <p className="muted">불러오는 중…</p> : shown.length === 0 ? <p className="muted">해당하는 가입자가 없어요.</p> : (
+          <ul className="adm">
+            {shown.map((u) => {
+              const d = deptOf(u)
+              const isOpen = open === u.id
+              const self = u.id === me.id
+              return (
+                <li key={u.id} className={`${isOpen ? 'open' : ''} ${u.banned ? 'ban' : ''}`}>
+                  <button type="button" className="adm-row" onClick={() => toggle(u)} aria-expanded={isOpen}>
+                    <Avatar p={u} />
+                    <span className="adm-who">
+                      <b>{u.name}{self && ' (나)'}{u.is_admin && <AdminTag />}{u.banned && <span className="bantag">정지</span>}</b>
+                      <small>{d?.name || '부서 없음'} · 가입 {day(u.created_at)} · {ago(u.last_sign_in_at)}</small>
+                    </span>
+                  </button>
+                  {isOpen && (
+                    <div className="adm-edit">
+                      <div className="row">
+                        <label>표시 이름<input className="f" maxLength={20} value={edit.name}
+                          onChange={(e) => setEdit({ ...edit, name: e.target.value })}
+                          onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} /></label>
+                        <label>부서<select className="f" value={edit.color} onChange={(e) => setEdit({ ...edit, color: e.target.value })}>
+                          {!d && <option value="">부서 없음</option>}
+                          {DEPTS.map((x) => <option key={x.color} value={x.color}>{x.name}</option>)}
+                        </select></label>
+                      </div>
+                      <small className="muted">이름을 바꿔도 로그인할 때 쓰는 이름은 그대로예요.</small>
+                      <div className="adm-acts">
+                        <button type="button" className="btn" disabled={busy || !edit.name.trim() || (edit.name.trim() === u.name && (edit.color || null) === (d?.color || null))}
+                          onClick={() => run('admin_set_profile', { uid: u.id, new_name: edit.name.trim(), new_color: edit.color || null }, `${edit.name.trim()}님 정보를 바꿨어요.`)}>저장</button>
+                        {pw == null
+                          ? <button type="button" className="btn ghost" disabled={busy} onClick={() => setPw('')}>비밀번호 초기화</button>
+                          : <span className="adm-pw">
+                              <input className="f" autoFocus placeholder="새 비밀번호 (6자 이상)" value={pw} onChange={(e) => setPw(e.target.value)}
+                                onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} />
+                              <button type="button" className="btn" disabled={busy || pw.length < 6}
+                                onClick={() => { const p = pw; setPw(null); run('admin_reset_password', { uid: u.id, new_password: p }, `${u.name}님 비밀번호를 "${p}" 로 바꿨어요. 본인에게 알려 주세요.`) }}>바꾸기</button>
+                              <button type="button" className="btn ghost" onClick={() => setPw(null)}>취소</button>
+                            </span>}
+                        {!self && <button type="button" className="btn ghost" disabled={busy}
+                          onClick={() => run('admin_set_admin', { uid: u.id, make: !u.is_admin }, u.is_admin ? `${u.name}님 관리자를 해제했어요.` : `${u.name}님을 관리자로 지정했어요.`)}>
+                          {u.is_admin ? '관리자 해제' : '관리자로 지정'}</button>}
+                        {!self && (u.banned
+                          ? <button type="button" className="btn ghost" disabled={busy} onClick={() => run('admin_set_banned', { uid: u.id, ban: false }, `${u.name}님 정지를 풀었어요.`)}>정지 해제</button>
+                          : <button type="button" className="btn ghost" disabled={busy}
+                              onClick={() => (sure === 'ban' ? run('admin_set_banned', { uid: u.id, ban: true }, `${u.name}님을 정지했어요. 이제 로그인할 수 없어요.`) : setSure('ban'))}>
+                              {sure === 'ban' ? '정말 정지하기' : '사용 정지'}</button>)}
+                        {!self && <button type="button" className="btn danger" disabled={busy}
+                          onClick={() => (sure === 'del' ? run('admin_delete_user', { uid: u.id }, `${u.name}님 계정을 삭제했어요.`).then(() => setOpen(null)) : setSure('del'))}>
+                          {sure === 'del' ? '삭제 확인 (메시지도 지워져요)' : '계정 삭제'}</button>}
+                      </div>
+                      {sure === 'ban' && <small className="muted">정지하면 로그인할 수 없고, 쓴 대화와 일정은 그대로 남아요. 언제든 풀 수 있어요.</small>}
+                      {sure === 'del' && <small className="note">삭제하면 이 사람이 쓴 메시지까지 모두 지워지고 되돌릴 수 없어요. 보통은 사용 정지를 쓰세요.</small>}
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {note && <p className="note" role="status">{note}</p>}
+      </>}
+    </Modal>
+  )
+}
