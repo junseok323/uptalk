@@ -344,3 +344,6 @@
 .mshare .shr small{color:var(--mute)}
 .mshare .cl{text-align:center !important;border-top:1px solid var(--line)}
 .mshare .err-s{color:#e5534b;padding:0 20px 6px;font-size:13px}
+/* 아이폰: 키보드 위까지만 화면을 쓴다 (platform.js 가 --vvh 를 넣는다). 키보드가 떠 있으면 아래 홈 막대 여백은 뺀다 */
+html.kb-open,html.kb-open body,html.kb-open #root{height:var(--vvh,100%)}
+html.kb-open .mob{--sb:0px}
