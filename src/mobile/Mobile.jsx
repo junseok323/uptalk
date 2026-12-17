@@ -21,6 +21,7 @@ import { REQUEST_ROOM } from '../TopBar.jsx'
 import { shrinkImage, getLocation, locBody, parseLoc, startRecording } from './media.js'
 import { ShareSheet } from './share.jsx'
 import TipTicker, { MOBILE_TIPS } from '../Tips.jsx'
+import { HIDE } from '../Chat.jsx'
 import { PersonSheet, PhoneSheet, personPress, phoneOf } from './person.jsx'
 import { parsePoll, PollCard, PollSheet, ReadersSheet, SchedSheet, addSched, delSched, useSchedList, useScheduler, schedLabel, useRoomPrefs } from './extras.jsx'
 import { parseWhen } from './parsewhen.js'
@@ -217,14 +218,14 @@ export default function Mobile(p) {
     // 펼친 폴드: 왼쪽 목록, 오른쪽 대화방
     screen = (
       <div className="msplit">
-        <div className="mleft"><RoomList {...p} last={last} onOpen={openRoom} only={only} setOnly={setOnly} active={inRoom ? roomId : null} /></div>
+        <div className="mleft"><RoomList {...p} last={last} onOpen={openRoom} only={only} setOnly={setOnly} onDm={async (id) => { await p.actions.openDm(id); setTab('chat'); setInRoom(true) }} active={inRoom ? roomId : null} /></div>
         <div className="mright">{inRoom && roomScreen ? <div className="mroom" key={room.id}>{roomScreen}</div> : <div className="mpick"><img src={mark} alt="" /><p>왼쪽에서 대화방을 골라 주세요</p></div>}</div>
       </div>
     )
   } else if (tab === 'chat' && inRoom && roomScreen) {
     screen = roomScreen
   } else if (tab === 'chat') {
-    screen = <RoomList {...p} last={last} onOpen={openRoom} only={only} setOnly={setOnly} />
+    screen = <RoomList {...p} last={last} onOpen={openRoom} only={only} setOnly={setOnly} onDm={async (id) => { await p.actions.openDm(id); setTab('chat'); setInRoom(true) }} />
   } else if (tab === 'cal') {
     screen = <Cal {...p} events={p.calEvents || p.events} />
   } else if (tab === 'tasks') {
@@ -285,7 +286,7 @@ function RoomIcon({ r, me, members, profiles, online }) {
 
 const GROUPS = [['notice', '공지'], ['team', '팀'], ['room', '채팅방'], ['dm', '1:1 대화']]
 
-function RoomList({ me, rooms: allRooms, members, unread, profiles, last, roomName, onOpen, setDialog, isManager, online, active, only, setOnly }) {
+function RoomList({ me, rooms: allRooms, members, unread, profiles, last, roomName, onOpen, setDialog, isManager, online, active, only, setOnly, onDm }) {
   const { pin, mute, togglePin, toggleMute } = useRoomPrefs()
   const [opt, setOpt] = useState(null) // 길게 누른 방
   const press = useRef(null)
@@ -308,7 +309,10 @@ function RoomList({ me, rooms: allRooms, members, unread, profiles, last, roomNa
         {!rooms.length && <p className="empty pad">{only ? '안 읽은 대화가 없어요.' : '채팅방이 없어요. 오른쪽 위 +로 만들어 보세요.'}</p>}
         {GROUPS.map(([g, label]) => {
           const list = rooms.filter((r) => groupOf(r) === g).sort((a, b) => (pin.has(b.id) - pin.has(a.id)) || recent(b).localeCompare(recent(a)))
-          if (!list.length) return null
+          // 1:1 대화: 아직 방이 없는 가입자(부서 있는 사람)도 아래에 보여 주고, 누르면 방을 만든다 (PC 와 같음)
+          const withRoom = new Set(allRooms.filter((r) => r.type === 'dm').flatMap((r) => (members[r.id] || []).map((m) => m.user_id)))
+          const fresh = g === 'dm' && !only && onDm ? Object.values(profiles).filter((x) => x.id !== me.id && deptOf(x) && !withRoom.has(x.id)).sort((a, b) => a.name.localeCompare(b.name, 'ko')) : []
+          if (!list.length && !fresh.length) return null
           return (
             <section key={g}>
               <h2 className="gh">{label}{g === 'notice' && isManager && <button onClick={() => setDialog({ type: 'room', roomType: 'notice' })}>+ 공지방</button>}</h2>
@@ -332,6 +336,12 @@ function RoomList({ me, rooms: allRooms, members, unread, profiles, last, roomNa
                   </button>
                 )
               })}
+              {fresh.map((x) => (
+                <button key={x.id} className="row-room fresh" onClick={() => onDm(x.id)}>
+                  <span className="rav dm" {...personPress(x.id)}><Avatar p={x} online={online?.has(x.id)} /></span>
+                  <span className="rt"><b>{x.name}</b><small>{deptOf(x)?.name} · 눌러서 대화 시작</small></span>
+                </button>
+              ))}
             </section>
           )
         })}
@@ -372,7 +382,8 @@ function Body({ text, names, myName }) {
 }
 
 function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMembers, memberCount, canPost, canManage, roomName, actions, setDialog, setPanel, onBack, onOpenEvent }) {
-  const all = msgs[room.id]
+  // '나에게서만 삭제'한 메시지(내가 단 HIDE 반응)는 빼고 본다 (PC 와 같음)
+  const all = msgs[room.id]?.filter((m) => !(reactions[m.id] || []).some((r) => r.emoji === HIDE && r.user_id === me.id))
   const [text, setText] = useState('')
   const [q, setQ] = useState(null) // null = 검색 안 함
   const [reply, setReply] = useState(null)
@@ -572,7 +583,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
           const ev = m.event_id && events.find((e) => e.id === m.event_id)
           const n = showReads && mine ? unreadBy(m) : 0
           const isImg = m.file_url && m.file_type?.startsWith('image/')
-          const rx = (reactions[m.id] || []).filter((r) => !(parsePoll(m.body) && /^\d\uFE0F\u20E3$/.test(r.emoji)))
+          const rx = (reactions[m.id] || []).filter((r) => r.emoji !== HIDE && !(parsePoll(m.body) && /^\d\uFE0F\u20E3$/.test(r.emoji)))
           const grouped = [...new Set(rx.map((r) => r.emoji))].map((e) => ({ e, who: rx.filter((r) => r.emoji === e).map((r) => r.user_id) }))
           const tome = myName && m.body?.includes('@' + myName)
           return (
@@ -739,7 +750,8 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
               <button onClick={() => { actions.nudge(unreadIds(menu), menu); setMenu(null); flash('안 읽은 사람들에게 다시 알렸어요.') }}>안 읽은 {unreadIds(menu).length}명에게 다시 알리기</button>
             )}
             {canManage && <button onClick={() => { actions.pin(menu.id); setMenu(null) }}>상단에 고정</button>}
-            {menu.user_id === me.id && <button className="danger" onClick={() => { actions.delMsg(menu.id); setMenu(null) }}>삭제</button>}
+            <button onClick={() => { actions.react(menu.id, HIDE); setMenu(null) }}>나에게서만 삭제<small>내 화면(휴대폰·PC)에서만 안 보여요</small></button>
+            {(menu.user_id === me.id || canManage) && <button className="danger" onClick={() => { if (confirm('모두의 화면에서 지울까요?')) { actions.delMsg(menu.id); setMenu(null) } }}>모두에게서 삭제</button>}
             <button onClick={() => setMenu(null)}>닫기</button>
           </div>
         </div>
@@ -881,7 +893,9 @@ function Tasks({ me, tasks, profiles, actions, setDialog }) {
   const list = seg === 'mine' ? mine : given
   return (
     <>
-      <Top title="업무" />
+      <Top title="업무">
+        <button className="ib txt" aria-label="발주 넣기" onClick={() => setDialog({ type: 'order' })}>발주</button>
+      </Top>
       <div className="seg" role="tablist">
         <button role="tab" aria-selected={seg === 'mine'} className={seg === 'mine' ? 'on' : ''} onClick={() => setSeg('mine')}>내 업무 {mine.filter((t) => !t.done).length}</button>
         <button role="tab" aria-selected={seg === 'given'} className={seg === 'given' ? 'on' : ''} onClick={() => setSeg('given')}>내가 지시한 업무 {given.filter((t) => !t.done).length}</button>
@@ -905,6 +919,7 @@ function Tasks({ me, tasks, profiles, actions, setDialog }) {
                   {seg === 'mine' && pt.status === 'wait' && <button className="ta pri" onClick={() => actions.taskAction('accept', t)}>수락</button>}
                   {seg === 'mine' && pt.status === 'doing' && <button className="ta pri" onClick={() => actions.taskAction('done', t)}>완료</button>}
                   {seg === 'mine' && pt.status === 'done' && <button className="ta" onClick={() => actions.taskAction('undo', t)}>되돌리기</button>}
+                  {t.created_by === me.id && !t.done && <button className="ta" onClick={() => setDialog({ type: 'task', task: t })}>수정</button>}
                   {seg === 'given' && pt.status === 'done' && !pt.checked && <>
                     <button className="ta pri" onClick={() => actions.taskAction('check', t)}>확인</button>
                     <button className="ta" onClick={() => actions.taskAction('rework', t)}>보완 요청</button>
