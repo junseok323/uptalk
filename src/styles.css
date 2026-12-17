@@ -746,3 +746,8 @@ dialog h3{font-size:16px;font-weight:700;letter-spacing:-.02em}
 .duty-list .dacts{margin-left:auto;display:flex;align-items:center;gap:2px}
 .duty-list .ib{width:30px;height:30px}
 .duty-add{display:flex;gap:8px}
+aside h2 button.fold{width:auto;height:auto;font-size:inherit;color:inherit;display:flex;align-items:center;gap:4px;padding:0}
+aside h2 button.fold:hover{background:none;color:#fff}
+.fold .chev{display:inline-block;width:10px;font-size:14px;transition:transform .15s}
+.fold .chev.open{transform:rotate(90deg)}
+.duty-nav.mine{background:var(--side-hov);box-shadow:inset 3px 0 0 var(--acc)}
