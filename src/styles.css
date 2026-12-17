@@ -808,11 +808,10 @@ aside .dml{max-height:none}
 .ub b{top:-2px;right:-4px;height:17px;line-height:17px;font-size:10.5px;min-width:17px}
 /* 넓은 창: 채팅 오른쪽에 작은 캘린더 */
 .minical{display:none}
-@media(min-width:1560px){
-.app:has(>.minical){grid-template-columns:272px minmax(0,1fr) 320px}
-.minical{display:flex;flex-direction:column;gap:14px;overflow:auto;padding:16px 16px 14px;background:var(--bg);border-left:1px solid var(--line);color:var(--ink)}
+@media(min-width:1500px){
+.app:has(>.minical){grid-template-columns:272px minmax(0,1fr) var(--mcw,640px)}
+.minical{position:relative;display:flex;min-height:0;overflow:visible;padding:0;background:var(--bg);border-left:1px solid var(--line);color:var(--ink)}
 }
-@media(min-width:1900px){.app:has(>.minical){grid-template-columns:272px minmax(0,1fr) 360px}}
 .mch{display:flex;align-items:center;gap:4px}
 .mch b{font-size:15px;font-weight:700;letter-spacing:-.02em}
 .mctoday{font-size:12px;padding:2px 10px;border:1px solid var(--line);border-radius:999px;color:var(--mute)}
@@ -841,3 +840,30 @@ aside .dml{max-height:none}
 .mcsoon time{flex:none;width:46px;font-size:11.5px;color:var(--mute)}
 .mcsoon .mcev{flex:1}
 .mcbig{margin-top:auto}
+/* 업데이트 요청 목록: 머리줄 + 휠로 스크롤되는 목록 */
+.reqs-h{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.reqs-h .linkbtn{background:none;border:0;padding:2px 4px;color:var(--muted);font-size:12.5px;cursor:pointer;text-decoration:underline}
+.reqs-h .linkbtn:hover{color:var(--text)}
+.reqs{display:flex;flex-direction:column;gap:0;max-height:300px;overflow-y:auto;overscroll-behavior:contain;min-height:0}
+.reqs>.req{flex-shrink:0}
+/* 캘린더 패널 폭 조절 손잡이 + 넓을 때 칸 안에 일정 제목 */
+.mcin{flex:1;min-width:0;display:flex;flex-direction:column;gap:14px;overflow:auto;padding:16px 16px 14px}
+.mcresize{position:absolute;top:0;bottom:0;left:-5px;width:10px;cursor:col-resize;z-index:5;touch-action:none}
+.mcresize:hover,body.mc-resizing .mcresize{background:linear-gradient(90deg,transparent 4px,var(--acc) 4px,var(--acc) 6px,transparent 6px)}
+body.mc-resizing{cursor:col-resize;user-select:none}
+.minical.big .mcgrid{gap:3px}
+.minical.big .mcd{aspect-ratio:auto;min-height:76px;border-radius:8px;place-items:stretch;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;padding:4px 5px;gap:2px;text-align:left;background:var(--hov2,transparent);border:1px solid var(--line)}
+.minical.big .mcd:hover{background:var(--hov)}
+.minical.big .mcd .dn{font-size:12.5px;line-height:20px;width:22px;height:22px;text-align:center;border-radius:50%}
+.minical.big .mcd.today{background:transparent;color:var(--ink);font-weight:400}
+.minical.big .mcd.today .dn{background:var(--acc);color:var(--on-acc);font-weight:700}
+.minical.big .mcd.red .dn{color:#e5534b}.minical.big .mcd.blue .dn{color:#4a8fe7}
+.minical.big .mcd.today.red .dn,.minical.big .mcd.today.blue .dn{color:var(--on-acc)}
+.minical.big .mcd.sel{box-shadow:inset 0 0 0 1.5px var(--acc)}
+.minical.big .chips{display:grid;gap:2px;min-width:0}
+.minical.big .chips i{font-style:normal;font-size:11px;line-height:16px;padding:0 4px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink);background:color-mix(in srgb,var(--c) 22%,transparent);border-left:2px solid var(--c)}
+.minical.big .chips em{font-style:normal;font-size:10.5px;color:var(--mute);padding-left:4px}
+/* 오늘, 나와 관련된 일정: 회색으로 서서히 깜빡임 */
+.mcev.hot{background:#8a8f9814;animation:qmHot 2.4s ease-in-out infinite}
+@keyframes qmHot{50%{background:#8a8f9852}}
+@media (prefers-reduced-motion:reduce){.mcev.hot{animation:none;background:#8a8f9833}}

@@ -734,7 +734,7 @@ function Workspace({ me }) {
         )}
       </main>
       {view === 'chat' && room && (
-        <MiniCal events={calEvents} cats={cats} sel={calSel} setSel={setCalSel}
+        <MiniCal me={me} events={calEvents} cats={cats} sel={calSel} setSel={setCalSel}
           onAdd={(d) => setDialog({ type: 'event', date: d })} onOpen={(d) => { setCalSel(d); setView('cal') }} onOpenBig={() => setView('cal')} />
       )}
       {panel && view === 'chat' && room && <RoomPanel {...panelProps} />}

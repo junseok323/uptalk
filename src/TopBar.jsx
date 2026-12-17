@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase.js'
 import { desktop } from './util.js'
 import { useTheme } from './theme.js'
@@ -89,9 +89,26 @@ function RequestDialog({ onClose, onSend, msgs, reactions, profiles, me, isManag
     })
     return false
   }
-  const list = (msgs || []).filter((m) => m.body?.startsWith(PREFIX)).slice().reverse()
+  const all = (msgs || []).filter((m) => m.body?.startsWith(PREFIX)).slice().reverse()
   // 여러 표시가 있으면 완료 → 보류 → 진행 중 순으로 본다 (완료가 마지막 단계)
   const statusOf = (m) => [STATUS[1], STATUS[2], STATUS[0]].find(([e]) => (reactions[m.id] || []).some((r) => r.emoji === e)) || [null, '접수']
+  // 완료된 요청은 목록에서 뺀다 (필요하면 '완료 N건 보기'로 펼친다)
+  const [showDone, setShowDone] = useState(false)
+  const doneCount = all.filter((m) => statusOf(m)[1] === '완료').length
+  const list = showDone ? all : all.filter((m) => statusOf(m)[1] !== '완료')
+  // 마우스 휠로 목록이 안 내려가는 경우가 있어 직접 스크롤한다
+  const listRef = useRef(null)
+  useEffect(() => {
+    const el = listRef.current
+    if (!el) return
+    const h = (e) => {
+      if (el.scrollHeight <= el.clientHeight) return
+      e.preventDefault()
+      el.scrollTop += e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY
+    }
+    el.addEventListener('wheel', h, { passive: false })
+    return () => el.removeEventListener('wheel', h)
+  }, [])
   const setStatus = (m, e) => {
     for (const [x] of STATUS) if (x !== e && (reactions[m.id] || []).some((r) => r.emoji === x && r.user_id === me.id)) onReact(m.id, x)
     if (!(reactions[m.id] || []).some((r) => r.emoji === e && r.user_id === me.id)) onReact(m.id, e)
@@ -102,9 +119,12 @@ function RequestDialog({ onClose, onSend, msgs, reactions, profiles, me, isManag
       <textarea id="req-text" className="f" rows={4} autoFocus maxLength={1000} value={text} onChange={(e) => setText(e.target.value)}
         placeholder="예: 캘린더에서 현장별로 색을 따로 보고 싶어요" />
       {sent && <p className={sent.startsWith('보내지') ? 'note' : 'muted small'} style={{ margin: 0 }} role="status">{sent.startsWith('보내지') ? '' : '✓ '}{sent}</p>}
-      <div className="reqs">
-        <span className="lbl">지금까지 들어온 요청 {list.length}건</span>
-        {!list.length && <p className="muted small">아직 요청이 없어요.</p>}
+      <div className="reqs-h">
+        <span className="lbl">{showDone ? `지금까지 들어온 요청 ${list.length}건` : `처리 중인 요청 ${list.length}건`}</span>
+        {doneCount > 0 && <button type="button" className="linkbtn small" onClick={() => setShowDone(!showDone)}>{showDone ? '완료된 건 숨기기' : `완료 ${doneCount}건 보기`}</button>}
+      </div>
+      <div className="reqs" ref={listRef}>
+        {!list.length && <p className="muted small">{all.length ? '남은 요청이 없어요. 모두 완료됐어요.' : '아직 요청이 없어요.'}</p>}
         {list.map((m) => {
           const [, st] = statusOf(m)
           return (
