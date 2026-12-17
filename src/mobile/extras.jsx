@@ -135,8 +135,9 @@ export const schedLabel = (x) => `${fmt(ds(new Date(x.at)))} ${hm(x.at)}`
 // ── 방 고정·알림 끄기 (이 기기 설정) ──
 const getSet = (k) => { try { return new Set(JSON.parse(localStorage.getItem(k) || '[]')) } catch { return new Set() } }
 export function useRoomPrefs() {
-  const [pin, setPin] = useState(() => getSet('qm-room-pin'))
-  const [mute, setMute] = useState(() => getSet('qm-room-mute'))
-  const flip = (k, set, setter) => (id) => { const n = new Set(set); n.has(id) ? n.delete(id) : n.add(id); localStorage.setItem(k, JSON.stringify([...n])); setter(n) }
-  return { pin, mute, togglePin: flip('qm-room-pin', pin, setPin), toggleMute: flip('qm-room-mute', mute, setMute) }
+  // 방 정보 패널(PC 공용)에서도 바꿀 수 있어서, 그릴 때마다 저장값을 다시 읽는다
+  const [, tick] = useState(0)
+  const pin = getSet('qm-room-pin'), mute = getSet('qm-room-mute')
+  const flip = (k, set) => (id) => { const n = new Set(set); n.has(id) ? n.delete(id) : n.add(id); localStorage.setItem(k, JSON.stringify([...n])); tick((x) => x + 1) }
+  return { pin, mute, togglePin: flip('qm-room-pin', pin), toggleMute: flip('qm-room-mute', mute) }
 }
