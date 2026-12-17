@@ -196,7 +196,7 @@
 .bub.mine .bc{background:var(--acc);color:var(--on-acc);border-radius:var(--r) 0 var(--r) var(--r)}
 .bub.cont .bc{border-radius:var(--r)}
 .bc p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15.5px;line-height:1.45}
-.bc:has(>.mimg:only-child){padding:3px}
+.bc:has(>.mimg:only-child){padding:0;background:none!important;border:0!important;box-shadow:none!important}
 .bc a{color:inherit;text-decoration:underline}
 .mention{font-weight:700;color:var(--acc-ink)}
 .bub.mine .mention{color:inherit;text-decoration:underline}
@@ -206,7 +206,7 @@
 .quote{display:block;text-align:left;border-left:3px solid currentColor;opacity:.75;padding:2px 8px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px}
 .quote b{margin-right:6px}
 .mimg{padding:0;display:block}
-.mimg img{display:block;max-width:220px;max-height:260px;border-radius:var(--r)}
+.mimg img{display:block;max-width:240px;max-height:300px;border-radius:var(--r);border:0}
 .mfile{display:flex;align-items:center;gap:10px;text-align:left;padding:4px 0;max-width:240px}
 .mfile svg{flex:none;width:22px;height:22px}
 .mfile b{display:block;overflow-wrap:anywhere;font-size:14px}
