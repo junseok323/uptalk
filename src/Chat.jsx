@@ -4,6 +4,7 @@ import { CalIcon, SendIcon, UsersIcon, SearchIcon, PinIcon, TrashIcon, MegaIcon,
 import { ds, fmt, hm, pd, today } from './util.js'
 import { deptOf } from './config.js'
 import { uploadFile, sizeText } from './files.js'
+import { Thumb } from './Photo.jsx'
 import { CaptureDialog, useVoice, Lightbox } from './Media.jsx'
 import { desktop } from './util.js'
 import { draftFromText } from './EventDialog.jsx'
@@ -347,7 +348,7 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
                       </a>
                     ) : poll ? <Poll poll={poll} mid={m.id} rx={rx} me={me} profiles={profiles} onReact={onReact} />
                       : m.body && <p><Body text={m.body} names={names} myName={myName} /></p>}
-                    {isImg && <button type="button" className="img" onClick={() => setLb(photos.findIndex((x) => x.id === m.id))} title="크게 보기"><img src={m.file_url} alt={m.file_name} loading="lazy" /></button>}
+                    {isImg && <button type="button" className="img" onClick={() => setLb(photos.findIndex((x) => x.id === m.id))} title="크게 보기"><Thumb url={m.file_url} alt={m.file_name} /></button>}
                     {m.file_url && m.file_type?.startsWith('audio/') && <div className="voice"><span>음성 메시지</span><audio controls preload="metadata" src={m.file_url} /></div>}
                     {m.file_url && !isImg && !m.file_type?.startsWith('audio/') && (
                       <a className="file" href={m.file_url} target="_blank" rel="noreferrer">

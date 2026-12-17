@@ -3,6 +3,7 @@ import { deptOf } from './config.js'
 import { useMemo, useState } from 'react'
 import { Lightbox } from './Media.jsx'
 import { sizeText } from './files.js'
+import { Thumb } from './Photo.jsx'
 
 // 오른쪽 방 정보: 멤버 목록, 초대, 내보내기, 이름 변경, 나가기, 삭제
 // 탭: 멤버 / 사진 / 파일 / 링크 (폰도 같은 화면을 쓴다). 고정·알림 끄기 버튼은 pinned/muted 와 onTogglePin/onToggleMute 가 있을 때만
@@ -43,7 +44,7 @@ export default function RoomPanel({ online, me, room, title, profiles, members, 
         ))}
       </div>
       {tab === 'photos' && (media.photos.length ? (
-        <div className="pgrid">{media.photos.map((m, i) => <button key={m.id} type="button" onClick={() => setLb(i)} title={`${profiles[m.user_id]?.name || ''} · ${day(m.created_at)}`}><img src={m.file_url} alt={m.file_name || '사진'} loading="lazy" /></button>)}</div>
+        <div className="pgrid">{media.photos.map((m, i) => <button key={m.id} type="button" onClick={() => setLb(i)} title={`${profiles[m.user_id]?.name || ''} · ${day(m.created_at)}`}><Thumb url={m.file_url} alt={m.file_name || '사진'} /></button>)}</div>
       ) : <p className="empty">이 방에서 주고받은 사진이 아직 없어요.</p>)}
       {tab === 'files' && (media.files.length ? (
         <div className="mlist">{media.files.map((m) => (

@@ -5,6 +5,7 @@ import Avatar from '../Avatar.jsx'
 import RoomPanel from '../RoomPanel.jsx'
 import { CalIcon, ChatIcon, SendIcon, SearchIcon, UsersIcon, PinIcon, MegaIcon, UserIcon, SunIcon, MoonIcon, ClipIcon, SmileIcon, ReplyIcon } from '../Icons.jsx'
 import { uploadFile, sizeText } from '../files.js'
+import { Thumb, FullPhoto } from '../Photo.jsx'
 import { teamOf } from '../Dialogs.jsx'
 import { DevTag } from '../Sidebar.jsx'
 import { parseTask, urgency, dueLabel } from '../taskmeta.js'
@@ -617,7 +618,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
                         <button className="mloc" onClick={() => openUrl(parseLoc(m.body).url)}><span className="pin"><IcPlace /></span><span><b>위치 공유</b><small>눌러서 지도 보기</small></span></button>
                       ) : <p><Body text={m.body} names={names} myName={myName} /></p>)}
                       {m.file_url && m.file_type?.startsWith('audio/') && <audio className="maud" controls preload="none" src={m.file_url} />}
-                      {isImg && <button className="mimg" onClick={() => setViewer(m)}><img src={m.file_url} alt={m.file_name} loading="lazy" /></button>}
+                      {isImg && <button className="mimg" onClick={() => setViewer(m)}><Thumb url={m.file_url} alt={m.file_name} /></button>}
                       {m.file_url && !isImg && !m.file_type?.startsWith('audio/') && (
                         <button className="mfile" onClick={() => openUrl(m.file_url)}><ClipIcon /><span><b>{m.file_name}</b><small>{sizeText(m.file_size)} · 열기</small></span></button>
                       )}
@@ -732,7 +733,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
       {viewer && (
         <div className="mviewer" onClick={() => setViewer(null)}>
           <div className={`vimg ${zoom ? 'z' : ''}`} onClick={(e) => { e.stopPropagation(); const t = Date.now(); if (t - tap.current < 300) setZoom((x) => !x); tap.current = t }}>
-            <img src={viewer.file_url} alt={viewer.file_name} />
+            <FullPhoto url={viewer.file_url} alt={viewer.file_name} />
           </div>
           <div className="vbar" onClick={(e) => e.stopPropagation()}>
             <span>{profiles[viewer.user_id]?.name} · {hm(viewer.created_at)}</span>

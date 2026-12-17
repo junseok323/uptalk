@@ -795,3 +795,4 @@ aside .dml{max-height:none}
 .tipbar>b{font-size:11px;color:var(--on-acc);background:var(--acc);padding:1px 7px;border-radius:999px;letter-spacing:0}
 .tipwin span{font-weight:500}
 .tipbar:hover .tipwin span{animation-play-state:paused}
+.hires-wait{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:400;background:#000b;color:#fff;font-size:12px;padding:4px 12px;border-radius:999px;pointer-events:none}

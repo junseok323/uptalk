@@ -6,6 +6,7 @@ import { MegaIcon, ClipIcon, TrashIcon } from './Icons.jsx'
 import { fmt, hm, ds } from './util.js'
 import { deptOf } from './config.js'
 import { uploadFile, sizeText } from './files.js'
+import { Thumb } from './Photo.jsx'
 
 export const ACK = '✔'
 export const NOTICE_SINCE = '2026-12-16T08:00:00Z' // 이 기능 이전의 채팅식 글은 확인 창을 띄우지 않는다
@@ -162,7 +163,7 @@ export default function NoticeBoard({ me, room, title, msgs, profiles, members, 
               <div className="nmeta"><Avatar p={p} small /><b>{p?.name ?? '알 수 없음'}</b>{deptOf(p) && <span>{deptOf(p).name}</span>}<span>{noticeTime(m.created_at)}</span></div>
               {n.body && <p className="nbody">{n.body}</p>}
               {m.file_url && (isImg
-                ? <a href={m.file_url} target="_blank" rel="noreferrer"><img className="nimg" src={m.file_url} alt={m.file_name} /></a>
+                ? <a href={m.file_url} target="_blank" rel="noreferrer"><Thumb className="nimg" url={m.file_url} alt={m.file_name} /></a>
                 : <a className="file" href={m.file_url} target="_blank" rel="noreferrer"><ClipIcon />{m.file_name} <small>{sizeText(m.file_size)}</small></a>)}
               <div className="nfoot" onClick={(e) => e.stopPropagation()}>
                 {!legacy && <button className="rd" onClick={() => setOpen(open === m.id ? null : m.id)}>{n.repeat && currentOcc(m) ? `${currentOcc(m).slice(5).replace('-', '/')} 회차 ` : ''}확인 {ok.filter((u) => targets.includes(u)).length}/{targets.length}명</button>}

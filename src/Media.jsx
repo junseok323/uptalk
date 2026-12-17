@@ -1,6 +1,8 @@
 import { desktop } from './util.js'
 // 화면 캡처(자르기), 음성 메시지 녹음, 사진 크게 보기
 import { useEffect, useRef, useState } from 'react'
+import { thumbUrl } from './files.js'
+import { FullPhoto } from './Photo.jsx'
 
 const stamp = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}` }
 
@@ -89,7 +91,7 @@ export function Lightbox({ items, index, onClose, profiles }) {
   useEffect(() => {
     if (!ext) return
     const at = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
-    desktop.openPhotos({ index, items: items.map((m) => ({ url: m.file_url, name: m.file_name || '사진', who: profiles?.[m.user_id]?.name || '', at: at(m.created_at) })) })
+    desktop.openPhotos({ index, items: items.map((m) => ({ url: m.file_url, thumb: thumbUrl(m.file_url), name: m.file_name || '사진', who: profiles?.[m.user_id]?.name || '', at: at(m.created_at) })) })
     onClose()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -104,7 +106,7 @@ export function Lightbox({ items, index, onClose, profiles }) {
   if (!it || ext) return null
   return (
     <div className="lightbox" onClick={onClose} role="dialog" aria-label="사진 보기">
-      <img src={it.file_url} alt={it.file_name} onClick={(e) => e.stopPropagation()} />
+      <FullPhoto key={it.file_url} url={it.file_url} alt={it.file_name} onClick={(e) => e.stopPropagation()} />
       <div className="lbbar" onClick={(e) => e.stopPropagation()}>
         <span>{it.file_name}</span>
         <span className="muted">{i + 1} / {items.length}</span>
