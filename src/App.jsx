@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, configured } from './supabase.js'
 import { desktop, today, SOLO } from './util.js'
 import { deptOf, DEPTS } from './config.js'
@@ -16,6 +16,8 @@ import WhatsNew from './WhatsNew.jsx'
 import { UI_VERSION } from './changelog.js'
 import ProfileDialog from './ProfileDialog.jsx'
 import { EventDialog, CategoryDialog } from './EventDialog.jsx'
+import GcalDialog from './GcalDialog.jsx'
+import { useGcal } from './gcal.js'
 import NoticeBoard, { ACK, pendingNotices, parseNotice, noticeTime, NoticePopup, repeatText } from './Notice.jsx'
 import { useTaskAlarms, AlarmBar, AcceptBar, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
 import { parseTask, dueLabel, withState } from './taskmeta.js'
@@ -498,6 +500,9 @@ function Workspace({ me }) {
     }
   }, [pendingKey]) // eslint-disable-line
   const [alarms, dismissAlarm] = useTaskAlarms(me, tasks, profiles)
+  // 구글 캘린더에서 가져온 일정 (읽기 전용)을 캘린더 화면에만 겹쳐 보인다
+  const gcal = useGcal(me)
+  const calEvents = useMemo(() => (gcal.events.length ? [...events, ...gcal.events] : events), [events, gcal.events])
   const calls = useCalls(me, profiles)
   const openRoom = (rid) => { setView('chat'); setRoomId(rid); calls.dropNudge(rid) }
 
@@ -533,6 +538,7 @@ function Workspace({ me }) {
       {dialog?.type === 'profile' && <ProfileDialog me={me} profile={myProfile} onClose={close} onSaved={loadProfiles} />}
       {dialog?.type === 'call' && <CallDialog to={dialog.to} profiles={profiles} onClose={close} onCall={calls.call} />}
       {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
+      {dialog?.type === 'gcal' && <GcalDialog me={me} gcal={gcal} onClose={close} />}
     </>
   )
 
@@ -545,6 +551,7 @@ function Workspace({ me }) {
           calSel={calSel} setCalSel={setCalSel} dialog={dialog} setDialog={setDialog} error={error} setError={setError}
           isManager={isManager} canPost={canPost} canManage={canManage} memberCount={memberCount} roomMembers={roomMembers}
           panel={panel} setPanel={setPanel} panelProps={panelProps} online={online} onlineDev={onlineDev} cats={cats}
+          calEvents={calEvents} feeds={gcal.feeds}
           reactions={reactions}
           noticeBoard={(r, back) => (
             <NoticeBoard key={r.id} me={me} room={r} title={roomName(r)} msgs={msgs[r.id]} profiles={profiles}
@@ -668,10 +675,10 @@ function Workspace({ me }) {
               <button className="menu" aria-label="메뉴 열기" onClick={() => setMenuOpen(true)}>
                 <svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="2" /></svg>
               </button>
-              <div><h1>캘린더</h1><p>다가오는 일정 {events.filter((e) => e.date >= today()).length}건</p></div>
+              <div><h1>캘린더</h1><p>다가오는 일정 {calEvents.filter((e) => e.date >= today()).length}건</p></div>
               <button className="btn sp" onClick={() => setDialog({ type: 'event', date: calSel })}>일정 등록</button>
             </header>
-            <Calendar events={events} cats={cats} profiles={profiles} me={me} isManager={isManager} sel={calSel} setSel={setCalSel}
+            <Calendar events={calEvents} cats={cats} feeds={gcal.feeds} onGcal={() => setDialog({ type: 'gcal' })} profiles={profiles} me={me} isManager={isManager} sel={calSel} setSel={setCalSel}
               onAdd={(d, end) => setDialog({ type: 'event', date: d, endDate: end })}
               onEdit={(e) => setDialog(e.created_by === me.id ? { type: 'event', ev: e } : null)}
               onDel={(id) => setDialog({ type: 'confirm', title: '일정 삭제', text: '이 일정을 지울까요?', ok: '삭제', run: () => delEvent(id) })}
