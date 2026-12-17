@@ -30,6 +30,7 @@ export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, 
     if (r.state === 'latest') { setUp(''); say(`이미 최신 버전이에요 (v${r.version || version})`) }
     else if (r.state === 'downloading') setUp('받는 중…')
     else if (r.state === 'installing') setUp('설치하는 중…')
+    else if (r.state === 'error') { setUp(''); say(`업데이트를 받지 못했어요: ${r.message}. 잠시 후 다시 눌러 주세요.`) }
     else setUp('적용하는 중…')
   }
 

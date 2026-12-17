@@ -129,7 +129,7 @@ function createTray() {
 const SHELL_API = 2
 // 프로그램(electron/ 폴더) 자체를 바꿀 때만 올린다. 이 숫자가 올라간 릴리스만 설치 파일로 업데이트하고,
 // 나머지는 화면만 바꿔서 창이 닫히지 않는다.
-const SHELL_BUILD = 14
+const SHELL_BUILD = 15
 const UI_BASE = 'https://github.com/junseok323/uptalk/releases/latest/download/'
 const uiDir = () => path.join(app.getPath('userData'), 'ui')
 const newer = (a, b) => {
@@ -151,18 +151,39 @@ function uiFile() {
   return path.join(__dirname, '..', 'dist', 'index.html')
 }
 let uiPending = false
-async function checkUi() {
-  if (!app.isPackaged) return
+let uiError = ''
+// 화면 파일 받기: electron net.fetch 가 실패하면 Node https 로 한 번 더 (리다이렉트 따라감)
+async function getBuf(url) {
   try {
     const { net } = require('electron')
-    const r = await net.fetch(UI_BASE + 'ui.json', { cache: 'no-store' })
-    if (!r.ok) return
-    const info = await r.json()
-    if (!newer(info.version, uiVersion) || info.shellApi > SHELL_API) return
-    const h = await net.fetch(UI_BASE + 'ui.html', { cache: 'no-store' })
-    if (!h.ok) return
-    const html = Buffer.from(await h.arrayBuffer())
-    if (html.length < 10000) return
+    const r = await net.fetch(url, { cache: 'no-store' })
+    if (r.ok) return Buffer.from(await r.arrayBuffer())
+    if (r.status === 404) return null
+  } catch {}
+  const https = require('https')
+  return new Promise((resolve) => {
+    const go = (u, n) => https.get(u, { headers: { 'User-Agent': 'qmtalk', 'Cache-Control': 'no-cache' } }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && n < 5) { res.resume(); return go(new URL(res.headers.location, u).toString(), n + 1) }
+      if (res.statusCode !== 200) { res.resume(); return resolve(null) }
+      const parts = []; res.on('data', (c) => parts.push(c)); res.on('end', () => resolve(Buffer.concat(parts))); res.on('error', () => resolve(null))
+    }).on('error', () => resolve(null)).setTimeout(60000, function () { this.destroy(); resolve(null) })
+    go(url, 0)
+  })
+}
+let uiChecking = null
+function checkUi() {
+  if (!uiChecking) uiChecking = checkUiOnce().finally(() => { uiChecking = null })
+  return uiChecking
+}
+async function checkUiOnce() {
+  if (!app.isPackaged) return
+  try {
+    const j = await getBuf(UI_BASE + 'ui.json?t=' + Date.now())
+    if (!j) { uiError = '버전 정보를 못 받았어요'; return }
+    const info = JSON.parse(j.toString('utf8'))
+    if (!newer(info.version, uiVersion) || info.shellApi > SHELL_API) { uiError = ''; return }
+    const html = await getBuf(UI_BASE + 'ui.html?t=' + Date.now())
+    if (!html || html.length < 10000 || !html.includes(info.version)) { uiError = '새 화면 파일을 못 받았어요'; return }
     fs.mkdirSync(uiDir(), { recursive: true })
     const file = `ui-${info.version}.html`
     fs.writeFileSync(path.join(uiDir(), file), html)
@@ -170,9 +191,10 @@ async function checkUi() {
     // 예전 화면 파일 정리
     for (const f of fs.readdirSync(uiDir())) if (f.startsWith('ui-') && f !== file) try { fs.unlinkSync(path.join(uiDir(), f)) } catch {}
     uiVersion = info.version
+    uiError = ''
     uiPending = true
     applyUi()
-  } catch {}
+  } catch (e) { uiError = String(e?.message || e) }
 }
 // 쓰는 중이면 기다렸다가(창 숨김·포커스 없음·1분 무입력) 화면을 새로 불러온다. 로그인은 유지된다.
 function applyUi() {
@@ -255,7 +277,8 @@ ipcMain.handle('update:now', async () => {
   if (pendingUpdate) { quitting = true; autoUpdater.quitAndInstall(true, true); return { state: 'installing' } }
   if (await shellChanged()) { installNow = true; autoUpdater.checkForUpdates().catch(() => {}); return { state: 'downloading' } }
   await checkUi()
-  if (uiPending && win) { uiPending = false; win.loadFile(uiFile()); return { state: 'reloading' } }
+  if (uiPending && win) { uiPending = false; win.loadFile(uiFile()); for (const [rid, p] of pops) if (!p.isDestroyed()) p.loadFile(uiFile(), { hash: 'pop=' + rid }); return { state: 'reloading' } }
+  if (uiError) return { state: 'error', message: uiError }
   return { state: 'latest', version: uiVersion }
 })
 ipcMain.handle('app:version', () => app.getVersion())
