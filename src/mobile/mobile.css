@@ -370,13 +370,19 @@
 .row-room.fresh .rt small{color:var(--mute)}
 .mob .ib.txt{width:auto;padding:0 10px;font-size:14px;font-weight:700;color:var(--acc-ink,var(--acc))}
 .sheet .call{background:var(--acc)!important;color:var(--on-acc)!important;font-weight:700}
-.mpick{max-height:80vh;display:flex;flex-direction:column}
-.mpick .f{margin:0 16px 8px;width:auto;box-sizing:border-box}
-.mpick .pl{overflow:auto;flex:1;min-height:0}
-.mpick h4{margin:10px 18px 4px;font-size:12px;color:var(--mute);font-weight:700}
-.mpick .pl button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:8px 18px!important}
-.mpick .pl button small{margin-left:auto;color:var(--mute);font-size:12px}
+.mwho{max-height:80vh;display:flex;flex-direction:column}
+.mwho .f{margin:0 16px 8px;width:auto;box-sizing:border-box}
+.mwho .pl{overflow:auto;flex:1;min-height:0}
+.mwho h4{margin:10px 18px 4px;font-size:12px;color:var(--mute);font-weight:700}
+.mwho .pl button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:8px 18px!important}
+.mwho .pl button small{margin-left:auto;color:var(--mute);font-size:12px}
 
 /* 아이폰: 키보드 위까지만 화면을 쓴다 (platform.js 가 --vvh 를 넣는다). 키보드가 떠 있으면 아래 홈 막대 여백은 뺀다 */
 html.kb-open,html.kb-open body,html.kb-open #root{height:var(--vvh,100%)}
 html.kb-open .mob{--sb:0px}
+/* 안 읽은 대화: 보낸 사람 얼굴 + 안 읽은 수 (탭 바로 위) */
+.mdock{display:flex;gap:10px;padding:8px 14px;overflow-x:auto;scrollbar-width:none;border-top:1px solid var(--line);background:var(--bg);flex:none}
+.mdock::-webkit-scrollbar{display:none}
+.mdock button{position:relative;flex:none;padding:0;border:0;background:none;width:40px;height:40px;display:block}
+.mdock button .av,.mdock button .rav{display:grid;place-items:center;width:40px!important;height:40px!important;font-size:16px}
+.mdock .cnt{position:absolute;top:-6px;right:-8px;display:block;box-sizing:border-box;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#e5484d;color:#fff;font-size:11px;font-weight:800;line-height:16px;text-align:center;border:2px solid var(--bg)}
