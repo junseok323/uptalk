@@ -78,9 +78,12 @@ public class CalendarWidget extends AppWidgetProvider {
     private static void drawWeather(Context ctx, RemoteViews v) {
         android.content.SharedPreferences p = ctx.getSharedPreferences(PREFS, 0);
         long at = p.getLong("wx_at", 0);
-        if (at == 0 || System.currentTimeMillis() - at > 6 * 3600 * 1000L) { v.setTextViewText(R.id.w_weather, ""); return; }
+        if (at == 0 || System.currentTimeMillis() - at > 6 * 3600 * 1000L) { v.setViewVisibility(R.id.w_wx, android.view.View.GONE); return; }
         String place = p.getString("place", "");
-        v.setTextViewText(R.id.w_weather, wxIcon(p.getInt("wx_c", 3)) + " " + Math.round(p.getFloat("wx_t", 0)) + "°" + (place.isEmpty() ? "" : " " + place));
+        v.setViewVisibility(R.id.w_wx, android.view.View.VISIBLE);
+        v.setTextViewText(R.id.w_wx_icon, wxIcon(p.getInt("wx_c", 3)));
+        v.setTextViewText(R.id.w_wx_temp, Math.round(p.getFloat("wx_t", 0)) + "°");
+        v.setTextViewText(R.id.w_wx_place, place);
     }
 
     @Override
@@ -147,7 +150,7 @@ public class CalendarWidget extends AppWidgetProvider {
         // 위젯 높이에 맞춰 몇 줄 보일지
         Bundle o = m.getAppWidgetOptions(id);
         int h = o != null ? o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180) : 180;
-        int maxRows = Math.max(2, (h - 44) / 26);
+        int maxRows = Math.max(2, (h - 96) / 26);
 
         int rows = 0;
         try {
