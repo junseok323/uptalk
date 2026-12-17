@@ -8,6 +8,7 @@ const STATE = /\n⁂([^\n]*)$/
 const META = /\n?⏱(\S+?)(!?)$/
 export const END_HOUR = 18
 const enc = (d) => Math.floor(d / 1000).toString(36)
+const safeDec = (v) => { try { return decodeURIComponent(v) } catch { return v } }
 const dec = (v) => (v && v !== '1' ? new Date(parseInt(v, 36) * 1000) : null)
 
 function split(raw) {
@@ -31,17 +32,18 @@ export function parseTask(t) {
   return {
     title, memo: rest.join(' '), dueAt, urgent: !!(m && m[2]),
     self, acceptedAt, completedAt: dec(st.c), rework: st.f === '1', checked: st.k === '1',
-    status: t.done ? 'done' : acceptedAt ? 'doing' : 'wait'
+    rejectedAt: dec(st.r), rejectReason: st.m ? safeDec(st.m) : '',
+    status: t.done ? 'done' : st.r && !acceptedAt ? 'rejected' : acceptedAt ? 'doing' : 'wait'
   }
 }
 
-// 상태 바꾸기: patch = { a: Date|null, c: Date|null, f: bool, k: bool }
+// 상태 바꾸기: patch = { a: Date|null, c: Date|null, f: bool, k: bool, r: Date|null(거절), m: string|null(거절 사유) }
 export function withState(t, patch) {
   const { text, due, st } = split(t.title)
   const n = { ...st }
   for (const [k, v] of Object.entries(patch)) {
     if (v === null || v === false || v === undefined) delete n[k]
-    else n[k] = v === true ? '1' : enc(v)
+    else n[k] = v === true ? '1' : typeof v === 'string' ? encodeURIComponent(v.slice(0, 200)) : enc(v)
   }
   const line = Object.entries(n).map(([k, v]) => `${k}=${v}`).join(',')
   return text + (due ? `\n${due}` : '') + (line ? `\n⁂${line}` : '')

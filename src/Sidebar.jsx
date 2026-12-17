@@ -113,10 +113,12 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
     let state
     if (gave) {
       state = pt.status === 'wait' ? <span className={`st ${late || now - new Date(t.created_at) > 30 * 60000 ? 'bad' : 'wait'}`}>수락 전</span>
+        : pt.status === 'rejected' ? <span className="st bad" title={pt.rejectReason || ''}>거절{pt.rejectReason ? `: ${pt.rejectReason}` : ''}</span>
         : pt.status === 'doing' ? <span className="st ok">수락 {hm2(pt.acceptedAt)}</span>
           : <span className="st done">완료 {hm2(pt.completedAt)}</span>
     } else {
       state = pt.status === 'wait' ? <span className="st wait">수락 대기</span>
+        : pt.status === 'rejected' ? <span className="st bad">거절함</span>
         : pt.status === 'done' ? <span className="st done">완료</span>
           : pt.rework ? <span className="st bad">보완 요청</span> : null
     }
@@ -130,6 +132,8 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
             {!gave && pt.status === 'wait' && <button className="ta pri" onClick={() => onTask('accept', t)}>수락</button>}
             {!gave && pt.status === 'doing' && <button className="ta" onClick={() => onTask('done', t)}>완료</button>}
             {!gave && pt.status === 'done' && <button className="ta ghost" onClick={() => onTask('undo', t)}>되돌리기</button>}
+            {!gave && pt.status === 'rejected' && <button className="ta" onClick={() => onTask('accept', t)}>다시 수락</button>}
+            {gave && pt.status === 'rejected' && <button className="ta pri" title="담당자에게 다시 수락을 받아요" onClick={() => onTask('reassign', t)}>다시 지시</button>}
             {gave && pt.status === 'done' && <>
               <button className="ta pri" onClick={() => onTask('check', t)}>확인</button>
               <button className="ta ghost" onClick={() => onTask('rework', t)}>보완 요청</button>

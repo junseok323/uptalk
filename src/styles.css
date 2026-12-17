@@ -867,3 +867,22 @@ body.mc-resizing{cursor:col-resize;user-select:none}
 .mcev.hot{background:#8a8f9814;animation:qmHot 2.4s ease-in-out infinite}
 @keyframes qmHot{50%{background:#8a8f9852}}
 @media (prefers-reduced-motion:reduce){.mcev.hot{animation:none;background:#8a8f9833}}
+/* 업무 수락 창: 닫기 없이 수락/거절 */
+dialog.taskask{width:min(440px,calc(100vw - 32px));padding:0;border:1px solid var(--line);border-radius:18px;background:var(--panel,var(--bg));color:var(--ink);box-shadow:0 24px 60px #0008;overflow:hidden}
+dialog.taskask::backdrop{background:#000a;backdrop-filter:blur(2px)}
+.taskask .tk-head{display:flex;gap:12px;align-items:center;padding:18px 20px 14px;background:color-mix(in srgb,var(--acc) 14%,transparent);border-bottom:1px solid var(--line)}
+.taskask .tk-head.hot{background:#e5534b26}
+.taskask .tk-ico{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:12px;background:var(--acc);color:var(--on-acc);font-size:20px;font-weight:800}
+.taskask .tk-head.hot .tk-ico{background:#d93025;color:#fff;animation:qmBlink 1.2s infinite}
+.taskask .tk-head div{display:grid;gap:2px}
+.taskask .tk-head b{font-size:16px}
+.taskask .tk-head small{font-size:12.5px;color:var(--mute)}
+.taskask .tk-body{padding:16px 20px 4px;display:grid;gap:6px}
+.taskask .tk-title{margin:0;font-size:17px;font-weight:700;line-height:1.4;word-break:break-word}
+.taskask .tk-memo{margin:0;font-size:13.5px;color:var(--mute);white-space:pre-wrap}
+.taskask .tk-due{margin:0;font-size:13px;color:var(--ink)}
+.taskask .tk-acts{display:flex;justify-content:flex-end;gap:8px;padding:14px 20px 18px}
+.taskask .tk-acts .btn{min-width:84px}
+.taskask .tk-rej{display:grid;padding:8px 20px 0}
+.taskask .tk-rej label{display:grid;gap:6px;font-size:13px;color:var(--mute)}
+.taskask .tk-rej .tk-acts{padding:12px 0 18px}

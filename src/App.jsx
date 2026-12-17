@@ -22,7 +22,7 @@ import { EventDialog, CategoryDialog } from './EventDialog.jsx'
 import GcalDialog from './GcalDialog.jsx'
 import { useGcal } from './gcal.js'
 import NoticeBoard, { ACK, pendingNotices, parseNotice, noticeTime, NoticePopup, repeatText } from './Notice.jsx'
-import { useTaskAlarms, AlarmBar, AcceptBar, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
+import { useTaskAlarms, AlarmBar, AcceptBar, TaskAsk, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
 import { parseTask, dueLabel, withState } from './taskmeta.js'
 import { isMuted, toggleRoomPref, useRoomPrefs } from './roomprefs.js'
 import { flushSched } from './sched.js'
@@ -272,7 +272,8 @@ function Workspace({ me }) {
           const a = parseTask(old), b = parseTask(p.new)
           const name = (id) => live.current.profiles[id]?.name || '동료'
           if (p.new.created_by === me.id && p.new.assignee !== me.id) {
-            if (a.status === 'wait' && b.status !== 'wait') notify({ title: `${name(p.new.assignee)}님이 업무를 수락했어요`, body: b.title, initial: '✓' })
+            if (a.status !== 'rejected' && b.status === 'rejected') notify({ title: `${name(p.new.assignee)}님이 업무를 거절했어요`, body: b.title + (b.rejectReason ? ` · ${b.rejectReason}` : ''), initial: '!', color: '#d93025', ink: '#fff', view: 'tasks' })
+            if ((a.status === 'wait' || a.status === 'rejected') && b.status === 'doing') notify({ title: `${name(p.new.assignee)}님이 업무를 수락했어요`, body: b.title, initial: '✓' })
             if (!old.done && p.new.done) notify({ title: `${name(p.new.assignee)}님이 업무를 끝냈어요`, body: `${b.title} · 확인해 주세요`, initial: '✓' })
           }
           if (p.new.assignee === me.id && p.new.created_by !== me.id && !a.rework && b.rework) {
@@ -473,9 +474,11 @@ function Workspace({ me }) {
     setTasks((all) => all.map((x) => (x.id === t.id ? { ...x, title, done } : x)))
     fail((await supabase.from('tasks').update({ title, done }).eq('id', t.id)).error)
   }
-  const taskAction = (kind, t) => {
+  const taskAction = (kind, t, extra) => {
     const name = parseTask(t).title
-    if (kind === 'accept') return saveTask(t, { a: new Date() })
+    if (kind === 'accept') return saveTask(t, { a: new Date(), r: null, m: null })
+    if (kind === 'reject') return saveTask(t, { r: new Date(), m: extra || null })
+    if (kind === 'reassign') return saveTask(t, { r: null, m: null })
     if (kind === 'done') return setDialog({ type: 'confirm', title: '업무 완료', text: `"${name}" 업무를 완료로 표시할까요? 지시한 사람에게 알려요.`, ok: '완료', run: () => saveTask(t, { c: new Date(), f: false, ...(parseTask(t).acceptedAt ? {} : { a: new Date() }) }, true) })
     if (kind === 'undo') return saveTask(t, { c: null, k: false }, false)
     if (kind === 'check') return saveTask(t, { k: true })
@@ -562,6 +565,8 @@ function Workspace({ me }) {
   }
   const dialogs = (
     <>
+      <TaskAsk tasks={tasks.filter((t) => t.assignee === me.id && parseTask(t).status === 'wait')} profiles={profiles}
+        onAccept={(t) => taskAction('accept', t)} onReject={(t, why) => taskAction('reject', t, why)} />
       {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} draft={dialog.draft} date={dialog.date} endDate={dialog.endDate} cats={cats} profiles={profiles}
         rooms={rooms.filter((r) => r.type !== 'notice' || isManager)} roomId={view === 'chat' ? roomId : null} roomName={roomName}
         onClose={close} onSave={(ev, share) => (dialog.ev ? updateEvent(dialog.ev.id, ev) : addEvent(ev, share))}

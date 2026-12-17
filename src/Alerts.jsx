@@ -39,7 +39,7 @@ export function useTaskAlarms(me, tasks, profiles) {
       const ids = new Set(tasks.map((t) => t.id))
       const fresh = []
       for (const t of tasks) {
-        if (t.done) continue
+        if (t.done || parseTask(t).status === 'rejected') continue
         const mine = t.assignee === me.id
         const gave = t.created_by === me.id && !mine
         if (!mine && !gave) continue
@@ -252,5 +252,68 @@ export function AcceptBar({ tasks, profiles, onAccept }) {
         )
       })}
     </div>
+  )
+}
+
+// 지시받고 아직 수락하지 않은 업무: 앱을 열거나 창으로 돌아올 때마다 가운데에 뜬다.
+// 닫기 버튼이 없고 [수락] 또는 [거절]을 눌러야 사라진다 (채팅 등 다른 기능은 막지 않도록 창으로 돌아올 때만 다시 띄운다)
+export function TaskAsk({ tasks, profiles, onAccept, onReject }) {
+  const [open, setOpen] = useState(true)
+  const [rej, setRej] = useState(null) // 거절 사유 입력 중
+  const ref = useRef(null)
+  const seen = useRef(new Set(tasks.map((t) => t.id)))
+  // 창으로 돌아오면 다시 띄운다
+  useEffect(() => {
+    const show = () => { if (document.visibilityState === 'visible') setOpen(true) }
+    window.addEventListener('focus', show)
+    document.addEventListener('visibilitychange', show)
+    return () => { window.removeEventListener('focus', show); document.removeEventListener('visibilitychange', show) }
+  }, [])
+  // 새 업무가 오면 바로 띄운다
+  useEffect(() => {
+    if (tasks.some((t) => !seen.current.has(t.id))) setOpen(true)
+    seen.current = new Set(tasks.map((t) => t.id))
+  }, [tasks])
+  const t = tasks[0]
+  const show = open && !!t
+  useEffect(() => {
+    const d = ref.current
+    if (!d) return
+    if (show && !d.open) { d.showModal(); d.querySelector('.tk-acts .btn:not(.ghost)')?.focus() }
+    if (!show && d.open) d.close()
+  }, [show])
+  useEffect(() => { setRej(null) }, [t?.id])
+  if (!t) return null
+  const pt = parseTask(t)
+  const who = profiles[t.created_by]?.name ?? '동료'
+  const done = () => { if (tasks.length <= 1) setOpen(false) }
+  return (
+    <dialog ref={ref} className="taskask" onCancel={(e) => e.preventDefault()}>
+      <div className={`tk-head ${pt.urgent ? 'hot' : ''}`}>
+        <span className="tk-ico" aria-hidden>{pt.urgent ? '!' : '📋'}</span>
+        <div><b>{pt.urgent ? '긴급 업무가 도착했어요' : '업무가 도착했어요'}</b><small>{who}님이 지시 · {new Date(t.created_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}{tasks.length > 1 ? ` · 1 / ${tasks.length}건` : ''}</small></div>
+      </div>
+      <div className="tk-body">
+        <p className="tk-title">{pt.title}</p>
+        {pt.memo && <p className="tk-memo">{pt.memo}</p>}
+        <p className="tk-due">마감 {dueLabel(t)}</p>
+      </div>
+      {rej === null ? (
+        <div className="tk-acts">
+          <button type="button" className="btn ghost" onClick={() => setRej('')}>거절</button>
+          <button type="button" className="btn" autoFocus onClick={() => { onAccept(t); done() }}>수락</button>
+        </div>
+      ) : (
+        <form className="tk-rej" onSubmit={(e) => { e.preventDefault(); onReject(t, rej.trim()); setRej(null); done() }}>
+          <label>거절하는 이유 (지시한 사람에게 보여요)
+            <textarea className="f" rows={2} autoFocus maxLength={200} value={rej} onChange={(e) => setRej(e.target.value)} placeholder="예: 오늘은 현장 일정이 있어서 어려워요" />
+          </label>
+          <div className="tk-acts">
+            <button type="button" className="btn ghost" onClick={() => setRej(null)}>돌아가기</button>
+            <button className="btn danger">거절 보내기</button>
+          </div>
+        </form>
+      )}
+    </dialog>
   )
 }
