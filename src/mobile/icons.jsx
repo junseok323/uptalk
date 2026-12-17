@@ -12,3 +12,4 @@ export const IcGauge = () => <svg {...P}><path d="M4 16a8 8 0 1116 0" /><path d=
 export const IcNav = () => <svg {...P}><path d="M20 4L4 11l7 2 2 7z" /></svg>
 export const IcHome = () => <svg {...P}><path d="M4 11l8-6.5 8 6.5M6 9.5V19.5h12V9.5" /><path d="M10 19.5v-5h4v5" /></svg>
 export const IcOffice = () => <svg {...P}><rect x="5" y="3.5" width="14" height="17" rx="1.5" /><path d="M9 7.5h2M13 7.5h2M9 11h2M13 11h2M9 14.5h2M13 14.5h2M10.5 20.5v-3h3v3" /></svg>
+export const IcMates = () => <svg {...P}><circle cx="9" cy="8.5" r="3" /><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" /><circle cx="16.5" cy="9.5" r="2.4" /><path d="M15.5 14.2c2.6-.3 4.5 1.3 5 4.3" /></svg>
