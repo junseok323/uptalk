@@ -12,11 +12,12 @@ import { useTheme } from '../theme.js'
 import { WD, addDays, ds, fmt, hm, pd, today } from '../util.js'
 import { deptOf } from '../config.js'
 import { HOLIDAYS, holidayOf, dayKind } from '../holidays.js'
-import { APK_URL, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl, widget, onAppLink, canAutoUpdate, autoUpdate, applyUi, uiReady, installApk } from '../platform.js'
+import { APK_URL, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl, widget, onAppLink, canAutoUpdate, autoUpdate, applyUi, uiReady, installApk, onShare } from '../platform.js'
 import { SystemBars, SystemBarsStyle } from '@capacitor/core'
 import mark from '../qm-mark.png'
 import { REQUEST_ROOM } from '../TopBar.jsx'
 import { shrinkImage, getLocation, locBody, parseLoc, startRecording } from './media.js'
+import { ShareSheet } from './share.jsx'
 import { parsePoll, PollCard, PollSheet, ReadersSheet, SchedSheet, addSched, delSched, useSchedList, useScheduler, schedLabel, useRoomPrefs } from './extras.jsx'
 import { parseWhen } from './parsewhen.js'
 import './mobile.css'
@@ -167,9 +168,14 @@ export default function Mobile(p) {
     return () => clearTimeout(t)
   }, [])
 
+  // 다른 앱에서 공유받은 사진·파일·글: 보낼 방 고르기
+  const [shared, setShared] = useState(null)
+  useEffect(() => onShare(setShared), [])
+
   // 안드로이드 뒤로 가기 버튼
   const back = useRef(null)
   back.current = () => {
+    if (shared) return setShared(null)
     if (dialog) return setDialog(null)
     if (panel) return setPanel(false)
     if (inRoom) return setInRoom(false)
@@ -224,6 +230,8 @@ export default function Mobile(p) {
       )}
       {error && <div className="err" role="alert">{error}<button onClick={() => setError('')} aria-label="닫기">×</button></div>}
       {screen}
+      {shared && <ShareSheet share={shared} me={me} rooms={rooms} roomName={p.roomName} isManager={p.isManager} members={p.members} profiles={p.profiles}
+        onClose={() => setShared(null)} onDone={(rid) => { setShared(null); setTab('chat'); openRoom(rid) }} />}
       {!(tab === 'chat' && inRoom && !wide) && (
         <nav className="tabs">
           <button className={tab === 'chat' ? 'on' : ''} onClick={() => setTab('chat')}><ChatIcon />채팅{totalUnread > 0 && <i>{totalUnread > 99 ? '99+' : totalUnread}</i>}</button>

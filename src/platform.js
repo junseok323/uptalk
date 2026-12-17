@@ -149,3 +149,25 @@ export async function autoUpdate({ onApk } = {}) {
 export const applyUi = () => { if (uiPending) { uiPending = false; return QmUpdate?.apply() } }
 export const uiReady = () => QmUpdate?.ready().catch(() => {})
 export const installApk = () => QmUpdate?.installApk({ url: APK_URL })
+
+// 다른 앱에서 '공유 → 큐엠톡' (android/.../QmSharePlugin.java). fn({ text, files: File[] })
+const QmShare = isAndroid ? registerPlugin('QmShare') : null
+export function onShare(fn) {
+  if (!QmShare) return () => {}
+  const take = async () => {
+    const r = await QmShare.take().catch(() => null)
+    const s = r?.share
+    if (!s) return
+    const files = []
+    for (const f of s.files || []) {
+      try {
+        const blob = await (await fetch(Capacitor.convertFileSrc(f.path))).blob()
+        files.push(new File([blob], f.name, { type: f.type || blob.type || 'application/octet-stream' }))
+      } catch {}
+    }
+    if (files.length || s.text) fn({ text: s.text || '', files })
+  }
+  take()
+  const h = QmShare.addListener('shared', take)
+  return () => h.then((x) => x.remove())
+}
