@@ -376,3 +376,7 @@
 .mpick h4{margin:10px 18px 4px;font-size:12px;color:var(--mute);font-weight:700}
 .mpick .pl button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:8px 18px!important}
 .mpick .pl button small{margin-left:auto;color:var(--mute);font-size:12px}
+
+/* 아이폰: 키보드 위까지만 화면을 쓴다 (platform.js 가 --vvh 를 넣는다). 키보드가 떠 있으면 아래 홈 막대 여백은 뺀다 */
+html.kb-open,html.kb-open body,html.kb-open #root{height:var(--vvh,100%)}
+html.kb-open .mob{--sb:0px}

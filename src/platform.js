@@ -6,8 +6,40 @@ import { Browser } from '@capacitor/browser'
 import { desktop } from './util.js'
 
 export const isAndroid = Capacitor.getPlatform() === 'android'
+// 아이폰 정식 앱 (Capacitor, ios/ 폴더)
+export const isIOSApp = Capacitor.getPlatform() === 'ios'
+// 휴대폰 앱 (안드로이드 또는 아이폰)
+export const isNative = isAndroid || isIOSApp
+// 아이폰·아이패드 (아이패드 사파리는 맥처럼 보이므로 터치 여부로 가린다)
+export const isIOS = !isAndroid && typeof navigator !== 'undefined' &&
+  (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
+// 홈 화면에 추가해서 앱처럼 연 웹앱
+export const isStandalone = typeof window !== 'undefined' &&
+  (window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true)
+// 설치 프로그램 없이 브라우저에서 연 큐엠톡 (아이폰 웹앱 포함)
+export const isWebApp = !isAndroid && !desktop && typeof location !== 'undefined' && location.protocol === 'https:'
+
+// 웹앱: 서비스 워커(오프라인 화면, 알림)
+export const swReady = isWebApp && 'serviceWorker' in navigator
+  ? navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).catch(() => null)
+  : Promise.resolve(null)
+// 웹 알림 권한: 'granted' | 'denied' | 'default' | null(지원 안 함. 아이폰은 홈 화면에 추가한 앱에서만 된다)
+export const webNotifyState = () => (isWebApp && typeof Notification !== 'undefined' ? Notification.permission : null)
+export const askWebNotify = () => (webNotifyState() ? Notification.requestPermission().catch(() => 'denied') : Promise.resolve(null))
 export const REPO = 'junseok323/uptalk'
 // 안드로이드 앱은 고정 프리릴리스 'android' 에 올린다 (PC 자동 업데이트의 '최신 릴리스'와 섞이지 않게)
+// 아이폰·브라우저용 웹앱 주소 (GitHub Pages, .github/workflows/web.yml)
+export const WEB_URL = 'https://junseok323.github.io/uptalk/'
+// 웹앱: 새 화면이 올라왔는지 (version.json 의 build 가 내 것보다 크면 true). 확인 못 하면 null
+export async function checkWebUpdate() {
+  try {
+    const r = await fetch('./version.json', { cache: 'no-store' })
+    if (!r.ok) return null
+    return (await r.json()).build > __UI_BUILD__
+  } catch { return null }
+}
+// 아이폰 앱 설치 링크 (TestFlight 공개 링크 또는 앱스토어 주소). 정해지면 넣는다. 비어 있으면 아이폰 앱에서 '설치 링크 보내기'를 숨긴다
+export const IOS_URL = ''
 export const APK_URL = `https://github.com/${REPO}/releases/download/android/uptalk.apk`
 
 // 카톡처럼 보이는 메시지 알림 (android/.../QmNotifyPlugin.java)
@@ -25,12 +57,12 @@ let notifId = 1
 let notifReady = null
 // 안드로이드 13 이상은 알림 권한을 한 번 물어본다
 export function askNotifyPermission() {
-  if (!isAndroid) return Promise.resolve(false)
+  if (!isNative) return Promise.resolve(false)
   notifReady ||= LocalNotifications.checkPermissions()
     .then((p) => (p.display === 'granted' ? p : LocalNotifications.requestPermissions()))
     .then((p) => p.display === 'granted')
     .then(async (ok) => {
-      if (ok) {
+      if (ok && isAndroid) {
         await LocalNotifications.createChannel({
           id: 'chat', name: '채팅·업무 알림', importance: 5, visibility: 1, vibration: true, lights: true, lightColor: '#FFC000'
         }).catch(() => {})
@@ -48,7 +80,12 @@ export async function notify(n) {
     if (n.roomId && JSON.parse(localStorage.getItem('qm-room-mute') || '[]').includes(n.roomId) && !String(n.body || '').includes('(나를 언급)')) return
   } catch {}
   if (desktop) return desktop.notify(n)
-  if (!isAndroid) return
+  if (!isNative) {
+    // 웹앱(아이폰 홈 화면 앱 등): 알림을 허용했으면 화면을 안 보고 있을 때 알린다
+    if (webNotifyState() !== 'granted' || document.visibilityState === 'visible') return
+    const reg = await swReady
+    return reg?.showNotification(String(n.title || '큐엠톡').slice(0, 80), { body: String(n.body || '').slice(0, 200), tag: n.roomId ? `room-${n.roomId}` : undefined, icon: './icon-192.png' }).catch(() => {})
+  }
   if (!(await askNotifyPermission())) return
   if (QmNotify) {
     return QmNotify.show({
@@ -65,14 +102,14 @@ export async function notify(n) {
 }
 
 export function onNotifyTap(cb) {
-  if (!isAndroid) return () => {}
+  if (!isNative) return () => {}
   const h = LocalNotifications.addListener('localNotificationActionPerformed', (a) => cb(a.notification?.extra || {}))
   return () => { h.then((x) => x.remove()) }
 }
 
 export async function appVersion() {
   if (desktop) return desktop.version()
-  if (isAndroid) return (await CapApp.getInfo()).version
+  if (isNative) return (await CapApp.getInfo()).version
   return __APP_VERSION__
 }
 
@@ -93,14 +130,14 @@ export const newer = (a, b) => {
   return false
 }
 
-export const openUrl = (url) => (isAndroid && /^(tel|mailto|sms):/.test(url) ? (window.location.href = url) : isAndroid ? Browser.open({ url }) : window.open(url, '_blank'))
+export const openUrl = (url) => (isNative && /^(tel|mailto|sms):/.test(url) ? (window.location.href = url) : isNative ? Browser.open({ url }) : window.open(url, '_blank'))
 
 export { CapApp }
 
 // 앱이 화면에 떠 있는지 (안드로이드는 백그라운드로 가도 hasFocus 가 true 로 남는 경우가 있다)
 let active = true
-if (isAndroid) CapApp.addListener('appStateChange', (s) => { active = s.isActive })
-export const onScreen = () => (isAndroid ? active && document.visibilityState === 'visible' : document.hasFocus())
+if (isNative) CapApp.addListener('appStateChange', (s) => { active = s.isActive })
+export const onScreen = () => (isNative ? active && document.visibilityState === 'visible' : document.hasFocus())
 
 // 홈 화면 캘린더 위젯 (안드로이드 전용, android/.../QmWidgetPlugin.java)
 const QmWidget = isAndroid ? registerPlugin('QmWidget') : null
@@ -206,4 +243,17 @@ export async function readClip() {
     const text = await navigator.clipboard?.readText?.()
     return text ? { text } : {}
   } catch { return {} }
+}
+
+// 아이폰(앱·사파리): 키보드가 올라오면 화면 높이를 키보드 위까지로 줄여 입력창이 가려지지 않게 한다
+if (isIOS && typeof window !== 'undefined' && window.visualViewport) {
+  const vv = window.visualViewport
+  const fit = () => {
+    document.documentElement.style.setProperty('--vvh', `${vv.height}px`)
+    document.documentElement.classList.toggle('kb-open', window.innerHeight - vv.height > 120)
+    if (window.scrollY) window.scrollTo(0, 0)
+  }
+  vv.addEventListener('resize', fit)
+  vv.addEventListener('scroll', fit)
+  fit()
 }

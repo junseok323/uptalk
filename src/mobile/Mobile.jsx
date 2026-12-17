@@ -15,7 +15,7 @@ import { deptOf, DEPTS } from '../config.js'
 import { AdminTag } from '../AdminDialog.jsx'
 import { HOLIDAYS, holidayOf, dayKind } from '../holidays.js'
 import { IcAlbum, IcCamera, IcFile, IcPlace, IcMic, IcCal, IcPoll, IcClock } from './icons.jsx'
-import { APK_URL, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl, widget, onAppLink, canAutoUpdate, autoUpdate, applyUi, uiReady, installApk, onShare, nativeLevel, readClip } from '../platform.js'
+import { APK_URL, WEB_URL, IOS_URL, isNative, isIOSApp, isIOS, isStandalone, isWebApp, webNotifyState, askWebNotify, checkWebUpdate, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl, widget, onAppLink, canAutoUpdate, autoUpdate, applyUi, uiReady, installApk, onShare, nativeLevel, readClip } from '../platform.js'
 import { SystemBars, SystemBarsStyle } from '@capacitor/core'
 import mark from '../qm-mark.png'
 import { REQUEST_ROOM } from '../TopBar.jsx'
@@ -43,13 +43,14 @@ export function useMobile() {
     (cb) => { mq?.addEventListener('change', cb); return () => mq?.removeEventListener('change', cb) },
     () => Boolean(mq?.matches)
   )
-  return isAndroid || narrow
+  return isNative || narrow
 }
 
 const TaskIcon = () => <svg fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 20 20" width="22" height="22"><rect x="3" y="3" width="14" height="14" /><path d="M6.5 10l2.5 2.5 4.5-5" /></svg>
 const MoreIcon = () => <svg fill="currentColor" viewBox="0 0 20 20" width="22" height="22"><circle cx="4.5" cy="10" r="1.8" /><circle cx="10" cy="10" r="1.8" /><circle cx="15.5" cy="10" r="1.8" /></svg>
 const BackIcon = () => <svg fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 20 20" width="22" height="22"><path d="M12.5 4L6.5 10l6 6" /></svg>
 const TYPE_LABEL = { notice: '공지방', open: '전체 대화방', project: '프로젝트·현장', dm: '1:1 대화' }
+const ShareIcon = () => <svg fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 20 20" width="16" height="16" style={{ verticalAlign: '-3px' }}><path d="M10 2.5v10M6.5 6L10 2.5 13.5 6M5 9H4v8.5h12V9h-1" /></svg>
 const PlusIcon = () => <svg fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 20 20" width="22" height="22"><path d="M10 4v12M4 10h12" /></svg>
 
 const when = (iso) => {
@@ -64,6 +65,7 @@ export default function Mobile(p) {
   const [inRoom, setInRoom] = useState(false)
   const [only, setOnly] = useState(false) // 채팅 목록: 안 읽은 방만
   const [update, setUpdate] = useState(null) // { cur, next, asked }
+  const [a2hsHidden, setA2hsHidden] = useState(() => !!localStorage.getItem('qm-a2hs-hide'))
   const [last, setLast] = useState({}) // roomId -> 마지막 메시지
   const [theme, toggleTheme] = useTheme()
   useScheduler(me)
@@ -75,9 +77,9 @@ export default function Mobile(p) {
 
   // 대화상자는 .mob 밖에 그려지므로 body 에 표시
   useEffect(() => { document.body.classList.add('is-mob'); return () => document.body.classList.remove('is-mob') }, [])
-  useEffect(() => { if (isAndroid) askNotifyPermission() }, [])
+  useEffect(() => { if (isNative) askNotifyPermission() }, [])
   useEffect(() => {
-    if (isAndroid) SystemBars.setStyle({ style: theme === 'light' ? SystemBarsStyle.Light : SystemBarsStyle.Dark }).catch(() => {})
+    if (isNative) SystemBars.setStyle({ style: theme === 'light' ? SystemBarsStyle.Light : SystemBarsStyle.Dark }).catch(() => {})
   }, [theme])
 
   // 채팅방 목록의 마지막 메시지 미리보기
@@ -112,6 +114,13 @@ export default function Mobile(p) {
   // 화면만 바뀐 업데이트는 몰래 받아 두었다가 앱을 내려놓을 때 바꿔 끼운다(재설치 없음).
   // 앱 본체가 바뀐 업데이트만 APK 를 받아 설치 창을 띄운다.
   useEffect(() => {
+    if (isWebApp) {
+      // 웹앱(아이폰): 앱으로 돌아올 때 새 화면이 올라왔으면 새로고침
+      const onVis = () => { if (document.visibilityState === 'visible') checkWebUpdate().then((n) => n && location.reload()) }
+      document.addEventListener('visibilitychange', onVis)
+      const i = setInterval(onVis, 30 * 60e3)
+      return () => { document.removeEventListener('visibilitychange', onVis); clearInterval(i) }
+    }
     if (canAutoUpdate) {
       uiReady() // 이 화면이 제대로 떴다
       const check = () => autoUpdate({
@@ -126,6 +135,8 @@ export default function Mobile(p) {
       const h = CapApp.addListener('appStateChange', (s) => { if (s.isActive) check(); else applyUi() })
       return () => { clearInterval(i); h.then((x) => x.remove()) }
     }
+    // 아이폰 앱은 앱스토어(TestFlight)가 업데이트한다
+    if (isIOSApp) return
     // 자동 업데이트가 없는 예전 APK: 새 버전 안내만
     const check = async () => {
       const [cur, next] = await Promise.all([appVersion(), latestVersion()])
@@ -237,6 +248,12 @@ export default function Mobile(p) {
 
   return (
     <div className={`mob ${wide ? 'wide' : ''}`}>
+      {isIOS && isWebApp && !isStandalone && !a2hsHidden && (
+        <div className="upd a2hs" role="status">
+          <span>아래 <b>공유</b> 버튼 <ShareIcon /> → <b>홈 화면에 추가</b>를 누르면 앱처럼 쓸 수 있어요</span>
+          <button className="x" aria-label="닫기" onClick={() => { localStorage.setItem('qm-a2hs-hide', '1'); setA2hsHidden(true) }}>×</button>
+        </div>
+      )}
       {update && !update.asked && (
         <div className="upd" role="status">
           <span>{update.apk ? (update.perm ? '설정에서 "이 출처 허용"을 켜고 돌아와 업데이트를 눌러 주세요' : '앱 새 버전을 받는 중이에요. 설치 창이 뜨면 설치를 눌러 주세요') : <>새 버전 <b>{update.next}</b>이 나왔어요</>}</span>
@@ -990,11 +1007,20 @@ function More({ me, profiles, rooms, isAdmin, update, theme, toggleTheme, online
     const { error } = await supabase.from('messages').insert({ room_id: room.id, user_id: me.id, body: `[업데이트 요청] ${text}` })
     setChecking(error ? '요청을 보내지 못했어요: ' + error.message : '요청을 보냈어요. 정리해서 반영할게요.')
   }
-  useEffect(() => { appVersion().then(setVer); nativeLevel().then(setNat); if (isAndroid) askNotifyPermission().then(setNotif) }, [])
+  useEffect(() => { appVersion().then(setVer); nativeLevel().then(setNat); if (isNative) askNotifyPermission().then(setNotif) }, [])
+  const [webNotif, setWebNotif] = useState(webNotifyState)
+  const installUrl = isIOSApp ? IOS_URL : isWebApp ? WEB_URL : APK_URL
   const my = profiles[me.id]
   const people = Object.values(profiles).filter((x) => x.id !== me.id && online?.has(x.id) && deptOf(x)).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
   const check = async () => {
+    if (isIOSApp) return setChecking('앱스토어에서 자동으로 업데이트돼요')
     setChecking('확인 중…')
+    if (isWebApp) {
+      const n = await checkWebUpdate()
+      if (n == null) return setChecking('확인하지 못했어요. 인터넷 연결을 확인해 주세요.')
+      if (n) { setChecking('새 화면으로 바꾸는 중…'); return location.reload() }
+      return setChecking('최신 버전이에요.')
+    }
     if (canAutoUpdate) {
       const r = await autoUpdate({ onApk: () => installApk() }).catch(() => 'err')
       if (r === 'err' || r == null && !navigator.onLine) return setChecking('확인하지 못했어요. 인터넷 연결을 확인해 주세요.')
@@ -1008,8 +1034,8 @@ function More({ me, profiles, rooms, isAdmin, update, theme, toggleTheme, online
   }
   const share = async () => {
     try {
-      if (navigator.share) await navigator.share({ title: '큐엠톡 설치', url: APK_URL })
-      else { await navigator.clipboard.writeText(APK_URL); setChecking('설치 링크를 복사했어요.') }
+      if (navigator.share) await navigator.share({ title: '큐엠톡 설치', url: installUrl })
+      else { await navigator.clipboard.writeText(installUrl); setChecking('설치 링크를 복사했어요.') }
     } catch {}
   }
   return (
@@ -1040,8 +1066,10 @@ function More({ me, profiles, rooms, isAdmin, update, theme, toggleTheme, online
           <button onClick={() => setReq('')}>업데이트 요청하기<small>바꾸고 싶은 점, 있었으면 하는 기능을 보내 주세요</small></button>
           {isAndroid && <button onClick={async () => { if (!(await widget.pin())) alert('홈 화면을 길게 누르고 위젯 > 큐엠톡 에서 추가해 주세요.') }}>홈 화면에 일정 위젯 추가<small>일정, 날씨, 내 업무를 홈 화면에서 바로 봐요. 길게 눌러 크기 조절</small></button>}
           <button onClick={check}>업데이트 확인<small>버전 {ver}{nat ? ` (앱 ${nat})` : ''}{__UI_BUILD__ ? `.${String(__UI_BUILD__).slice(-5)}` : ''}{canAutoUpdate ? ' · 자동 업데이트 켜짐' : ''}{checking && ` · ${checking}`}</small></button>
-          {isAndroid && <div className="it">알림<small>{notif == null ? '' : notif ? '켜짐 · 앱을 쓰는 동안과 쓰고 나서 한동안 새 메시지를 알려줘요' : '꺼짐 · 휴대폰 설정 > 앱 > 큐엠톡 > 알림에서 켜 주세요'}</small></div>}
-          <button onClick={share}>동료에게 설치 링크 보내기<small>{APK_URL.replace('https://', '')}</small></button>
+          {isNative && <div className="it">알림<small>{notif == null ? '' : notif ? '켜짐 · 앱을 쓰는 동안과 쓰고 나서 한동안 새 메시지를 알려줘요' : isIOSApp ? '꺼짐 · 아이폰 설정 > 큐엠톡 > 알림에서 켜 주세요' : '꺼짐 · 휴대폰 설정 > 앱 > 큐엠톡 > 알림에서 켜 주세요'}</small></div>}
+          {webNotif && <button onClick={async () => setWebNotif(await askWebNotify())}>알림<small>{webNotif === 'granted' ? '켜짐 · 앱을 내려놓은 직후 새 메시지를 알려줘요' : webNotif === 'denied' ? '꺼짐 · 아이폰 설정 > 알림 > 큐엠톡에서 켜 주세요' : '눌러서 알림 켜기'}</small></button>}
+          {isIOS && isWebApp && !webNotif && <div className="it">알림<small>{isStandalone ? 'iOS 16.4 이상에서 알림을 받을 수 있어요' : '홈 화면에 추가한 큐엠톡에서 알림을 켤 수 있어요'}</small></div>}
+          {installUrl && <button onClick={share}>동료에게 설치 링크 보내기<small>{installUrl.replace('https://', '')}{isWebApp ? ' · 아이폰은 사파리로 열어 홈 화면에 추가' : ''}</small></button>}
           <button className="out" onClick={() => supabase.auth.signOut()}>로그아웃</button>
         </div>
       </div>

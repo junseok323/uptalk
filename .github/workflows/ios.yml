@@ -1,0 +1,104 @@
+name: 아이폰 앱 만들기
+
+# main 에서 package.json 의 version 이 바뀌면 아이폰 앱을 빌드해 TestFlight 로 올린다 (직원 아이폰은 TestFlight/앱스토어가 업데이트).
+# claude/* 브랜치에 push 하면 서명 없이 시뮬레이터용으로만 빌드해서 코드가 깨지지 않았는지 확인한다.
+#
+# 저장소 Settings > Secrets and variables > Actions 에 넣어 둘 값 (애플 개발자 가입 후):
+#   APPLE_TEAM_ID          애플 개발자 팀 ID (10자리, developer.apple.com > Membership)
+#   ASC_KEY_ID             App Store Connect API 키 ID
+#   ASC_ISSUER_ID          App Store Connect API Issuer ID
+#   ASC_KEY_P8             내려받은 AuthKey_XXXX.p8 파일 내용 전체
+# 넣기 전에는 main 에서도 업로드를 건너뛰고 시뮬레이터 빌드만 한다.
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['package.json', 'index.html', 'vite.config.js', 'src/**', 'ios/**', 'capacitor.config.json', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # arm64 Mac 은 자리가 모자라 시작을 못 하는 일이 잦아 Intel Mac 을 쓴다
+    runs-on: macos-15-intel
+    env:
+      HAS_KEYS: ${{ secrets.ASC_KEY_P8 != '' && secrets.APPLE_TEAM_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: 올릴지 정하기
+        id: ver
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "v=$V" >> "$GITHUB_OUTPUT"
+          echo "UI_BUILD=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+          UPLOAD=false
+          if [ "$GITHUB_REF" = refs/heads/main ] && [ "$HAS_KEYS" = true ]; then
+            if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then UPLOAD=true
+            else
+              OLD=$(git show HEAD~1:package.json 2>/dev/null | node -p "JSON.parse(require('fs').readFileSync(0)).version" 2>/dev/null || echo none)
+              [ "$OLD" != "$V" ] && UPLOAD=true
+            fi
+          fi
+          echo "upload=$UPLOAD" >> "$GITHUB_OUTPUT"
+          echo "버전 $V, TestFlight 업로드: $UPLOAD"
+
+      - name: 가장 새 Xcode 고르기 (앱스토어는 최신 iOS SDK 로 만든 빌드만 받는다)
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
+          [ -n "$X" ] && sudo xcode-select -s "$X"
+          xcodebuild -version
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: 화면 빌드
+        run: |
+          npm ci
+          npx vite build
+          npx cap sync ios
+
+      - name: 시뮬레이터용 빌드 (서명 없음, 확인용)
+        if: steps.ver.outputs.upload != 'true'
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build | tail -n 40
+          test "${PIPESTATUS[0]}" -eq 0
+
+      - name: 앱 빌드해서 TestFlight 로 올리기
+        if: steps.ver.outputs.upload == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          V: ${{ steps.ver.outputs.v }}
+        run: |
+          KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          # 머리줄(-----BEGIN PRIVATE KEY-----) 없이 본문만 붙여 넣었어도 되게 맞춘다
+          if printf '%s' "$ASC_KEY_P8" | grep -q 'BEGIN PRIVATE KEY'; then printf '%s\n' "$ASC_KEY_P8" > "$KEY"
+          else { echo '-----BEGIN PRIVATE KEY-----'; printf '%s' "$ASC_KEY_P8" | tr -d ' \r\n' | fold -w 64; echo; echo '-----END PRIVATE KEY-----'; } > "$KEY"; fi
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          # 빌드 번호는 매번 커져야 한다: Actions 실행 번호
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic \
+            MARKETING_VERSION="$V" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            "${AUTH[@]}" archive | tail -n 40
+          test "${PIPESTATUS[0]}" -eq 0
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist ios/ci/ExportOptions.plist -exportPath "$RUNNER_TEMP/export" \
+            "${AUTH[@]}" | tail -n 40
+          test "${PIPESTATUS[0]}" -eq 0
+          rm -f "$KEY"
+          echo "TestFlight 에 $V ($GITHUB_RUN_NUMBER) 를 올렸어요. App Store Connect 에서 처리되면(10~30분) 테스터에게 보여요."
