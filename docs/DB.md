@@ -52,3 +52,4 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 - `is_manager()` 는 관리자도 참: 관리자는 경영지원부 권한을 같이 가진다. 앱의 `isManager` 도 같다.
 - 관리자 전용 함수: `admin_users()` 목록(가입일·마지막 로그인·정지), `admin_set_profile(uid, new_name, new_color)` 표시 이름·부서, `admin_reset_password(uid, new_password)`, `admin_set_banned(uid, ban)` 사용 정지(`auth.users.banned_until`), `admin_delete_user(uid)` 계정 삭제(메시지도 지워짐).
 - 화면: `src/AdminDialog.jsx` (PC 왼쪽 아래 '가입자 관리', 휴대폰 더보기 > 가입자 관리).
+- 전화번호(008, `profiles.phone`)가 있으면 가입자 관리에서 `admin_set_phone(uid, new_phone)` 으로 바꾼다. 008 이 없으면 번호 칸을 숨긴다.

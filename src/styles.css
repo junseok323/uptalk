@@ -732,3 +732,4 @@ dialog h3{font-size:16px;font-weight:700;letter-spacing:-.02em}
 .adm-pw{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .adm-pw .f{width:170px}
 @media (max-width:600px){.adm{max-height:58vh}.adm-edit .row{grid-template-columns:1fr}}
+.phonerow{display:flex;gap:6px}.phonerow .f{flex:1}

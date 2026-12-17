@@ -41,9 +41,13 @@ export default function AdminDialog({ me, onClose, onChanged }) {
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase.rpc('admin_users')
+    const [{ data, error }, ph] = await Promise.all([
+      supabase.rpc('admin_users'),
+      supabase.from('profiles').select('id,phone') // 전화번호(008). 서버에 없으면 번호 칸을 숨긴다
+    ])
     if (error) return setErr(MSG(error))
-    setErr(''); setList(data || [])
+    const phones = ph.error ? null : Object.fromEntries((ph.data || []).map((x) => [x.id, x.phone || '']))
+    setErr(''); setList((data || []).map((u) => ({ ...u, phone: phones ? phones[u.id] ?? '' : null })))
   }, [])
   useEffect(() => { load() }, [load])
 
@@ -57,11 +61,12 @@ export default function AdminDialog({ me, onClose, onChanged }) {
   const toggle = (u) => {
     setPw(null); setSure(''); setNote('')
     if (open === u.id) return setOpen(null)
-    setOpen(u.id); setEdit({ name: u.name, color: deptOf(u)?.color || '' })
+    setOpen(u.id); setEdit({ name: u.name, color: deptOf(u)?.color || '', phone: u.phone ?? '' })
   }
-  const run = async (fn, args, done) => {
+  const run = async (fn, args, done, more) => {
     setBusy(true); setNote('')
-    const { error } = await supabase.rpc(fn, args)
+    let { error } = fn ? await supabase.rpc(fn, args) : {}
+    if (!error && more) ({ error } = await supabase.rpc(...more))
     setBusy(false); setSure('')
     if (error) return setNote(MSG(error))
     setNote(done); await load(); onChanged?.()
@@ -91,7 +96,7 @@ export default function AdminDialog({ me, onClose, onChanged }) {
                     <Avatar p={u} />
                     <span className="adm-who">
                       <b>{u.name}{self && ' (나)'}{u.is_admin && <AdminTag />}{u.banned && <span className="bantag">정지</span>}</b>
-                      <small>{d?.name || '부서 없음'} · 가입 {day(u.created_at)} · {ago(u.last_sign_in_at)}</small>
+                      <small>{d?.name || '부서 없음'}{u.phone ? ` · ${u.phone}` : ''} · 가입 {day(u.created_at)} · {ago(u.last_sign_in_at)}</small>
                     </span>
                   </button>
                   {isOpen && (
@@ -105,10 +110,18 @@ export default function AdminDialog({ me, onClose, onChanged }) {
                           {DEPTS.map((x) => <option key={x.color} value={x.color}>{x.name}</option>)}
                         </select></label>
                       </div>
+                      {u.phone != null && <label>전화번호<input className="f" type="tel" inputMode="tel" maxLength={20} placeholder="010-0000-0000" value={edit.phone}
+                        onChange={(e) => setEdit({ ...edit, phone: e.target.value })}
+                        onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} /></label>}
                       <small className="muted">이름을 바꿔도 로그인할 때 쓰는 이름은 그대로예요.</small>
                       <div className="adm-acts">
-                        <button type="button" className="btn" disabled={busy || !edit.name.trim() || (edit.name.trim() === u.name && (edit.color || null) === (d?.color || null))}
-                          onClick={() => run('admin_set_profile', { uid: u.id, new_name: edit.name.trim(), new_color: edit.color || null }, `${edit.name.trim()}님 정보를 바꿨어요.`)}>저장</button>
+                        {(() => {
+                          const prof = edit.name.trim() !== u.name || (edit.color || null) !== (d?.color || null)
+                          const phone = u.phone != null && edit.phone.trim() !== u.phone
+                          return <button type="button" className="btn" disabled={busy || !edit.name.trim() || (!prof && !phone)}
+                            onClick={() => run(prof ? 'admin_set_profile' : null, { uid: u.id, new_name: edit.name.trim(), new_color: edit.color || null },
+                              `${edit.name.trim()}님 정보를 바꿨어요.`, phone ? ['admin_set_phone', { uid: u.id, new_phone: edit.phone.trim() }] : null)}>저장</button>
+                        })()}
                         {pw == null
                           ? <button type="button" className="btn ghost" disabled={busy} onClick={() => setPw('')}>비밀번호 초기화</button>
                           : <span className="adm-pw">
