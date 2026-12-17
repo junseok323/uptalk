@@ -24,7 +24,7 @@ android {
     defaultConfig {
         applicationId "com.qm.uptalk"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode (vMajor * 10000 + vMinor * 100 + vPatch) * 100 + nativeLevel
+        versionCode((vMajor * 10000 + vMinor * 100 + vPatch) * 100 + nativeLevel)
         versionName appVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
