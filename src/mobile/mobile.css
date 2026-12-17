@@ -410,3 +410,7 @@ html.kb-open .mob{--sb:0px}
 .mnav .nav-back b{font-size:16px}
 .mnav .nav-back small{font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .sheet.mnav .nav-here{text-align:center;padding:12px}
+.mnav .nav-foot{margin:4px 0 0;font-size:12px;color:var(--mute)}
+.mnav .warn{color:var(--acc);font-weight:700}
+.mnav .nav-apps.big{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-self:stretch}
+.sheet.mnav .nav-apps.big button{align-items:center;text-align:center;padding:16px 10px;border-radius:12px;font-size:16px;font-weight:700}
