@@ -148,6 +148,20 @@ function Workspace({ me }) {
     }
   }, [])
 
+  // 서버의 읽음 시각 기준으로 안 읽음 수를 다시 가져온다 (여러 번 불려도 0.6초에 한 번)
+  const syncTimer = useRef(null)
+  const syncUnread = useCallback((rid) => {
+    if (rid) clearRoomNotify(rid)
+    clearTimeout(syncTimer.current)
+    syncTimer.current = setTimeout(() => loadUnread(), 600)
+  }, [loadUnread])
+  useEffect(() => {
+    const onFocus = () => syncUnread()
+    window.addEventListener('focus', onFocus)
+    const i = setInterval(() => syncUnread(), 120000) // 실시간 연결이 잠깐 끊겨 놓친 경우 대비
+    return () => { window.removeEventListener('focus', onFocus); clearInterval(i) }
+  }, [syncUnread])
+
   // 읽음 처리 (서버에 저장 → 다른 PC, 휴대폰에서도 유지)
   const markRead = useCallback(async (rid) => {
     if (!rid) return
@@ -211,6 +225,8 @@ function Workspace({ me }) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'room_members' }, (p) => {
         // 읽음 시각만 바뀐 경우는 그 줄만 고친다
         if (p.eventType === 'UPDATE') {
+          // 내가 다른 기기(휴대폰·다른 PC)에서 읽었으면 이 기기의 안 읽음 수도 서버 기준으로 다시 맞춘다
+          if (p.new.user_id === me.id) syncUnread(p.new.room_id)
           setMembers((g) => {
             const list = g[p.new.room_id]
             if (!list) return g
@@ -256,7 +272,7 @@ function Workspace({ me }) {
         }
       })
     return () => { supabase.removeChannel(ch) }
-  }, [me.id, loadProfiles, loadRooms, loadUnread, loadEvents, loadTasks, loadMsgs, markRead, loadCats])
+  }, [me.id, loadProfiles, loadRooms, loadUnread, loadEvents, loadTasks, loadMsgs, markRead, loadCats, syncUnread])
 
   useEffect(() => { if (roomId && !msgs[roomId]) loadMsgs(roomId) }, [roomId, msgs, loadMsgs])
 
