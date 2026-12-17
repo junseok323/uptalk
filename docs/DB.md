@@ -8,6 +8,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 | 2 | `supabase/migrations/002_rooms.sql` | 방 종류, room_members, 읽음 기록, 공지 고정, 프로필 사진, 일정 분류 |
 | 3 | `supabase/migrations/003_messages.sql` | 답장, 수정, 파일·사진, 이모지 반응 |
 | 6 | `supabase/migrations/006_gcal.sql` | 구글 캘린더 연결 (iCal 비공개 주소를 DB 가 받아 옴, http 확장) |
+| 9 | `supabase/migrations/009_duty.sql` | 당번 (커피·재활용 등 순번 명단과 알림 시각) |
 
 ## 로그인
 이메일 대신 이름. `src/config.js` 의 `nameToEmail(name)` 으로 `u<이름 UTF-8 hex>@qm.local` 을 만들어 Supabase 이메일 로그인에 쓴다.
@@ -53,3 +54,10 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 ## 업데이트 안내 창
 - 새 버전을 낼 때 `src/changelog.js` 맨 위에 `{ version, items }` 를 추가한다 (package.json version 과 같게, 직원이 읽기 쉬운 말로).
 - 앱은 마지막으로 본 버전(localStorage `qm-seen-version`) 이후의 안내를 한 번 보여준다.
+
+## 당번 (009)
+- `duty_types(id, name, emoji, members uuid[] 순번, times text[] 알림 시각(기본 09:00·13:00·17:00), cycle 'day'|'week', start_date, start_index, sort)`
+- 오늘 당번은 앱이 계산한다 (`src/duty.js` `dutyOn`): `start_date` 의 당번이 `members[start_index]`, 평일(주말·공휴일 제외)마다 또는 주마다 다음 사람. 주말·공휴일은 당번 없음.
+- 명단·순서를 바꾸거나 "오늘 당번"을 누르면 시작점을 오늘로 다시 잡는다.
+- 직원은 읽기만, 쓰기는 `is_manager()` (경영지원부, 007 이후 관리자 포함).
+- 알림: 당번인 사람 기기에서만. 휴대폰은 2주치를 예약 알림으로, PC 는 켜져 있는 동안.

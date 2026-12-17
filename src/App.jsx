@@ -24,6 +24,8 @@ import { parseTask, dueLabel, withState } from './taskmeta.js'
 import { isMuted, toggleRoomPref, useRoomPrefs } from './roomprefs.js'
 import { flushSched } from './sched.js'
 import { useEventReminders } from './reminders.js'
+import { useDuties, useDutyAlarms } from './duty.js'
+import DutyDialog, { useIsAdmin } from './DutyDialog.jsx'
 
 export default function App() {
   const [session, setSession] = useState(undefined)
@@ -518,6 +520,9 @@ function Workspace({ me }) {
   }, [pendingKey]) // eslint-disable-line
   const [alarms, dismissAlarm] = useTaskAlarms(me, tasks, profiles)
   useEventReminders(events, me.id) // 일정 하루 전·3시간 전 알림 (관련자 모두)
+  const [duties, loadDuties] = useDuties(me.id) // 커피·재활용 등 당번
+  useDutyAlarms(duties, me.id) // 당번인 날 9시·13시·17시 "치워 주세요" 알림
+  const isAdmin = useIsAdmin(me.id)
   // 구글 캘린더에서 가져온 일정 (읽기 전용)을 캘린더 화면에만 겹쳐 보인다
   const gcal = useGcal(me)
   const calEvents = useMemo(() => (gcal.events.length ? [...events, ...gcal.events] : events), [events, gcal.events])
@@ -557,6 +562,7 @@ function Workspace({ me }) {
       {dialog?.type === 'call' && <CallDialog to={dialog.to} profiles={profiles} onClose={close} onCall={calls.call} />}
       {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
       {dialog?.type === 'gcal' && <GcalDialog me={me} gcal={gcal} onClose={close} />}
+      {dialog?.type === 'duty' && <DutyDialog me={me} profiles={profiles} duties={duties} canEdit={isManager || isAdmin} onChanged={loadDuties} onClose={close} />}
     </>
   )
 
@@ -569,7 +575,7 @@ function Workspace({ me }) {
           calSel={calSel} setCalSel={setCalSel} dialog={dialog} setDialog={setDialog} error={error} setError={setError}
           isManager={isManager} canPost={canPost} canManage={canManage} memberCount={memberCount} roomMembers={roomMembers}
           panel={panel} setPanel={setPanel} panelProps={panelProps} online={online} onlineDev={onlineDev} cats={cats}
-          calEvents={calEvents} feeds={gcal.feeds}
+          calEvents={calEvents} feeds={gcal.feeds} duties={duties}
           reactions={reactions}
           noticeBoard={(r, back) => (
             <NoticeBoard key={r.id} me={me} room={r} title={roomName(r)} msgs={msgs[r.id]} profiles={profiles}
@@ -655,6 +661,7 @@ function Workspace({ me }) {
         onAssign={(uid) => setDialog({ type: 'task', assignee: uid })}
         onCall={(uid) => setDialog({ type: 'call', to: uid })}
         onPopout={desktop?.popout}
+        duties={duties} onDuty={() => setDialog({ type: 'duty' })}
       />
       <div className="scrim" onClick={() => setMenuOpen(false)} />
       <main>
