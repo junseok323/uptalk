@@ -24,7 +24,7 @@ import { shrinkImage, getLocation, locBody, parseLoc, startRecording } from './m
 import { ShareSheet } from './share.jsx'
 import TipTicker, { MOBILE_TIPS } from '../Tips.jsx'
 import { HIDE } from '../Chat.jsx'
-import { QuickBar, NavSheet, NAV_APPS, navAppName } from './nav.jsx'
+import { QuickBar, NavSheet, NAV_APPS, navAppName, TripLog } from './nav.jsx'
 import { PersonSheet, PhoneSheet, personPress, phoneOf, openPerson, GuardSheet } from './person.jsx'
 import { parsePoll, PollCard, PollSheet, ReadersSheet, SchedSheet, addSched, delSched, useSchedList, useScheduler, schedLabel, useRoomPrefs } from './extras.jsx'
 import { parseWhen } from './parsewhen.js'
@@ -1013,9 +1013,10 @@ function Tasks({ me, tasks, profiles, actions, setDialog }) {
   )
 }
 
-function More({ me, profiles, rooms, isAdmin, update, theme, toggleTheme, online, onlineDev, setDialog, onDm, duties }) {
+function More({ me, profiles, rooms, isAdmin, isManager, update, theme, toggleTheme, online, onlineDev, setDialog, onDm, duties }) {
   const [ver, setVer] = useState('')
   const [navApp, setNavApp] = useState(navAppName)
+  const [trips, setTrips] = useState(false)
   const [nat, setNat] = useState(0)
   const [checking, setChecking] = useState('')
   const [notif, setNotif] = useState(null)
@@ -1090,6 +1091,7 @@ function More({ me, profiles, rooms, isAdmin, update, theme, toggleTheme, online
         <div className="menu-l">
           {update && <button className="hl" onClick={() => (update.apk ? installApk() : openUrl(APK_URL))}>새 버전 설치하기<small>{update.apk ? '앱이 직접 받아서 설치 창을 띄워요' : `지금 ${update.cur} → ${update.next}`}</small></button>}
           {isNative && <button onClick={() => { const cur = (localStorage.getItem('qm-nav') || '').replace(/"/g, ''); const i = NAV_APPS.findIndex((x) => x.id === cur); const nx = NAV_APPS[(i + 1) % NAV_APPS.length]; localStorage.setItem('qm-nav', JSON.stringify(nx.id)); setNavApp(nx.name) }}>길안내 앱<small>{navApp || 'T맵'} · 현장가기·복귀하기는 마지막에 쓴 앱으로 열려요</small></button>}
+          <button onClick={() => setTrips(true)}>출장 일지<small>현장가기·복귀하기 기록{isManager ? ' · 전체 직원 보기' : ''}</small></button>
           <button onClick={() => openUrl(MEAS_URL)}>계측프로그램 열기<small>회사 계측 프로그램을 브라우저로 열어요</small></button>
           <button className="tg" onClick={toggleTheme}>{theme === 'light' ? <SunIcon /> : <MoonIcon />}화면 모드<small>{{ gray: '짙은 회색', light: '밝은 화면', dark: '어두운 화면' }[theme] || theme} · 눌러서 바꾸기</small></button>
           {isAdmin && <button className="hl" onClick={() => setDialog({ type: 'admin' })}>가입자 관리<small>관리자 · 가입자 목록, 부서·전화번호 변경, 비밀번호 초기화, 정지</small></button>}
@@ -1106,6 +1108,7 @@ function More({ me, profiles, rooms, isAdmin, update, theme, toggleTheme, online
         </div>
       </div>
       {phone && <PhoneSheet me={me} profile={my} onClose={() => setPhone(false)} />}
+      {trips && <TripLog me={me} profiles={profiles} isManager={isManager} onClose={() => setTrips(false)} />}
       {req != null && (
         <div className="sheet-bg" onClick={() => setReq(null)}>
           <form className="sheet req" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); sendRequest() }}>
