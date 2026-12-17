@@ -3,39 +3,47 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabase.js'
 import { uploadFile, sizeText } from '../files.js'
 import { shrinkImage } from './media.js'
+import { CapApp, isAndroid, notify } from '../platform.js'
+
+// 여러 장을 3개씩 동시에 줄이고 올린 뒤, 고른 순서대로 메시지를 넣는다. 실패하면 알림
+async function sendInBackground({ files, text, room, me, label }) {
+  const metas = new Array(files.length)
+  let next = 0, failed = 0
+  const worker = async () => {
+    while (next < files.length) {
+      const i = next++
+      try { metas[i] = await uploadFile(await shrinkImage(files[i]), me.id) } catch { failed++ }
+    }
+  }
+  await Promise.all([worker(), worker(), worker()])
+  for (const meta of metas) {
+    if (!meta) continue
+    const { error } = await supabase.from('messages').insert({ room_id: room.id, user_id: me.id, ...meta })
+    if (error) failed++
+  }
+  if (text) {
+    const { error } = await supabase.from('messages').insert({ room_id: room.id, user_id: me.id, body: text })
+    if (error) failed++
+  }
+  if (failed) notify({ title: '큐엠톡', body: `${label}에 ${failed}개를 보내지 못했어요. 다시 공유해 주세요.`, roomId: room.id })
+}
 
 export function ShareSheet({ share, me, rooms, roomName, isManager, onClose, onDone }) {
   const [text, setText] = useState(share.text || '')
   const [q, setQ] = useState('')
-  const [busy, setBusy] = useState('')
-  const [err, setErr] = useState('')
   const thumbs = useMemo(() => share.files.map((f) => (f.type.startsWith('image/') ? URL.createObjectURL(f) : null)), [share])
   useEffect(() => () => thumbs.forEach((u) => u && URL.revokeObjectURL(u)), [thumbs])
   const list = rooms
     .filter((r) => r.type !== 'notice' || isManager)
     .filter((r) => !q || roomName(r).includes(q))
-  const send = async (r) => {
-    setErr('')
-    try {
-      let n = 0
-      for (let f of share.files) {
-        setBusy(`보내는 중… ${++n}/${share.files.length}`)
-        f = await shrinkImage(f)
-        const meta = await uploadFile(f, me.id)
-        const { error } = await supabase.from('messages').insert({ room_id: r.id, user_id: me.id, ...meta })
-        if (error) throw error
-      }
-      if (text.trim()) {
-        const { error } = await supabase.from('messages').insert({ room_id: r.id, user_id: me.id, body: text.trim() })
-        if (error) throw error
-      }
-      onDone(r.id)
-    } catch (e) {
-      setErr('보내지 못했어요: ' + (e.message || e)); setBusy('')
-    }
+  // 보내기를 누르면 창은 바로 닫고 (원래 앱으로 돌아간다) 올리기는 뒤에서 알아서 한다
+  const send = (r) => {
+    sendInBackground({ files: share.files, text: text.trim(), room: r, me, label: roomName(r) })
+    onDone(r.id)
+    if (isAndroid) CapApp.minimizeApp().catch(() => {})
   }
   return (
-    <div className="sheet-bg" onClick={() => !busy && onClose()}>
+    <div className="sheet-bg" onClick={onClose}>
       <div className="sheet mshare" onClick={(e) => e.stopPropagation()}>
         <b className="sh-t">큐엠톡으로 보내기</b>
         {share.files.length > 0 && (
@@ -47,13 +55,12 @@ export function ShareSheet({ share, me, rooms, roomName, isManager, onClose, onD
         )}
         <textarea rows={2} placeholder={share.files.length ? '함께 보낼 말 (선택)' : '보낼 글'} value={text} onChange={(e) => setText(e.target.value)} />
         <input className="shq" placeholder="방 이름 찾기" value={q} onChange={(e) => setQ(e.target.value)} />
-        {err && <p className="err-s">{err}</p>}
         <div className="shr">
-          {busy ? <p className="pad muted">{busy}</p> : list.map((r) => (
+          {list.map((r) => (
             <button key={r.id} onClick={() => send(r)}><span className="nm">{roomName(r)}</span><small>{{ notice: '공지', dm: '1:1', open: '전체', project: '채팅방' }[r.type] || ''}</small></button>
           ))}
         </div>
-        <button className="cl" onClick={onClose} disabled={!!busy}>취소</button>
+        <button className="cl" onClick={onClose}>취소</button>
       </div>
     </div>
   )
