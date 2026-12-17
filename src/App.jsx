@@ -60,7 +60,7 @@ function Workspace({ me }) {
   const [panel, setPanel] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [error, setError] = useState('')
-  const mobile = useMobile()
+  const mobile = useMobile() && !desktop // PC 프로그램은 창을 좁혀도(따로 띄운 방 포함) PC 화면을 쓴다: 창 끌기·크기 조절 막대가 있어야 해서
   const [online, setOnline] = useState(new Set())
   const [onlineDev, setOnlineDev] = useState({}) // userId -> Set('pc'|'m')
   const [version, setVersion] = useState('')

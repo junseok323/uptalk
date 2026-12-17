@@ -715,3 +715,9 @@ dialog h3{font-size:16px;font-weight:700;letter-spacing:-.02em}
 .m:not(.mine) .tools,.m.cont:not(.mine) .tools{left:54px;right:auto}
 .m.mine .tools,.m.mine.cont .tools{right:10px;left:auto}
 .phonerow{display:flex;gap:6px}.phonerow .f{flex:1}
+/* 좁은 창(따로 띄운 방): 입력칸 버튼을 줄여 글 쓸 자리를 넓힌다 */
+@media(max-width:560px){
+.box{gap:0;padding-left:4px}.box .ib:not(.send){width:28px}.box .ib:not(.send) svg{width:16px;height:16px}
+.msgs{padding:14px 14px 8px}.comp{padding:6px 12px 12px}header{padding:8px 14px}
+.m:not(.mine) .tools{left:44px}
+}
