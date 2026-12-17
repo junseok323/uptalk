@@ -78,8 +78,9 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace
-          ls app/build/outputs/apk/release/
+          ./gradlew assembleRelease bundlePlay --no-daemon --stacktrace
+          ls app/build/outputs/apk/release/ app/build/outputs/bundle/play/
+          cp app/build/outputs/bundle/play/*.aab "$GITHUB_WORKSPACE/uptalk-play-unsigned.aab"
           if [ "$SIGNED" = true ]; then cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/uptalk.apk"
           else cp app/build/outputs/apk/release/app-release-unsigned.apk "$GITHUB_WORKSPACE/uptalk-unsigned.apk"; fi
 
@@ -108,4 +109,4 @@ jobs:
           V="${{ steps.ver.outputs.v }}"
           echo "$V ${{ github.sha }}" > unsigned-version.txt
           gh release view android-unsigned >/dev/null 2>&1 || gh release create android-unsigned --prerelease --title "서명 전 APK (직원용 아님)" --notes "서명 전 빌드. 설치용이 아닙니다."
-          gh release upload android-unsigned uptalk-unsigned.apk unsigned-version.txt --clobber
+          gh release upload android-unsigned uptalk-unsigned.apk uptalk-play-unsigned.aab unsigned-version.txt --clobber

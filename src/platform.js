@@ -142,7 +142,7 @@ export async function autoUpdate({ onApk } = {}) {
   if (!r?.ok) return null
   const assets = (await r.json()).assets || []
   const apkN = Math.max(0, ...assets.map((a) => +(a.name.match(/^native-(\d+)\.txt$/)?.[1] || 0)))
-  if (apkN > info.native) {
+  if (apkN > info.native && !info.play) { // 플레이에서 깐 앱은 플레이 스토어가 업데이트한다
     // 앱 본체가 바뀜: APK 를 받아 설치 창 (켤 때마다 한 번)
     // 같은 새 버전은 1시간에 한 번만 설치 창 (창을 닫아 버려도 나중에 다시 뜬다)
     const key = apkN + ':' + Math.floor(Date.now() / 3600e3)
