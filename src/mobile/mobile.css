@@ -389,3 +389,24 @@ html.kb-open .mob{--sb:0px}
 .mob .dayl .li.hot{animation:qmHot 2.4s ease-in-out infinite;border-radius:var(--r2)}
 .mtask small .rej{color:#d93025;font-weight:700}
 @media (max-width:760px){dialog.taskask{width:calc(100vw - 24px);max-height:calc(100dvh - 48px);overflow:auto}}
+/* 캘린더 위 바로가기 줄 */
+.mquick{display:flex;gap:8px;padding:2px 16px 10px;overflow-x:auto;scrollbar-width:none}
+.mquick button{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 8px;border:1px solid var(--line);border-radius:12px;background:var(--hov);font-size:14px;font-weight:600;white-space:nowrap}
+.mquick button:active{transform:scale(.97)}
+.mquick svg{width:18px;height:18px;color:var(--acc);flex:none}
+.mnav h4{margin:6px 0 0;font-size:12px;color:var(--mute);font-weight:600}
+.mnav .nav-q{display:flex;gap:8px}
+.mnav .nav-q .f{flex:1;min-width:0}
+.mnav .nav-q .btn{flex:none;text-align:center;padding:8px 16px}
+.mnav .nav-chips{display:flex;flex-wrap:wrap;gap:6px}
+.sheet.mnav .nav-chips button,.sheet.mnav .nav-apps button,.sheet.mnav .nav-edit button{padding:8px 12px;border:1px solid var(--line);border-radius:999px;font-size:14px;display:flex;flex-direction:column;align-items:flex-start;text-align:left}
+.mnav .nav-chips small{font-size:11px;color:var(--mute)}
+.mnav .nav-apps,.mnav .nav-edit{display:flex;flex-wrap:wrap;gap:6px}
+.sheet.mnav .nav-apps button.on{background:var(--acc);color:var(--on-acc);border-color:var(--acc);font-weight:700}
+.sheet.mnav .nav-edit button{font-size:12px;color:var(--mute);padding:6px 10px}
+.mnav .nav-back{align-self:stretch;max-width:520px;width:100%;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sheet.mnav .nav-back button{width:100%;display:flex;flex-direction:column;align-items:center;gap:4px;padding:18px 10px;border:1px solid var(--line);border-radius:14px;text-align:center}
+.mnav .nav-back i{color:var(--acc);display:grid}.mnav .nav-back svg{width:30px;height:30px}
+.mnav .nav-back b{font-size:16px}
+.mnav .nav-back small{font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.sheet.mnav .nav-here{text-align:center;padding:12px}
