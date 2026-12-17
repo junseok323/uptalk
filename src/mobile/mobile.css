@@ -414,3 +414,15 @@ html.kb-open .mob{--sb:0px}
 .mnav .warn{color:var(--acc);font-weight:700}
 .mnav .nav-apps.big{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-self:stretch}
 .sheet.mnav .nav-apps.big button{align-items:center;text-align:center;padding:16px 10px;border-radius:12px;font-size:16px;font-weight:700}
+.sheet.mnav .nav-chips button.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 18%,transparent)}
+.mnav .nav-chips em{font-style:normal;display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--acc);color:var(--on-acc);font-size:11px;font-weight:800;margin-bottom:2px}
+.mnav h4 small{font-weight:400}
+.sheet.mtrip{max-height:85%;}
+.mtrip .trip-l{overflow:auto;min-height:80px;display:flex;flex-direction:column;gap:6px}
+.mtrip .trip{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.mtrip .trip .t{color:var(--mute);font-size:12px;min-width:56px;padding-top:2px}
+.mtrip .trip .k{font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;background:var(--hov);flex:none}
+.mtrip .trip .k.site{background:color-mix(in srgb,var(--acc) 25%,transparent)}
+.mtrip .trip .d{display:flex;flex-direction:column;gap:2px;min-width:0}
+.mtrip .trip small{color:var(--mute);font-size:12px}
+.mtrip .trip a{color:var(--acc)}

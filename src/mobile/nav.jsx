@@ -51,16 +51,48 @@ const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d }
 const save = (k, v) => localStorage.setItem(k, JSON.stringify(v))
 export const openNav = (mode) => window.dispatchEvent(new CustomEvent('qm-nav', { detail: mode }))
 
-// 마지막에 쓴 내비 앱을 기억해서 다음에 기본으로 고른다
-async function go(app, dest) {
-  if (dest.name) save('qm-nav-recent', [dest.name, ...load('qm-nav-recent', []).filter((x) => x !== dest.name)].slice(0, 5))
-  if (isNative) save('qm-nav', app)
-  const url = navUrl(app, dest)
-  if (!isNative || /^https?:/.test(url)) return openUrl(url), true
+const isWide = () => window.matchMedia('(min-width: 700px)').matches
+async function openDest(app, url, fallback) {
+  if (!isNative || /^https?:/.test(url) && !isNative) return openUrl(url), true
   // 펼친 폴드(넓은 화면)는 화면 분할 옆 창으로
-  const ok = await openNavApp(url, window.matchMedia('(min-width: 700px)').matches)
-  if (!ok && app !== 'google') { await openNavApp(navUrl('google', dest), window.matchMedia('(min-width: 700px)').matches); return false }
+  const ok = await openNavApp(url, isWide())
+  if (!ok && fallback) await openNavApp(fallback, isWide())
   return ok
+}
+const coordOf = (d) => (d.lat != null && d.lng != null ? `${d.lat},${d.lng}` : d.name)
+
+// 여러 곳 들르기 (동료 태워 주기): 경유지를 한 번에 넣을 수 있는 앱
+// 구글지도: 주소만으로 경유지 9곳까지. 네이버지도: 좌표가 있는 곳만 경유지 5곳까지. T맵·카카오맵: 주소로는 안 돼서 한 곳씩 이어서 안내
+export function multiUrl(app, stops, final) {
+  if (app === 'google') return `https://www.google.com/maps/dir/?api=1&destination=${enc(coordOf(final))}&waypoints=${stops.map((x) => enc(coordOf(x))).join('%7C')}&travelmode=driving&dir_action=navigate`
+  if (app === 'naver' && stops.length <= 5 && [...stops, final].every((x) => x.lat != null)) {
+    return `nmap://route/car?dlat=${final.lat}&dlng=${final.lng}&dname=${enc(final.name)}` + stops.map((x, i) => `&v${i + 1}lat=${x.lat}&v${i + 1}lng=${x.lng}&v${i + 1}name=${enc(x.name)}`).join('') + `&appname=${APP}`
+  }
+  return null
+}
+
+// 출장 일지 (supabase/migrations/011_trips.sql). 길안내를 열 때 한 줄 남기고, 출발 위치는 찾는 대로 채운다
+async function logTrip(kind, dest, stops, riders) {
+  try {
+    const { data, error } = await supabase.from('trips').insert({ kind, dest: dest.name, stops: stops?.length ? stops : null, riders: riders?.length ? riders : null }).select('id').single()
+    if (error || !data) return
+    getLocation().then((p) => supabase.from('trips').update({ from_lat: +p.lat.toFixed(6), from_lng: +p.lng.toFixed(6) }).eq('id', data.id)).catch(() => {})
+  } catch {}
+}
+
+// 마지막에 쓴 내비 앱을 기억해서 다음에 기본으로 고른다
+async function go(app, dest, kind = 'site', stops = [], riders = []) {
+  if (dest.name && kind === 'site') save('qm-nav-recent', [dest.name, ...load('qm-nav-recent', []).filter((x) => x !== dest.name)].slice(0, 5))
+  if (isNative) save('qm-nav', app)
+  logTrip(kind, dest, stops, riders)
+  if (stops.length) {
+    const url = multiUrl(app, stops, dest)
+    if (url) return openDest(app, url)
+    // 한 곳씩: 첫 경유지부터, 나머지는 큐엠톡으로 돌아오면 이어서
+    save('qm-nav-queue', { app, rest: [...stops.slice(1), dest], at: Date.now() })
+    return openDest(app, navUrl(app, stops[0]), navUrl('google', stops[0]))
+  }
+  return openDest(app, navUrl(app, dest), app !== 'google' && navUrl('google', dest))
 }
 
 export function QuickBar() {
@@ -85,11 +117,38 @@ function upcoming(events) {
 
 export function NavSheet({ events, me, profiles }) {
   const [mode, setMode] = useState(null) // 'site' | 'back' | null
+  const [queue, setQueue] = useState(null)
   useEffect(() => {
     const on = (e) => setMode(e.detail)
+    // 한 곳씩 안내 중이면 큐엠톡으로 돌아올 때 다음 곳을 묻는다
+    const back = () => {
+      if (document.visibilityState !== 'visible') return
+      const q = load('qm-nav-queue', null)
+      if (q && Date.now() - q.at < 6 * 3600e3 && q.rest?.length) setQueue(q)
+    }
     window.addEventListener('qm-nav', on)
-    return () => window.removeEventListener('qm-nav', on)
+    document.addEventListener('visibilitychange', back)
+    return () => { window.removeEventListener('qm-nav', on); document.removeEventListener('visibilitychange', back) }
   }, [])
+  if (queue) {
+    const next = queue.rest[0]
+    const stop = () => { localStorage.removeItem('qm-nav-queue'); setQueue(null) }
+    return (
+      <GuardSheet onClose={() => setQueue(null)}>
+        <div className="sheet req mnav" onClick={(e) => e.stopPropagation()}>
+          <b>다음 곳으로 안내할까요?</b>
+          <small className="muted">남은 곳: {queue.rest.map((x) => x.name).join(' → ')}</small>
+          <button type="button" className="btn nav-here" onClick={() => {
+            const rest = queue.rest.slice(1)
+            if (rest.length) save('qm-nav-queue', { ...queue, rest, at: Date.now() }); else localStorage.removeItem('qm-nav-queue')
+            setQueue(null)
+            openDest(queue.app, navUrl(queue.app, next), navUrl('google', next))
+          }}>{next.name}(으)로 안내</button>
+          <div className="acts"><button type="button" className="btn ghost" onClick={stop}>그만 (안내 끝내기)</button></div>
+        </div>
+      </GuardSheet>
+    )
+  }
   if (!mode) return null
   return <NavInner key={mode} mode={mode} events={events} me={me} profiles={profiles || {}} onClose={() => setMode(null)} />
 }
@@ -104,11 +163,15 @@ function NavInner({ mode, events, me, profiles, onClose }) {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [, bump] = useState(0)
+  const [riders, setRiders] = useState([]) // 태울 동료 (누른 순서대로 들른다)
   const recent = load('qm-nav-recent', [])
   const upc = upcoming(events)
   const myHome = homeOf(profiles[me?.id])
   const others = Object.values(profiles).filter((p) => p.id !== me?.id && homeOf(p)).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'))
-  const start = (dest) => { go(app, dest); onClose() }
+  const start = (dest) => { go(app, dest, mode); onClose() }
+  const home = (p) => { const h = homeOf(p); return { ...h, name: h.lat != null ? `${p.name} 집` : h.name } }
+  const backTo = (dest) => { go(app, dest, 'back', riders.map((id) => home(profiles[id])), riders); onClose() }
+  const toggleRider = (id) => setRiders((r) => (r.includes(id) ? r.filter((x) => x !== id) : [...r, id]))
   const store = async (v) => {
     setBusy(true); setErr('')
     const m = await saveHome(me.id, v)
@@ -148,19 +211,69 @@ function NavInner({ mode, events, me, profiles, onClose }) {
           </div>
         </> : <>
           <b>복귀하기</b>
-          <small className="muted">어디로 돌아갈까요?</small>
+          <small className="muted">어디로 돌아갈까요? 동료를 태우면 아래에서 먼저 골라 주세요</small>
           <div className="nav-back">
-            <button type="button" onClick={() => start({ name: OFFICE.name })}>
+            <button type="button" onClick={() => backTo({ name: OFFICE.name })}>
               <i><IcOffice /></i><b>회사</b><small>{OFFICE.name}</small>
             </button>
-            <button type="button" onClick={() => (myHome ? start(myHome) : setEdit(true))}>
+            <button type="button" onClick={() => (myHome ? backTo({ ...myHome, name: myHome.lat != null ? '내 집' : myHome.name }) : setEdit(true))}>
               <i><IcHome /></i><b>내 집</b><small>{myHome ? myHome.name : '눌러서 위치 저장'}</small>
             </button>
           </div>
           {myHome && <div className="nav-edit"><button type="button" onClick={() => setEdit(true)}>내 집 위치 바꾸기</button></div>}
-          {others.length > 0 && <><h4>동료 집에 내려 주기</h4><div className="nav-chips">{others.map((p) => <button key={p.id} type="button" onClick={() => start({ ...homeOf(p), name: homeOf(p).lat != null ? `${p.name} 집` : homeOf(p).name })}>{p.name}<small>{homeOf(p).lat != null ? '저장한 위치' : homeOf(p).name}</small></button>)}</div></>}
+          {others.length > 0 && <><h4>태워 줄 동료 <small>(누른 순서대로 집에 들러요)</small></h4><div className="nav-chips">{others.map((p) => { const n = riders.indexOf(p.id); return <button key={p.id} type="button" className={n >= 0 ? 'on' : ''} onClick={() => toggleRider(p.id)}>{n >= 0 && <em>{n + 1}</em>}{p.name}<small>{homeOf(p).lat != null ? '저장한 위치' : homeOf(p).name}</small></button> })}</div>
+            {riders.length > 0 && <p className="nav-foot">{riders.map((id) => profiles[id]?.name).join(' → ')} 집에 들른 뒤 위에서 고른 곳(회사·내 집)으로 가요. {app === 'google' ? '구글지도는 경유지로 한 번에 안내해요.' : app === 'naver' ? '네이버지도는 위치를 저장한 집만 경유지로 한 번에, 아니면 한 곳씩 이어서 안내해요.' : '이 앱은 한 곳씩 안내하고, 큐엠톡으로 돌아오면 다음 곳을 이어서 안내해요.'}</p>}</>}
         </>}
         {!edit && foot}
+      </div>
+    </GuardSheet>
+  )
+}
+
+// 출장 일지: 현장가기·복귀하기 기록. 관리자·경영지원부는 전체를 본다
+export function TripLog({ me, profiles, isManager, onClose }) {
+  const [rows, setRows] = useState(null)
+  const [err, setErr] = useState('')
+  const [all, setAll] = useState(false)
+  useEffect(() => {
+    let q = supabase.from('trips').select('*').gte('created_at', new Date(Date.now() - 62 * 864e5).toISOString()).order('created_at', { ascending: false }).limit(500)
+    if (!all) q = q.eq('user_id', me.id)
+    setRows(null)
+    q.then(({ data, error }) => {
+      if (error) setErr(/trips/.test(error.message) ? '서버에 출장 일지 표가 아직 없어요. 관리자에게 DB 설정(011_trips)을 부탁해 주세요.' : error.message)
+      else setRows(data)
+    })
+  }, [all, me.id])
+  const byDay = {}
+  for (const r of rows || []) (byDay[ds(new Date(r.created_at))] ||= []).push(r)
+  const nm = (id) => profiles[id]?.name ?? ''
+  return (
+    <GuardSheet onClose={onClose}>
+      <div className="sheet req mnav mtrip" onClick={(e) => e.stopPropagation()}>
+        <b>출장 일지</b>
+        <small className="muted">현장가기·복귀하기를 누를 때마다 자동으로 남아요 (최근 2달)</small>
+        {isManager && <div className="nav-apps"><button type="button" className={!all ? 'on' : ''} onClick={() => setAll(false)}>내 기록</button><button type="button" className={all ? 'on' : ''} onClick={() => setAll(true)}>전체 직원</button></div>}
+        {err && <p className="err-t">{err}</p>}
+        <div className="trip-l">
+          {rows && !rows.length && <p className="muted">아직 기록이 없어요</p>}
+          {Object.entries(byDay).map(([d, list]) => (
+            <div key={d}>
+              <h4>{new Date(d + 'T00:00').toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' })}</h4>
+              {list.map((r) => (
+                <div key={r.id} className="trip">
+                  <span className="t">{new Date(r.created_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}</span>
+                  <span className={`k ${r.kind}`}>{r.kind === 'site' ? '현장' : '복귀'}</span>
+                  <span className="d">
+                    {all && r.user_id !== me.id && <b>{nm(r.user_id)} · </b>}{r.dest}
+                    {r.riders?.length > 0 && <small>태움: {r.riders.map(nm).join(', ')}</small>}
+                    {r.from_lat != null && <small><a href={`https://map.kakao.com/link/map/출발,${r.from_lat},${r.from_lng}`} onClick={(e) => { e.preventDefault(); openUrl(e.currentTarget.href) }}>출발 위치 보기</a></small>}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+        <div className="acts"><button type="button" className="btn ghost" onClick={onClose}>닫기</button></div>
       </div>
     </GuardSheet>
   )
