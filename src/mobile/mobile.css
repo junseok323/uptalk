@@ -366,3 +366,4 @@
 .mperson .call{background:var(--acc)!important;color:var(--on-acc)!important;font-weight:700}
 .avp{display:contents}
 .err-t{color:var(--danger);font-size:13px;margin:0}
+.mob .tipbar{margin-bottom:8px;border-top:1px solid var(--line)}
