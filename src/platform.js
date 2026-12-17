@@ -133,7 +133,7 @@ const QmShareP = isAndroid ? registerPlugin('QmShare') : null
 //   native-<N>.txt                   : 올라간 APK 의 네이티브 단계. 내 것보다 높으면 APK 를 받아 설치 창을 띄운다
 const QmUpdate = isAndroid ? registerPlugin('QmUpdate') : null
 export const canAutoUpdate = !!QmUpdate
-let fetched = 0, apkAsked = false, uiPending = false
+let fetched = 0, apkAsked = '', uiPending = false
 export async function autoUpdate({ onApk } = {}) {
   if (!QmUpdate) return null
   const info = await QmUpdate.info().catch(() => null)
@@ -144,7 +144,9 @@ export async function autoUpdate({ onApk } = {}) {
   const apkN = Math.max(0, ...assets.map((a) => +(a.name.match(/^native-(\d+)\.txt$/)?.[1] || 0)))
   if (apkN > info.native) {
     // 앱 본체가 바뀜: APK 를 받아 설치 창 (켤 때마다 한 번)
-    if (!apkAsked) { apkAsked = true; onApk?.() }
+    // 같은 새 버전은 1시간에 한 번만 설치 창 (창을 닫아 버려도 나중에 다시 뜬다)
+    const key = apkN + ':' + Math.floor(Date.now() / 3600e3)
+    if (apkAsked !== key) { apkAsked = key; onApk?.() }
     return 'apk'
   }
   const have = Math.max(info.uiBuild || 0, __UI_BUILD__, fetched)
@@ -158,6 +160,7 @@ export async function autoUpdate({ onApk } = {}) {
 // 받아 둔 새 화면으로 바꾼다 (화면이 새로고침된다. 앱이 뒤로 갔을 때 부른다)
 export const applyUi = () => { if (uiPending) { uiPending = false; return QmUpdate?.apply() } }
 export const uiReady = () => QmUpdate?.ready().catch(() => {})
+export const nativeLevel = () => (QmUpdate ? QmUpdate.info().then((i) => i?.native || 0).catch(() => 0) : Promise.resolve(0))
 export const installApk = () => QmUpdate?.installApk({ url: APK_URL })
 
 // 다른 앱에서 '공유 → 큐엠톡' (android/.../QmSharePlugin.java). fn({ text, files: File[] })
