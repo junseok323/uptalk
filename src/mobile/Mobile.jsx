@@ -265,6 +265,26 @@ export default function Mobile(p) {
       {screen}
       {shared && <ShareSheet share={shared} me={me} rooms={rooms} roomName={p.roomName} isManager={p.isManager} members={p.members} profiles={p.profiles}
         onClose={() => setShared(null)} onDone={(rid) => { setShared(null); setTab('chat'); openRoom(rid) }} />}
+      {!(tab === 'chat' && inRoom && !wide) && (() => {
+        // 안 읽은 대화: 보낸 사람 얼굴에 안 읽은 수. 누르면 그 방으로 (PC 와 같은 모양)
+        const un = rooms.filter((r) => unread[r.id] > 0).sort((a, b) => (last[b.id]?.created_at || '').localeCompare(last[a.id]?.created_at || '')).slice(0, 10)
+        if (!un.length) return null
+        return (
+          <div className="mdock" aria-label="안 읽은 대화">
+            {un.map((r) => {
+              const m = last[r.id]
+              const uid = m && m.user_id !== me.id ? m.user_id : (p.members[r.id] || []).find((x) => x.user_id !== me.id)?.user_id
+              const who = r.type === 'dm' || r.type === 'notice' ? p.profiles[uid] : p.profiles[m?.user_id] || null
+              return (
+                <button key={r.id} type="button" title={p.roomName(r)} onClick={() => { setTab('chat'); openRoom(r.id) }}>
+                  {who ? <Avatar p={who} /> : <span className="rav">{p.roomName(r)[0]}</span>}
+                  <span className="cnt">{unread[r.id] > 99 ? '99+' : unread[r.id]}</span>
+                </button>
+              )
+            })}
+          </div>
+        )
+      })()}
       {!(tab === 'chat' && inRoom && !wide) && (
         <nav className="tabs">
           <button className={tab === 'chat' ? 'on' : ''} onClick={() => {
@@ -964,7 +984,7 @@ function Tasks({ me, tasks, profiles, actions, setDialog }) {
       <button className="fab" aria-label="업무 추가" onClick={() => setPick('')}><PlusIcon /></button>
       {pick != null && (
         <div className="sheet-bg" onClick={() => setPick(null)}>
-          <div className="sheet mpick" onClick={(e) => e.stopPropagation()}>
+          <div className="sheet mwho" onClick={(e) => e.stopPropagation()}>
             <h3 className="sh-t">누구에게 맡길까요?</h3>
             <input className="f" placeholder="이름 찾기" value={pick} onChange={(e) => setPick(e.target.value)} />
             <div className="pl">
