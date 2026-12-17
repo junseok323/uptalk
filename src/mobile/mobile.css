@@ -286,3 +286,21 @@
 .mob.wide .mpick img{width:84px;opacity:.35}
 /* 안 읽은 수: 카톡처럼 빨간 동그라미 */
 .rm i,.mob .tabs i:not(.soft){background:#e5534b;border-radius:999px}
+/* 부드러운 모서리 (카톡처럼): 휴대폰 화면 전체 */
+.mob{--r:16px;--r2:12px}
+.bc{border-radius:4px 16px 16px 16px}
+.bub.mine .bc{border-radius:16px 4px 16px 16px}
+.bub.cont .bc,.bub.mine.cont .bc{border-radius:16px}
+.mob .av,.mob .rav{border-radius:38%;overflow:hidden}
+.mob .av .on{border-radius:50%}
+.comp-m textarea{border-radius:20px;padding:9px 16px}
+.comp-m .send{border-radius:50%}
+.mob .day span{border-radius:999px;padding-left:12px;padding-right:12px}
+.mob .mimg img{border-radius:14px}
+.mob .quote{border-radius:8px}
+.mob .mattach i{border-radius:18px}
+.mob .chips button,.mob .today-b{border-radius:999px}
+.mob .row-room{border-radius:0}
+.mob .ib{border-radius:50%}
+.mob .upd,.mob .err{border-radius:12px}
+.maud{border-radius:999px}
