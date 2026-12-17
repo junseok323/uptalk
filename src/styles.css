@@ -283,7 +283,7 @@ header .sp,.btn.sp{flex:none}
 .quote{display:block;text-align:left;margin:3px 0;padding:3px 10px;border-left:3px solid var(--mute);background:var(--card);color:var(--mute);font-size:13px;max-width:520px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}
 .quote b{color:var(--ink)}
 .img{display:block;margin-top:6px;max-width:360px}
-.img img{max-width:100%;max-height:280px;display:block;border:1px solid var(--line)}
+.img img{max-width:100%;max-height:280px;display:block;border:0}
 .file{display:flex;gap:10px;align-items:center;margin-top:6px;padding:10px 12px;border:1px solid var(--line);background:var(--card);max-width:360px;color:var(--ink);text-decoration:none}
 .file:hover{border-color:var(--acc)}
 .file span{display:grid;min-width:0}.file b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -575,7 +575,7 @@ header p{font-size:12.5px}
 .m.hl p{outline:2px solid var(--acc);outline-offset:2px}
 .m.hl{outline:0}
 .quote{border-left-width:2px;max-width:480px}
-.img img,.file,.loc,.ev{border-color:var(--line)}
+.file,.loc,.ev{border-color:var(--line)}
 .m.mine .img,.m.mine .file,.m.mine .loc,.m.mine .ev,.m.mine .voice{align-self:flex-end}
 .rx button{border-radius:12px;height:22px;font-size:12px}
 .m.notice p{border-left:2px solid var(--acc);padding-left:13px}
