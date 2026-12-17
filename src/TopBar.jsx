@@ -6,6 +6,8 @@ import { Modal } from './Dialogs.jsx'
 import { SunIcon, MoonIcon, DesktopIcon, SparkIcon } from './Icons.jsx'
 
 export const REQUEST_ROOM = '업데이트 요구사항'
+// 회사 계측 프로그램 (시놀로지)
+export const MEAS_URL = 'https://qms.synology.me/login'
 
 // 창 맨 위 얇은 막대: 업데이트 요청, 바탕화면 바로가기, 화면 모드
 export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, profiles = {}, loadMsgs, onReact, isManager }) {
@@ -93,6 +95,9 @@ export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, 
       <button className={`tb ${latest && !up ? 'tb-new' : ''}`} onClick={updateNow} disabled={!!up} title={latest ? `새 버전 v${latest}이 나왔어요. 누르면 바로 바뀌어요` : '지금 바로 최신 버전으로 바꿔요'}>
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3v4h-4" /></svg>{up || (latest ? `새 버전 v${latest} 받기` : '업데이트')}
       </button>
+      <a className="tb tb-meas" href={MEAS_URL} target="_blank" rel="noreferrer" title="회사 계측 프로그램을 브라우저로 열어요">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><path d="M3 15l4-5 3 3 4-6 3 4" /><path d="M3 3v14h14" /></svg>계측프로그램 열기
+      </a>
       <button className="tb" onClick={() => setAsking(true)}><SparkIcon />업데이트 요청하기</button>
       {desktop?.createShortcut && <button className="tb" onClick={shortcut}><DesktopIcon />바탕화면 바로가기</button>}
       <WindowButton />

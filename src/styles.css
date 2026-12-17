@@ -888,3 +888,7 @@ dialog.taskask::backdrop{background:#000a;backdrop-filter:blur(2px)}
 .taskask .tk-rej .tk-acts{padding:12px 0 18px}
 /* 새 버전이 나왔을 때 [업데이트] 버튼 강조 */
 .topbar .tb.tb-new{background:var(--acc);color:var(--on-acc);font-weight:700;border-radius:999px;padding:0 10px;animation:qmBlink 2s ease-in-out 3}
+/* 계측프로그램 열기 버튼 */
+.topbar a.tb-meas{text-decoration:none;color:var(--acc);font-weight:600}
+.topbar a.tb-meas:hover{color:var(--acc);filter:brightness(1.1)}
+.topbar a{-webkit-app-region:no-drag}
