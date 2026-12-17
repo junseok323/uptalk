@@ -204,6 +204,9 @@ export default function Mobile(p) {
   // 안드로이드 뒤로 가기 버튼
   const back = useRef(null)
   back.current = () => {
+    // 아래에서 올라온 창·사진 보기 등이 떠 있으면 그것만 닫는다 (맨 위 것부터)
+    const over = [...document.querySelectorAll('.mob .sheet-bg, .mob .mviewer, .mob .mpaste')]
+    if (over.length) return over[over.length - 1].click()
     if (shared) return setShared(null)
     if (dialog) return setDialog(null)
     if (panel) return setPanel(false)
