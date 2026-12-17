@@ -41,9 +41,16 @@ public class QmSharePlugin extends Plugin {
     }
 
     /** MainActivity 가 받은 인텐트를 넘겨준다. 공유가 아니면 false */
+    static String link; // 위젯·알림에서 받은 qmtalk:// 주소 (화면이 놓쳤을 때를 대비)
+
     static boolean handle(Context ctx, Intent intent) {
         if (intent == null) return false;
         String a = intent.getAction();
+        if (Intent.ACTION_VIEW.equals(a) && intent.getData() != null && "qmtalk".equals(intent.getData().getScheme())) {
+            link = intent.getData().toString();
+            if (instance != null) instance.notifyListeners("link", new JSObject(), true);
+            return true;
+        }
         if (!Intent.ACTION_SEND.equals(a) && !Intent.ACTION_SEND_MULTIPLE.equals(a)) return false;
         ArrayList<Uri> uris = new ArrayList<>();
         if (Intent.ACTION_SEND.equals(a)) {
@@ -91,6 +98,14 @@ public class QmSharePlugin extends Plugin {
 
         }).start();
         return true;
+    }
+
+    /** 받아 둔 qmtalk:// 주소 가져가기 (한 번만) */
+    @PluginMethod
+    public void takeLink(PluginCall call) {
+        JSObject r = new JSObject();
+        if (link != null) { r.put("url", link); link = null; }
+        call.resolve(r);
     }
 
     /** 받아 둔 공유 가져가기 (한 번만) */
