@@ -7,6 +7,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 | 1 | `supabase/schema.sql` | profiles, rooms, events, messages, tasks, 권한, 이메일 자동 확인 |
 | 2 | `supabase/migrations/002_rooms.sql` | 방 종류, room_members, 읽음 기록, 공지 고정, 프로필 사진, 일정 분류 |
 | 3 | `supabase/migrations/003_messages.sql` | 답장, 수정, 파일·사진, 이모지 반응 |
+| 6 | `supabase/migrations/006_gcal.sql` | 구글 캘린더 연결 (iCal 비공개 주소를 DB 가 받아 옴, http 확장) |
 
 ## 로그인
 이메일 대신 이름. `src/config.js` 의 `nameToEmail(name)` 으로 `u<이름 UTF-8 hex>@qm.local` 을 만들어 Supabase 이메일 로그인에 쓴다.
@@ -31,6 +32,13 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 - `event_categories(id, name, color, created_by)`: 직원 누구나 분류를 추가. 만든 사람·경영지원부가 수정/삭제.
 - `events` 추가 열: `category_id`, `end_date`(여러 날 일정), `end_time`, `location`, `attendees uuid[]`(참석자), `room_id`(공유한 방)
 - 일정 색은 분류 색을 쓰고, 분류가 없으면 예전처럼 `events.color`. 새 일정도 `color` 에 분류 색을 같이 저장해서 예전 앱에서도 색이 보이게 한다.
+
+## 구글 캘린더 연결 (006)
+- `calendar_feeds(id, name, color, shared, created_by)`: 연결한 구글 캘린더. `shared` 면 모두에게, 아니면 만든 사람만 보인다.
+- 비공개 iCal 주소와 받아 둔 내용은 `calendar_feed_sources` 에만 있고 직원은 직접 읽을 수 없다.
+- `rpc('add_calendar_feed', { p_name, p_color, p_url, p_shared })`: 주소를 한 번 받아 보고 저장. 구글 캘린더 iCal 주소만 받는다.
+- `rpc('calendar_feed_ics', { p_feed })`: iCal 글. 5분 안에 받은 게 있으면 그걸 준다. 앱은 10분마다 다시 부른다.
+- 앱(`src/gcal.js`)이 iCal 을 일정 모양으로 펼쳐(반복 일정 포함, 지난 6개월 ~ 앞으로 13개월) 캘린더에 겹쳐 보인다. DB events 에는 넣지 않고, 큐엠톡에서 수정할 수 없다. 일정 `category_id` 는 `gcal:<feed id>`.
 
 ## 메시지 (003)
 - `messages.reply_to`(답장 대상 id), `edited_at`(수정 시각), `file_url/file_name/file_size/file_type`
