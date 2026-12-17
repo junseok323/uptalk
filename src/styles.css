@@ -796,3 +796,13 @@ aside .dml{max-height:none}
 .tipwin span{font-weight:500}
 .tipbar:hover .tipwin span{animation-play-state:paused}
 .hires-wait{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:400;background:#000b;color:#fff;font-size:12px;padding:4px 12px;border-radius:999px;pointer-events:none}
+/* 안 읽은 대화 동그라미 (채팅 메뉴 아래) */
+.unreadbar{display:flex;flex-wrap:wrap;gap:6px 4px;padding:6px 8px 4px}
+.ub{position:relative;display:grid;justify-items:center;gap:3px;width:52px;padding:4px 0;border-radius:10px;color:var(--side-ink)}
+.ub:hover{background:var(--side-hov)}
+.ub .av{width:36px;height:36px;font-size:14px;border-radius:50%;animation:qmPop .2s ease-out}
+.ub .av img{border-radius:50%}
+.ub .ubroom{background:#3a3c41;color:#fff}
+.ub b{position:absolute;top:0;right:4px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#e5534b;color:#fff;font-size:11px;line-height:18px;text-align:center;box-shadow:0 0 0 2px var(--side)}
+.ub small{max-width:50px;font-size:11px;color:var(--side-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ub b{top:-2px;right:-4px;height:17px;line-height:17px;font-size:10.5px;min-width:17px}

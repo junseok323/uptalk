@@ -60,6 +60,7 @@ function Workspace({ me }) {
   const [view, setView] = useState('chat')
   const [roomId, setRoomId] = useState(SOLO)
   const [unread, setUnread] = useState({})
+  const [lastFrom, setLastFrom] = useState({}) // roomId -> 마지막으로 보낸 사람 (안 읽은 대화 동그라미에 쓴다)
   const [calSel, setCalSel] = useState(null)
   const [dialog, setDialog] = useState(null)
   const [panel, setPanel] = useState(false)
@@ -198,6 +199,7 @@ function Workspace({ me }) {
         const looking = view === 'chat' && roomId === m.room_id && onScreen()
         if (looking) { markRead(m.room_id); return }
         setUnread((u) => ({ ...u, [m.room_id]: (u[m.room_id] || 0) + 1 }))
+        setLastFrom((x) => ({ ...x, [m.room_id]: m.user_id }))
         // 나와 관련된 톡만 우측 하단 팝업: 1:1, 내가 속한 프로젝트방, 공지, 나를 @언급, 내 글에 답장
         const room = rooms.find((r) => r.id === m.room_id)
         const myName = profiles[me.id]?.name
@@ -674,7 +676,7 @@ function Workspace({ me }) {
         onNewRoom={(type) => setDialog({ type: 'room', roomType: type })}
         onNewDm={() => setDialog({ type: 'dm' })}
         onAddTask={() => setDialog({ type: 'task' })}
-        onTask={taskAction} onDelTask={delTask} onEditTask={(t) => setDialog({ type: 'task', task: t })} onOrder={() => setDialog({ type: 'order' })}
+        onTask={taskAction} onDelTask={delTask} onEditTask={(t) => setDialog({ type: 'task', task: t })} lastFrom={lastFrom} onOrder={() => setDialog({ type: 'order' })}
         online={online} onlineDev={onlineDev} onDmWith={openDm} onProfile={() => setDialog({ type: 'profile' })}
         onAssign={(uid) => setDialog({ type: 'task', assignee: uid })}
         onCall={(uid) => setDialog({ type: 'call', to: uid })}

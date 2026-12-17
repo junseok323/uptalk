@@ -12,7 +12,7 @@ import mark from './qm-mark-white.png'
 import { useRoomPrefs, toggleRoomPref } from './roomprefs.js'
 import { dutyOn } from './duty.js'
 
-export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, isAdmin, onAdmin, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev, duties, onDuty, onEditTask, onOrder }) {
+export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, isAdmin, onAdmin, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev, duties, onDuty, onEditTask, onOrder, lastFrom = {} }) {
   const T = today()
   // 남은 시간 표시가 계속 줄어들도록 30초마다 다시 그린다
   const [now, setNow] = useState(Date.now())
@@ -29,6 +29,17 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
   const toggleDutyFold = () => setDutyFold((x) => { localStorage.setItem('qm-duty-fold', x ? '0' : '1'); return !x })
   const upcoming = events.filter((e) => e.date >= T).length
   const totalUnread = rooms.reduce((a, r) => a + (unread[r.id] || 0), 0)
+  const unreadRooms = rooms.filter((r) => unread[r.id] > 0 && r.name !== REQUEST_ROOM).sort((a, b) => unread[b.id] - unread[a.id]).slice(0, 10)
+  // 단체방은 마지막으로 보낸 사람 얼굴을 보여 준다 (켜기 전에 온 메시지는 서버에서 한 번 읽어 온다)
+  const [lastSeen, setLastSeen] = useState({})
+  const needLast = unreadRooms.filter((r) => r.type !== 'dm' && !lastFrom[r.id] && !(r.id in lastSeen)).map((r) => r.id).join(',')
+  useEffect(() => {
+    if (!needLast) return
+    for (const rid of needLast.split(',')) {
+      supabase.from('messages').select('user_id').eq('room_id', rid).neq('user_id', me.id).order('created_at', { ascending: false }).limit(1)
+        .then(({ data }) => setLastSeen((x) => ({ ...x, [rid]: data?.[0]?.user_id || null })))
+    }
+  }, [needLast, me.id])
   const mine = tasks.filter((t) => t.assignee === me.id)
     .sort((a, b) => a.done - b.done || (parseTask(a).dueAt ?? Infinity) - (parseTask(b).dueAt ?? Infinity))
   const given = tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id && !(t.done && parseTask(t).checked))
@@ -135,6 +146,22 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
     <aside>
       <div className="brand"><span className="logo"><img src={mark} alt="QM" /></span><span className="bt">큐엠톡<small>QUALIFIED MEASUREMENT</small></span></div>
       <button className={`nav ${view === 'chat' ? 'on-soft' : ''}`} onClick={() => go('chat')}><ChatIcon />채팅{totalUnread > 0 && <span className="n">{totalUnread > 99 ? '99+' : totalUnread}</span>}</button>
+      {/* 안 읽은 대화: 보낸 사람(1:1 은 상대, 단체방은 마지막으로 보낸 사람) 동그라미에 안 읽은 수. 누르면 그 방으로 */}
+      {unreadRooms.length > 0 && (
+        <div className="unreadbar">
+          {unreadRooms.map((r) => {
+            const who = r.type === 'dm' ? profiles[otherOf(r)] : profiles[lastFrom[r.id] || lastSeen[r.id]]
+            const n = unread[r.id]
+            return (
+              <button key={r.id} type="button" className="ub" onClick={() => go('chat', r.id)} title={`${roomName(r)} · 안 읽은 메시지 ${n}개`}>
+                {who ? <Avatar p={who} /> : <span className="av ubroom">{r.type === 'notice' ? '공' : (roomName(r) || '#')[0]}</span>}
+                <b>{n > 99 ? '99+' : n}</b>
+                <small>{r.type === 'dm' ? who?.name : roomName(r)}</small>
+              </button>
+            )
+          })}
+        </div>
+      )}
       <button className={`nav ${view === 'cal' ? 'on' : ''}`} onClick={() => go('cal')}><CalIcon />캘린더{upcoming > 0 && <span className="n soft">{upcoming}</span>}</button>
 
       {duties && <>
