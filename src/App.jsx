@@ -7,6 +7,7 @@ import Sidebar from './Sidebar.jsx'
 import Chat from './Chat.jsx'
 import Calendar from './Calendar.jsx'
 import RoomPanel from './RoomPanel.jsx'
+import MiniCal from './MiniCal.jsx'
 import { teamOf, TaskDialog, OrderDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog } from './Dialogs.jsx'
 import UpdateBar from './UpdateBar.jsx'
 import Mobile, { useMobile } from './mobile/Mobile.jsx'
@@ -732,6 +733,10 @@ function Workspace({ me }) {
           </>
         )}
       </main>
+      {view === 'chat' && room && (
+        <MiniCal events={calEvents} cats={cats} sel={calSel} setSel={setCalSel}
+          onAdd={(d) => setDialog({ type: 'event', date: d })} onOpen={(d) => { setCalSel(d); setView('cal') }} onOpenBig={() => setView('cal')} />
+      )}
       {panel && view === 'chat' && room && <RoomPanel {...panelProps} />}
       {dialogs}
     </div>
