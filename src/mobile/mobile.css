@@ -367,3 +367,5 @@
 .avp{display:contents}
 .err-t{color:var(--danger);font-size:13px;margin:0}
 .mob .tipbar{margin-bottom:8px;border-top:1px solid var(--line)}
+.row-room.fresh .rt small{color:var(--mute)}
+.mob .ib.txt{width:auto;padding:0 10px;font-size:14px;font-weight:700;color:var(--acc-ink,var(--acc))}
