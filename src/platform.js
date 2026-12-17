@@ -43,6 +43,10 @@ export function askNotifyPermission() {
 
 // n: { title, body, roomId?, view?, initial?, color?, ink? } (PC 알림 팝업과 같은 형식)
 export async function notify(n) {
+  // 알림 끈 방 (이 기기 설정). 나를 @부른 메시지는 그래도 알린다
+  try {
+    if (n.roomId && JSON.parse(localStorage.getItem('qm-room-mute') || '[]').includes(n.roomId) && !String(n.body || '').includes('(나를 언급)')) return
+  } catch {}
   if (desktop) return desktop.notify(n)
   if (!isAndroid) return
   if (!(await askNotifyPermission())) return

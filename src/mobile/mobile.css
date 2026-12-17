@@ -252,7 +252,7 @@
 .comp-m .plus span{display:inline-block;font-size:26px;line-height:1;font-weight:300;transition:transform .15s}
 .comp-m .plus.open span{transform:rotate(45deg)}
 .comp-m .send.mic{background:var(--card);color:var(--ink, inherit);border:1px solid var(--line)}
-.mattach{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 8px;padding:16px 12px calc(16px + var(--sb));background:var(--bg);border-top:1px solid var(--line)}
+.mattach{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 8px;padding:16px 12px calc(16px + var(--sb));background:var(--bg);border-top:1px solid var(--line)}
 .mattach button{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12.5px;background:none;border:0;color:inherit}
 .mattach i{font-style:normal;width:52px;height:52px;display:grid;place-items:center;font-size:24px;border-radius:var(--r2);background:var(--card);border:1px solid var(--line)}
 .mrec{display:flex;align-items:center;gap:10px;padding:12px 14px calc(12px + var(--sb));background:var(--bg);border-top:1px solid var(--line)}
@@ -304,3 +304,29 @@
 .mob .ib{border-radius:50%}
 .mob .upd,.mob .err{border-radius:12px}
 .maud{border-radius:999px}
+/* 투표 */
+.mpoll{display:flex;flex-direction:column;gap:6px;min-width:220px;max-width:300px}
+.mpoll > b{font-size:15px;margin-bottom:2px}
+.mpoll button{position:relative;overflow:hidden;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);text-align:left}
+.mpoll button.on{border-color:var(--acc)}
+.mpoll .bar{position:absolute;left:0;top:0;bottom:0;background:var(--accs, #ffc00033);z-index:0}
+.mpoll .ot,.mpoll .on,.mpoll small{position:relative;z-index:1}
+.mpoll .ot{flex:1}
+.mpoll .on{font-weight:700}
+.mpoll button small{flex-basis:100%;opacity:.7;font-size:11.5px}
+.mpoll .tot{opacity:.65;font-size:11.5px}
+.bub.mine .mpoll{color:var(--ink)}
+/* 읽은 사람, 예약, 방 설정 */
+.sheet.readers h3,.sheet .sh-t{padding:14px 22px 6px;font-size:15px}
+.sheet.readers h4{padding:8px 22px 4px;font-size:12px;color:var(--mute)}
+.sheet.readers .rd{display:flex;align-items:center;gap:10px;padding:6px 22px}
+.sheet.readers{max-height:70vh;overflow:auto}
+.sheet .row2{display:flex;gap:8px}
+.sheet .row2 input{flex:1}
+.sheet .lnk{color:var(--acc);text-align:left;padding:4px 0;background:none;border:0}
+.msched{display:flex;flex-direction:column;gap:4px;padding:6px 12px;background:var(--bg);border-top:1px solid var(--line);font-size:13px}
+.msched div{display:flex;align-items:center;gap:8px}
+.msched b{flex:1;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msched span{color:var(--mute);flex:none}
+.msched button{flex:none;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:none;color:inherit;font-size:12px}
+.row-room .ic{font-size:12px;margin-left:5px}
