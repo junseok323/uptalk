@@ -85,7 +85,9 @@ jobs:
           V: ${{ steps.ver.outputs.v }}
         run: |
           KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
-          printf '%s\n' "$ASC_KEY_P8" > "$KEY"
+          # 머리줄(-----BEGIN PRIVATE KEY-----) 없이 본문만 붙여 넣었어도 되게 맞춘다
+          if printf '%s' "$ASC_KEY_P8" | grep -q 'BEGIN PRIVATE KEY'; then printf '%s\n' "$ASC_KEY_P8" > "$KEY"
+          else { echo '-----BEGIN PRIVATE KEY-----'; printf '%s' "$ASC_KEY_P8" | tr -d ' \r\n' | fold -w 64; echo; echo '-----END PRIVATE KEY-----'; } > "$KEY"; fi
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
           # 빌드 번호는 매번 커져야 한다: Actions 실행 번호
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
