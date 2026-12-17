@@ -369,3 +369,4 @@
 .mob .tipbar{margin-bottom:8px;border-top:1px solid var(--line)}
 .row-room.fresh .rt small{color:var(--mute)}
 .mob .ib.txt{width:auto;padding:0 10px;font-size:14px;font-weight:700;color:var(--acc-ink,var(--acc))}
+.sheet .call{background:var(--acc)!important;color:var(--on-acc)!important;font-weight:700}
