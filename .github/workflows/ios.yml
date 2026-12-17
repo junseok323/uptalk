@@ -24,7 +24,8 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # arm64 Mac 은 자리가 모자라 시작을 못 하는 일이 잦아 Intel Mac 을 쓴다
+    runs-on: macos-15-intel
     env:
       HAS_KEYS: ${{ secrets.ASC_KEY_P8 != '' && secrets.APPLE_TEAM_ID != '' }}
     steps:
