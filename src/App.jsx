@@ -23,6 +23,7 @@ import { useTaskAlarms, AlarmBar, AcceptBar, useCalls, CallDialog, CallOverlay, 
 import { parseTask, dueLabel, withState } from './taskmeta.js'
 import { isMuted, toggleRoomPref, useRoomPrefs } from './roomprefs.js'
 import { flushSched } from './sched.js'
+import { useEventReminders } from './reminders.js'
 
 export default function App() {
   const [session, setSession] = useState(undefined)
@@ -500,6 +501,7 @@ function Workspace({ me }) {
     }
   }, [pendingKey]) // eslint-disable-line
   const [alarms, dismissAlarm] = useTaskAlarms(me, tasks, profiles)
+  useEventReminders(events, me.id) // 일정 하루 전·3시간 전 알림 (관련자 모두)
   // 구글 캘린더에서 가져온 일정 (읽기 전용)을 캘린더 화면에만 겹쳐 보인다
   const gcal = useGcal(me)
   const calEvents = useMemo(() => (gcal.events.length ? [...events, ...gcal.events] : events), [events, gcal.events])
