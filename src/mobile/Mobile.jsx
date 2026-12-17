@@ -24,6 +24,7 @@ import { shrinkImage, getLocation, locBody, parseLoc, startRecording } from './m
 import { ShareSheet } from './share.jsx'
 import TipTicker, { MOBILE_TIPS } from '../Tips.jsx'
 import { HIDE } from '../Chat.jsx'
+import { QuickBar, NavSheet, NAV_APPS, openNav } from './nav.jsx'
 import { PersonSheet, PhoneSheet, personPress, phoneOf, openPerson, GuardSheet } from './person.jsx'
 import { parsePoll, PollCard, PollSheet, ReadersSheet, SchedSheet, addSched, delSched, useSchedList, useScheduler, schedLabel, useRoomPrefs } from './extras.jsx'
 import { parseWhen } from './parsewhen.js'
@@ -299,6 +300,7 @@ export default function Mobile(p) {
         </nav>
       )}
       {panel && inRoom && panelProps && <div className="mpanel"><RoomPanel {...panelProps} /></div>}
+      <NavSheet me={me} events={p.calEvents || p.events} />
       <PersonSheet me={me} profiles={p.profiles} onlineSet={p.online} onDm={async (id) => { await p.actions.openDm(id); setTab('chat'); setInRoom(true) }} />
     </div>
   )
@@ -861,6 +863,7 @@ function Cal({ events, cats, feeds, profiles, me, isManager, calSel, setCalSel, 
         <button className="today-b" onClick={() => { const n = new Date(); setMonth(new Date(n.getFullYear(), n.getMonth(), 1)); setCalSel(T) }}>오늘</button>
         <button className="ib" aria-label="다음 달" onClick={() => shift(1)}>›</button>
       </Top>
+      <QuickBar />
       <div className="chips">
         <button className={mineOnly ? 'on' : ''} onClick={() => setMineOnly((x) => !x)}>내 일정만</button>
         {cats?.map((c) => (
@@ -1011,6 +1014,7 @@ function Tasks({ me, tasks, profiles, actions, setDialog }) {
 
 function More({ me, profiles, rooms, isAdmin, update, theme, toggleTheme, online, onlineDev, setDialog, onDm, duties }) {
   const [ver, setVer] = useState('')
+  const [navApp, setNavApp] = useState(() => { const c = (localStorage.getItem('qm-nav') || '"tmap"').replace(/"/g, ''); return NAV_APPS.find((x) => x.id === c)?.name || 'T맵' })
   const [nat, setNat] = useState(0)
   const [checking, setChecking] = useState('')
   const [notif, setNotif] = useState(null)
@@ -1084,6 +1088,7 @@ function More({ me, profiles, rooms, isAdmin, update, theme, toggleTheme, online
         </>}
         <div className="menu-l">
           {update && <button className="hl" onClick={() => (update.apk ? installApk() : openUrl(APK_URL))}>새 버전 설치하기<small>{update.apk ? '앱이 직접 받아서 설치 창을 띄워요' : `지금 ${update.cur} → ${update.next}`}</small></button>}
+          {isNative && <button onClick={() => { const cur = localStorage.getItem('qm-nav')?.replace(/"/g, '') || 'tmap'; const i = NAV_APPS.findIndex((x) => x.id === cur); const nx = NAV_APPS[(i + 1) % NAV_APPS.length]; localStorage.setItem('qm-nav', JSON.stringify(nx.id)); setNavApp(nx.name) }}>길안내 앱<small>{navApp} · 눌러서 바꾸기 (현장가기·복귀하기에 써요)</small></button>}
           <button onClick={() => openUrl(MEAS_URL)}>계측프로그램 열기<small>회사 계측 프로그램을 브라우저로 열어요</small></button>
           <button className="tg" onClick={toggleTheme}>{theme === 'light' ? <SunIcon /> : <MoonIcon />}화면 모드<small>{{ gray: '짙은 회색', light: '밝은 화면', dark: '어두운 화면' }[theme] || theme} · 눌러서 바꾸기</small></button>
           {isAdmin && <button className="hl" onClick={() => setDialog({ type: 'admin' })}>가입자 관리<small>관리자 · 가입자 목록, 부서·전화번호 변경, 비밀번호 초기화, 정지</small></button>}
