@@ -643,3 +643,29 @@ dialog h3{font-size:16px;font-weight:700;letter-spacing:-.02em}
 .c .hol{top:8px;right:8px;font-size:10.5px;opacity:.85}
 .m.mine p{background:rgba(255,192,0,.13);border-color:transparent}
 .m.cont{padding-top:0;margin-top:-2px}
+
+/* ── 둥근 모서리 (폰과 맞춤, 카톡 느낌) ── */
+:root,[data-theme]{--r:14px;--r2:10px}
+.btn,.f,.ib,.tb,.chip,.dept,.type,.seg,.ta,.callbtn,.rset button,.rst,.st,.tag-urgent,.devtag,.alarm .ab,.ctx button,.suggest button,.tpcol button,.sw{border-radius:var(--r2)}
+.seg{overflow:hidden}.seg button{border-radius:0}
+.nav,.task,.toast,.tb-toast,.quote,.replybar,.pinned{border-radius:var(--r2)}
+.card,.ncard,.li,.ev,.file,.loc,.img img,.plist,.readers,.winmenu,.ctx,.suggest,.tppop,.rpick,.epick,.callcard,.capbar,dialog,.locked,.mrow,.prow{border-radius:var(--r)}
+.panel{border-radius:var(--r) 0 0 var(--r)}
+.card.login{border-radius:18px}
+.login .brand.lhead{border-radius:0}
+.av{border-radius:38%}.av.sm{border-radius:35%}
+.av img{border-radius:inherit}
+.m p{border-radius:4px 16px 16px 16px}
+.m.mine p{border-radius:16px 4px 16px 16px}
+.m.cont p{border-radius:16px}
+.box{border-radius:20px;padding:6px 6px 6px 10px}
+.ib.send{border-radius:50%}
+.day span{border-radius:999px}
+.n{border-radius:999px}
+.c .e{border-radius:6px}
+.c.today .num{border-radius:50%}
+.grid{border-radius:var(--r);overflow:hidden;border:1px solid var(--line)}.grid .c:nth-child(7n),.grid .w:nth-child(7n){border-right:0}
+.ncard.imp{border-left-width:3px}
+.m:hover .tools{border-radius:var(--r2)}
+.tools{border-radius:var(--r2)}
+.rx button{border-radius:999px}
