@@ -169,6 +169,13 @@ const QmShareP = isAndroid ? registerPlugin('QmShare') : null
 //   ui-<빌드>-n<필요 네이티브>.html : 새 화면 (재설치 없이 바꿔 끼움)
 //   native-<N>.txt                   : 올라간 APK 의 네이티브 단계. 내 것보다 높으면 APK 를 받아 설치 창을 띄운다
 const QmUpdate = isAndroid ? registerPlugin('QmUpdate') : null
+// 내비 앱 열기 (native 10+). 펼친 폴드에서는 화면 분할 옆 창으로
+const QmNav = isAndroid ? registerPlugin('QmNav') : null
+export const openNavApp = async (url, adjacent) => {
+  if (QmNav && (await nativeLevel()) >= 10) return QmNav.open({ url, adjacent: !!adjacent }).then((r) => r.installed !== false).catch(() => false)
+  window.location.href = url
+  return true
+}
 export const canAutoUpdate = !!QmUpdate
 let fetched = 0, apkAsked = '', uiPending = false
 export async function autoUpdate({ onApk } = {}) {
