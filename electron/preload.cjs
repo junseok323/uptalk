@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('desktop', {
   setWindow: (o) => ipcRenderer.invoke('win:set', o), // { opacity, dim, pin }
   setOverlay: (o) => ipcRenderer.invoke('win:overlay', o),
   popout: (roomId) => ipcRenderer.invoke('win:popout', roomId), // 채팅방을 따로 띄우기
+  openPhotos: (o) => ipcRenderer.invoke('photo:open', o), // 사진 보기 창 { items:[{url,name,who,at}], index }
   // 공지 확인 창: showNotice({id, roomId, title, body, author, at, important}), 창에서 [읽음]을 누르면 onNoticeAck(id)
   captureScreen: () => ipcRenderer.invoke('capture:screen'), // 화면 전체 PNG dataURL
   onMarkRead: (cb) => {

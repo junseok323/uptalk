@@ -10,8 +10,9 @@ import { AdminTag } from './AdminDialog.jsx'
 import { useEffect, useState } from 'react'
 import mark from './qm-mark-white.png'
 import { useRoomPrefs, toggleRoomPref } from './roomprefs.js'
+import { dutyOn } from './duty.js'
 
-export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, isAdmin, onAdmin, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev }) {
+export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, isAdmin, onAdmin, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev, duties, onDuty }) {
   const T = today()
   // 남은 시간 표시가 계속 줄어들도록 30초마다 다시 그린다
   const [now, setNow] = useState(Date.now())
@@ -23,6 +24,9 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
     window.addEventListener('click', off); window.addEventListener('keydown', off)
     return () => { window.removeEventListener('click', off); window.removeEventListener('keydown', off) }
   }, [menu])
+  // 오늘 당번 칸 접기 (이 PC에 기억). 접어도 내가 당번인 줄은 보인다
+  const [dutyFold, setDutyFold] = useState(() => localStorage.getItem('qm-duty-fold') !== '0')
+  const toggleDutyFold = () => setDutyFold((x) => { localStorage.setItem('qm-duty-fold', x ? '0' : '1'); return !x })
   const upcoming = events.filter((e) => e.date >= T).length
   const totalUnread = rooms.reduce((a, r) => a + (unread[r.id] || 0), 0)
   const mine = tasks.filter((t) => t.assignee === me.id)
@@ -107,6 +111,25 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
       <div className="brand"><span className="logo"><img src={mark} alt="QM" /></span><span className="bt">큐엠톡<small>QUALIFIED MEASUREMENT</small></span></div>
       <button className={`nav ${view === 'chat' ? 'on-soft' : ''}`} onClick={() => go('chat')}><ChatIcon />채팅{totalUnread > 0 && <span className="n">{totalUnread > 99 ? '99+' : totalUnread}</span>}</button>
       <button className={`nav ${view === 'cal' ? 'on' : ''}`} onClick={() => go('cal')}><CalIcon />캘린더{upcoming > 0 && <span className="n soft">{upcoming}</span>}</button>
+
+      {duties && <>
+        <h2>
+          <button className="fold" onClick={toggleDutyFold} aria-expanded={!dutyFold} title={dutyFold ? '펼치기' : '접기'}>
+            <span className={`chev ${dutyFold ? '' : 'open'}`}>›</span>오늘 당번
+          </button>
+          <button onClick={onDuty} aria-label="당번 관리">⋯</button>
+        </h2>
+        {duties.filter((t) => !dutyFold || dutyOn(t, T) === me.id).map((t) => {
+          const id = dutyOn(t, T)
+          return (
+            <button key={t.id} className={`nav duty-nav ${id === me.id ? 'mine' : ''}`} onClick={onDuty} title="눌러서 당번 명단 보기">
+              <span className="demo">{t.emoji}</span><span className="nm">{dutyFold ? `오늘 ${t.name} 당번이에요` : t.name}</span>
+              {!dutyFold && <small>{id ? (id === me.id ? '나' : profiles[id]?.name ?? '') : '-'}</small>}
+            </button>
+          )
+        })}
+        {!dutyFold && !duties.length && <p className="empty">⋯ 를 눌러 당번을 정해 보세요</p>}
+      </>}
 
       <h2>공지 {isManager && <button onClick={() => onNewRoom('notice')} aria-label="공지방 만들기">+</button>}</h2>
       {notice.map((r) => <RoomBtn key={r.id} r={r} icon={<MegaIcon />} />)}

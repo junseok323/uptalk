@@ -1,3 +1,4 @@
+import { desktop } from './util.js'
 // 화면 캡처(자르기), 음성 메시지 녹음, 사진 크게 보기
 import { useEffect, useRef, useState } from 'react'
 
@@ -80,9 +81,17 @@ export function useVoice(onSend, onError) {
 }
 
 // 사진 크게 보기 (← → 로 넘기기, Esc 닫기)
-export function Lightbox({ items, index, onClose }) {
+export function Lightbox({ items, index, onClose, profiles }) {
   const [i, setI] = useState(index)
   const it = items[i]
+  // PC 프로그램은 사진을 따로 뜨는 창으로 연다 (그 창의 X 는 사진만 닫는다)
+  const ext = !!desktop?.openPhotos
+  useEffect(() => {
+    if (!ext) return
+    const at = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
+    desktop.openPhotos({ index, items: items.map((m) => ({ url: m.file_url, name: m.file_name || '사진', who: profiles?.[m.user_id]?.name || '', at: at(m.created_at) })) })
+    onClose()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const k = (e) => {
       if (e.key === 'Escape') onClose()
@@ -92,7 +101,7 @@ export function Lightbox({ items, index, onClose }) {
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
   }, [items.length, onClose])
-  if (!it) return null
+  if (!it || ext) return null
   return (
     <div className="lightbox" onClick={onClose} role="dialog" aria-label="사진 보기">
       <img src={it.file_url} alt={it.file_name} onClick={(e) => e.stopPropagation()} />

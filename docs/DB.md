@@ -7,6 +7,8 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 | 1 | `supabase/schema.sql` | profiles, rooms, events, messages, tasks, 권한, 이메일 자동 확인 |
 | 2 | `supabase/migrations/002_rooms.sql` | 방 종류, room_members, 읽음 기록, 공지 고정, 프로필 사진, 일정 분류 |
 | 3 | `supabase/migrations/003_messages.sql` | 답장, 수정, 파일·사진, 이모지 반응 |
+| 6 | `supabase/migrations/006_gcal.sql` | 구글 캘린더 연결 (iCal 비공개 주소를 DB 가 받아 옴, http 확장) |
+| 9 | `supabase/migrations/009_duty.sql` | 당번 (커피·재활용 등 순번 명단과 알림 시각) |
 | 7 | `supabase/migrations/007_admin.sql` | 관리자(`admins`), 가입자 관리 함수 `admin_*` |
 
 ## 로그인
@@ -33,6 +35,13 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 - `events` 추가 열: `category_id`, `end_date`(여러 날 일정), `end_time`, `location`, `attendees uuid[]`(참석자), `room_id`(공유한 방)
 - 일정 색은 분류 색을 쓰고, 분류가 없으면 예전처럼 `events.color`. 새 일정도 `color` 에 분류 색을 같이 저장해서 예전 앱에서도 색이 보이게 한다.
 
+## 구글 캘린더 연결 (006)
+- `calendar_feeds(id, name, color, shared, created_by)`: 연결한 구글 캘린더. `shared` 면 모두에게, 아니면 만든 사람만 보인다.
+- 비공개 iCal 주소와 받아 둔 내용은 `calendar_feed_sources` 에만 있고 직원은 직접 읽을 수 없다.
+- `rpc('add_calendar_feed', { p_name, p_color, p_url, p_shared })`: 주소를 한 번 받아 보고 저장. 구글 캘린더 iCal 주소만 받는다.
+- `rpc('calendar_feed_ics', { p_feed })`: iCal 글. 5분 안에 받은 게 있으면 그걸 준다. 앱은 10분마다 다시 부른다.
+- 앱(`src/gcal.js`)이 iCal 을 일정 모양으로 펼쳐(반복 일정 포함, 지난 6개월 ~ 앞으로 13개월) 캘린더에 겹쳐 보인다. DB events 에는 넣지 않고, 큐엠톡에서 수정할 수 없다. 일정 `category_id` 는 `gcal:<feed id>`.
+
 ## 메시지 (003)
 - `messages.reply_to`(답장 대상 id), `edited_at`(수정 시각), `file_url/file_name/file_size/file_type`
 - 파일은 Storage 버킷 `files` 의 `<user id>/<시각>-<파일이름>` (공개 주소, 50MB 까지). 사진(file_type image/*)은 미리보기
@@ -53,3 +62,10 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 - 관리자 전용 함수: `admin_users()` 목록(가입일·마지막 로그인·정지), `admin_set_profile(uid, new_name, new_color)` 표시 이름·부서, `admin_reset_password(uid, new_password)`, `admin_set_banned(uid, ban)` 사용 정지(`auth.users.banned_until`), `admin_delete_user(uid)` 계정 삭제(메시지도 지워짐).
 - 화면: `src/AdminDialog.jsx` (PC 왼쪽 아래 '가입자 관리', 휴대폰 더보기 > 가입자 관리).
 - 전화번호(008, `profiles.phone`)가 있으면 가입자 관리에서 `admin_set_phone(uid, new_phone)` 으로 바꾼다. 008 이 없으면 번호 칸을 숨긴다.
+
+## 당번 (009)
+- `duty_types(id, name, emoji, members uuid[] 순번, times text[] 알림 시각(기본 09:00·13:00·17:00), cycle 'day'|'week', start_date, start_index, sort)`
+- 오늘 당번은 앱이 계산한다 (`src/duty.js` `dutyOn`): `start_date` 의 당번이 `members[start_index]`, 평일(주말·공휴일 제외)마다 또는 주마다 다음 사람. 주말·공휴일은 당번 없음.
+- 명단·순서를 바꾸거나 "오늘 당번"을 누르면 시작점을 오늘로 다시 잡는다.
+- 직원은 읽기만, 쓰기는 `is_manager()` (경영지원부, 007 이후 관리자 포함).
+- 알림: 당번인 사람 기기에서만. 휴대폰은 2주치를 예약 알림으로, PC 는 켜져 있는 동안.

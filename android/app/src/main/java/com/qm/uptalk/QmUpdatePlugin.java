@@ -38,6 +38,7 @@ public class QmUpdatePlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("native", NATIVE);
         r.put("uiBuild", p.getLong("ui_build", 0));
+        r.put("play", BuildConfig.PLAY);
         call.resolve(r);
     }
 
@@ -116,6 +117,7 @@ public class QmUpdatePlugin extends Plugin {
     @PluginMethod
     public void installApk(PluginCall call) {
         Context ctx = getContext();
+        if (BuildConfig.PLAY) { call.reject("플레이 스토어에서 업데이트해 주세요"); return; }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ctx.getPackageManager().canRequestPackageInstalls()) {
             // 처음 한 번: '이 출처의 앱 허용' 설정을 켜야 한다
             Intent s = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.getPackageName()));

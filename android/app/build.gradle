@@ -26,6 +26,8 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode((vMajor * 10000 + vMinor * 100 + vPatch) * 100 + nativeLevel)
         versionName appVersion
+        // 구글 플레이용(play) 빌드인지. 플레이 판은 앱 본체를 스스로 업데이트하지 않는다(플레이 정책)
+        buildConfigField "boolean", "PLAY", "false"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -43,11 +45,19 @@ android {
             }
         }
     }
+    buildFeatures { buildConfig true }
     buildTypes {
         release {
             if (ks) signingConfig signingConfigs.release
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        // 구글 플레이 올리기용 (./gradlew bundlePlay → AAB). 설치 권한(REQUEST_INSTALL_PACKAGES)을 빼고,
+        // 새 버전은 플레이 스토어가 깔아 준다. 화면(웹) 자동 업데이트는 그대로.
+        play {
+            initWith release
+            matchingFallbacks = ['release']
+            buildConfigField "boolean", "PLAY", "true"
         }
     }
 }

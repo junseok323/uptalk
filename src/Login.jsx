@@ -3,12 +3,22 @@ import { supabase } from './supabase.js'
 import { DEPTS, nameToEmail } from './config.js'
 import logo from './qm-logo-white.png'
 
+// 휴대폰 번호: 숫자만 남겨 010-1234-5678 꼴로 맞춘다
+export const fmtPhone = (v) => {
+  const d = String(v || '').replace(/[^0-9]/g, '')
+  if (d.length === 11) return `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`
+  if (d.length === 10) return `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}`
+  return d
+}
+export const okPhone = (v) => /^01[016789]\d{7,8}$/.test(String(v || '').replace(/[^0-9]/g, ''))
+
 export default function Login() {
   const [mode, setMode] = useState('in')
   const [name, setName] = useState(() => { try { return localStorage.getItem('qm-name') || '' } catch { return '' } })
   const [dept, setDept] = useState('')
   const [pw, setPw] = useState('')
   const [pw2, setPw2] = useState('')
+  const [phone, setPhone] = useState('')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -19,6 +29,7 @@ export default function Login() {
     if (mode === 'up') {
       if (!dept) return setMsg('부서를 골라 주세요.')
       if (pw !== pw2) return setMsg('비밀번호 두 개가 서로 달라요.')
+      if (!okPhone(phone)) return setMsg('휴대폰 번호를 확인해 주세요 (예: 010-1234-5678).')
     }
     setBusy(true)
     const email = nameToEmail(n)
@@ -31,7 +42,10 @@ export default function Login() {
       if (!r.error) {
         if (!r.data.session) r = await supabase.auth.signInWithPassword({ email, password: pw })
         const uid = r.data?.user?.id
-        if (uid) await supabase.from('profiles').update({ name: n, color: d.color }).eq('id', uid)
+        if (uid) {
+          await supabase.from('profiles').update({ name: n, color: d.color }).eq('id', uid)
+          await supabase.from('profiles').update({ phone: fmtPhone(phone) }).eq('id', uid) // 전화번호는 따로 (칸이 없어도 가입은 되게)
+        }
       }
     }
     setBusy(false)
@@ -65,6 +79,7 @@ export default function Login() {
             </div>
           </div>
         )}
+        {up && <label>휴대폰 번호<input id="l-phone" className="f" type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} required maxLength={13} autoComplete="tel" placeholder="010-1234-5678" /></label>}
         <label>비밀번호<input id="l-pw" className="f" type="password" value={pw} onChange={(e) => setPw(e.target.value)} required minLength={6} autoComplete={up ? 'new-password' : 'current-password'} /></label>
         {up && <label>비밀번호 확인<input id="l-pw2" className="f" type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} required minLength={6} autoComplete="new-password" /></label>}
         {msg && <p className="note">{msg}</p>}

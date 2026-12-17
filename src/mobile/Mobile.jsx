@@ -23,6 +23,7 @@ import { ShareSheet } from './share.jsx'
 import { PersonSheet, PhoneSheet, personPress, phoneOf } from './person.jsx'
 import { parsePoll, PollCard, PollSheet, ReadersSheet, SchedSheet, addSched, delSched, useSchedList, useScheduler, schedLabel, useRoomPrefs } from './extras.jsx'
 import { parseWhen } from './parsewhen.js'
+import { dutyOn } from '../duty.js'
 import './mobile.css'
 
 const mq = typeof window !== 'undefined' ? window.matchMedia('(max-width: 640px)') : null
@@ -142,7 +143,7 @@ export default function Mobile(p) {
   // 홈 화면 위젯: 앞으로 2주 일정과 내 업무를 넘겨 준다
   const widgetData = isAndroid && JSON.stringify({
     me: p.profiles[me.id]?.name || '',
-    events: p.events.filter((e) => (e.end_date || e.date) >= today()).map((e) => ({
+    events: (p.calEvents || p.events).filter((e) => (e.end_date || e.date) >= today()).map((e) => ({
       d: e.date, e: e.end_date || e.date, t: e.time ? e.time.slice(0, 5) : '', title: e.title, m: (e.attendees || []).includes(me.id) ? 1 : 0,
       c: p.cats?.find((c) => c.id === e.category_id)?.color || e.color || '#FFC000'
     })).concat(Object.entries(HOLIDAYS).filter(([d]) => d >= today()).slice(0, 12).map(([d, name]) => ({ d, e: d, t: '', title: name, c: '#e5534b', h: 1 }))),
@@ -224,7 +225,7 @@ export default function Mobile(p) {
   } else if (tab === 'chat') {
     screen = <RoomList {...p} last={last} onOpen={openRoom} only={only} setOnly={setOnly} />
   } else if (tab === 'cal') {
-    screen = <Cal {...p} />
+    screen = <Cal {...p} events={p.calEvents || p.events} />
   } else if (tab === 'tasks') {
     screen = <Tasks {...p} />
   } else {
@@ -755,7 +756,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
   )
 }
 
-function Cal({ events, cats, profiles, me, isManager, calSel, setCalSel, setDialog, actions }) {
+function Cal({ events, cats, feeds, profiles, me, isManager, calSel, setCalSel, setDialog, actions }) {
   const T = today()
   const S = calSel || T
   const [month, setMonth] = useState(() => { const d = pd(S); return new Date(d.getFullYear(), d.getMonth(), 1) })
@@ -807,6 +808,14 @@ function Cal({ events, cats, profiles, me, isManager, calSel, setCalSel, setDial
           </button>
         ))}
         {cats && <button className="add" onClick={() => setDialog({ type: 'cat' })}>+ 분류</button>}
+        {feeds?.map((f) => (
+          <button key={f.id} className={hidden.has('gcal:' + f.id) ? 'off' : ''} style={{ '--c': f.color }} onClick={() => toggle('gcal:' + f.id)}
+            onTouchStart={() => { if (f.created_by === me.id) press.current = setTimeout(() => { navigator.vibrate?.(15); setDialog({ type: 'gcal' }) }, 500) }}
+            onTouchEnd={() => clearTimeout(press.current)} onTouchMove={() => clearTimeout(press.current)}>
+            <i />{f.name}
+          </button>
+        ))}
+        {feeds && <button className="add" onClick={() => setDialog({ type: 'gcal' })}>+ 구글 캘린더</button>}
       </div>
       <div className="scroll">
         <div className="mgrid"
@@ -846,7 +855,7 @@ function Cal({ events, cats, profiles, me, isManager, calSel, setCalSel, setDial
                   {e.location && <small>장소 {e.location}</small>}
                   {e.memo && <small>{e.memo}</small>}
                   {(e.attendees || []).length > 0 && <div className="att">{e.attendees.map((u) => profiles[u] && <Avatar key={u} p={profiles[u]} small />)}</div>}
-                  <small>등록 {profiles[e.created_by]?.name ?? ''}{mine ? ' · 눌러서 수정' : ''}</small>
+                  <small>{e.gcal ? `구글 캘린더 · ${e.gcal}` : `등록 ${profiles[e.created_by]?.name ?? ''}${mine ? ' · 눌러서 수정' : ''}`}</small>
                 </div>
                 {mine && <button className="x" aria-label="일정 삭제" onClick={(x) => { x.stopPropagation(); actions.delEvent(e.id) }}>×</button>}
               </div>
@@ -910,7 +919,7 @@ function Tasks({ me, tasks, profiles, actions, setDialog }) {
   )
 }
 
-function More({ me, profiles, rooms, isAdmin, update, theme, toggleTheme, online, onlineDev, setDialog, onDm }) {
+function More({ me, profiles, rooms, isAdmin, update, theme, toggleTheme, online, onlineDev, setDialog, onDm, duties }) {
   const [ver, setVer] = useState('')
   const [nat, setNat] = useState(0)
   const [checking, setChecking] = useState('')
@@ -978,6 +987,7 @@ function More({ me, profiles, rooms, isAdmin, update, theme, toggleTheme, online
           {update && <button className="hl" onClick={() => (update.apk ? installApk() : openUrl(APK_URL))}>새 버전 설치하기<small>{update.apk ? '앱이 직접 받아서 설치 창을 띄워요' : `지금 ${update.cur} → ${update.next}`}</small></button>}
           <button className="tg" onClick={toggleTheme}>{theme === 'light' ? <SunIcon /> : <MoonIcon />}화면 모드<small>{{ gray: '짙은 회색', light: '밝은 화면', dark: '어두운 화면' }[theme] || theme} · 눌러서 바꾸기</small></button>
           {isAdmin && <button className="hl" onClick={() => setDialog({ type: 'admin' })}>가입자 관리<small>관리자 · 가입자 목록, 부서·전화번호 변경, 비밀번호 초기화, 정지</small></button>}
+          {duties && <button className={duties.some((t) => dutyOn(t, today()) === me.id) ? 'hl' : ''} onClick={() => setDialog({ type: 'duty' })}>당번 (커피·재활용 등)<small>{duties.length ? duties.map((t) => { const id = dutyOn(t, today()); return `${t.emoji} ${t.name} ${id ? (id === me.id ? '나' : profiles[id]?.name ?? '') : '-'}` }).join(' · ') : '아직 정한 당번이 없어요'}</small></button>}
           <button onClick={() => setPhone(true)}>내 전화번호<small>{phoneOf(my) || '넣어 두면 동료가 내 프로필을 길게 눌러 바로 전화할 수 있어요'}</small></button>
           <button onClick={() => setReq('')}>업데이트 요청하기<small>바꾸고 싶은 점, 있었으면 하는 기능을 보내 주세요</small></button>
           {isAndroid && <button onClick={async () => { if (!(await widget.pin())) alert('홈 화면을 길게 누르고 위젯 > 큐엠톡 에서 추가해 주세요.') }}>홈 화면에 일정 위젯 추가<small>일정, 날씨, 내 업무를 홈 화면에서 바로 봐요. 길게 눌러 크기 조절</small></button>}

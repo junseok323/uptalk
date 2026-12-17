@@ -283,7 +283,7 @@ header .sp,.btn.sp{flex:none}
 .quote{display:block;text-align:left;margin:3px 0;padding:3px 10px;border-left:3px solid var(--mute);background:var(--card);color:var(--mute);font-size:13px;max-width:520px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}
 .quote b{color:var(--ink)}
 .img{display:block;margin-top:6px;max-width:360px}
-.img img{max-width:100%;max-height:280px;display:block;border:1px solid var(--line)}
+.img img{max-width:100%;max-height:280px;display:block;border:0}
 .file{display:flex;gap:10px;align-items:center;margin-top:6px;padding:10px 12px;border:1px solid var(--line);background:var(--card);max-width:360px;color:var(--ink);text-decoration:none}
 .file:hover{border-color:var(--acc)}
 .file span{display:grid;min-width:0}.file b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -575,7 +575,7 @@ header p{font-size:12.5px}
 .m.hl p{outline:2px solid var(--acc);outline-offset:2px}
 .m.hl{outline:0}
 .quote{border-left-width:2px;max-width:480px}
-.img img,.file,.loc,.ev{border-color:var(--line)}
+.file,.loc,.ev{border-color:var(--line)}
 .m.mine .img,.m.mine .file,.m.mine .loc,.m.mine .ev,.m.mine .voice{align-self:flex-end}
 .rx button{border-radius:12px;height:22px;font-size:12px}
 .m.notice p{border-left:2px solid var(--acc);padding-left:13px}
@@ -733,3 +733,39 @@ dialog h3{font-size:16px;font-weight:700;letter-spacing:-.02em}
 .adm-pw .f{width:170px}
 @media (max-width:600px){.adm{max-height:58vh}.adm-edit .row{grid-template-columns:1fr}}
 .phonerow{display:flex;gap:6px}.phonerow .f{flex:1}
+/* 좁은 창(따로 띄운 방): 입력칸 버튼을 줄여 글 쓸 자리를 넓힌다 */
+@media(max-width:560px){
+.box{gap:0;padding-left:4px}.box .ib:not(.send){width:28px}.box .ib:not(.send) svg{width:16px;height:16px}
+.msgs{padding:14px 14px 8px}.comp{padding:6px 12px 12px}header{padding:8px 14px}
+.m:not(.mine) .tools{left:44px}
+}
+/* 당번 (DutyDialog, 왼쪽 '오늘 당번') */
+.duty-nav .demo{width:20px;text-align:center;flex:none}
+.duty-nav small{margin-left:auto;color:var(--side-mute);font-size:12.5px;white-space:nowrap}
+.duty-nav.mine small{color:var(--acc);font-weight:700}
+.duty{border:1px solid var(--line);padding:12px 14px;margin:0 0 12px;background:var(--card)}
+.duty-h{display:flex;gap:8px;align-items:center}
+.duty-h b{font-size:16px}
+.duty-h .btn{flex:none;white-space:nowrap}
+.duty-h .emo{width:52px;flex:none;text-align:center}
+.duty-today{margin:8px 0 2px}
+.duty-today b.mine{background:var(--accs);color:var(--acc-ink);padding:0 4px}
+.duty-ahead{margin:0 0 8px}
+.duty-opts{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.duty-opts label{flex:none;display:flex;flex-direction:column;gap:4px;font-size:13.5px;color:var(--mute)}
+.duty-opts label>span{color:var(--ink)}
+.duty-times{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.duty-times input{width:auto}
+.duty-opts select{width:auto}
+.duty-list{list-style:none;padding:0;margin:0 0 8px}
+.duty-list li{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--line)}
+.duty-list li.on .nm{font-weight:700}
+.duty-list li em{font-style:normal;font-size:12px;background:var(--acc);color:var(--on-acc);padding:0 6px}
+.duty-list .dacts{margin-left:auto;display:flex;align-items:center;gap:2px}
+.duty-list .ib{width:30px;height:30px}
+.duty-add{display:flex;gap:8px}
+aside h2 button.fold{width:auto;height:auto;font-size:inherit;color:inherit;display:flex;align-items:center;gap:4px;padding:0}
+aside h2 button.fold:hover{background:none;color:#fff}
+.fold .chev{display:inline-block;width:10px;font-size:14px;transition:transform .15s}
+.fold .chev.open{transform:rotate(90deg)}
+.duty-nav.mine{background:var(--side-hov);box-shadow:inset 3px 0 0 var(--acc)}
