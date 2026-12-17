@@ -3,11 +3,23 @@ import { uploadAvatar, removeAvatar } from './avatar.js'
 import { Modal } from './Dialogs.jsx'
 import Avatar from './Avatar.jsx'
 import { deptOf } from './config.js'
+import { supabase } from './supabase.js'
 
 export default function ProfileDialog({ me, profile, onClose, onSaved }) {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [preview, setPreview] = useState(profile)
+  const [phone, setPhone] = useState(profile?.phone || '')
+  const [phoneMsg, setPhoneMsg] = useState('')
+
+  // 내 전화번호 (폰 앱에서 프로필을 길게 누르면 이 번호로 전화)
+  const savePhone = async () => {
+    const v = phone.replace(/[^0-9+-]/g, '')
+    setPhoneMsg('')
+    const { error } = await supabase.from('profiles').update({ phone: v || null }).eq('id', me.id)
+    if (error) return setPhoneMsg(/phone/.test(error.message) ? '서버에 전화번호 칸이 아직 없어요. 관리자가 008 SQL 을 적용하면 저장돼요.' : '저장하지 못했어요: ' + error.message)
+    setPhone(v); setPhoneMsg('저장했어요.'); onSaved()
+  }
 
   const upload = async (e) => {
     const f = e.target.files?.[0]
@@ -45,6 +57,14 @@ export default function ProfileDialog({ me, profile, onClose, onSaved }) {
         {preview?.avatar_url && <button type="button" className="btn ghost" onClick={remove} disabled={busy}>사진 지우기</button>}
       </div>
       {msg && <p className="note">{msg}</p>}
+      <label>내 전화번호
+        <div className="phonerow">
+          <input id="my-phone" className="f" type="tel" inputMode="tel" placeholder="010-1234-5678" value={phone} maxLength={20}
+            onChange={(e) => setPhone(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); savePhone() } }} />
+          <button type="button" className="btn ghost" onClick={savePhone}>번호 저장</button>
+        </div>
+      </label>
+      {phoneMsg && <p className="muted small" style={{ margin: 0 }}>{phoneMsg}</p>}
     </Modal>
   )
 }

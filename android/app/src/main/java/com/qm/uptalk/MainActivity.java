@@ -30,6 +30,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(QmNotifyPlugin.class);
         registerPlugin(QmUpdatePlugin.class);
         registerPlugin(QmSharePlugin.class);
+        registerPlugin(QmClipPlugin.class);
         guardHotUi();
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
