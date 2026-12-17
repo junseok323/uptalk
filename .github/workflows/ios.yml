@@ -18,9 +18,10 @@ on:
 permissions:
   contents: read
 
+# TestFlight 업로드(수동 실행)는 main 에 다른 push 가 와도 취소되지 않게 따로 줄 세운다
 concurrency:
-  group: ios-${{ github.ref }}
-  cancel-in-progress: true
+  group: ios-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   build:
