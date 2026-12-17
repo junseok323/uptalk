@@ -33,6 +33,15 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/w_weather"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:textColor="#DDDDDD"
+            android:textSize="12sp"
+            android:maxLines="1" />
+
+        <TextView
             android:id="@+id/w_add"
             android:layout_width="28dp"
             android:layout_height="28dp"
@@ -41,6 +50,23 @@
             android:textColor="#FFC000"
             android:textSize="20sp" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/w_me"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:background="@drawable/widget_me_bg"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp"
+        android:textColor="#FFC000"
+        android:textSize="12.5sp"
+        android:textStyle="bold"
+        android:maxLines="2"
+        android:ellipsize="end"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/w_empty"

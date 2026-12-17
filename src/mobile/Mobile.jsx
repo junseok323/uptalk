@@ -137,15 +137,23 @@ export default function Mobile(p) {
 
   // 홈 화면 위젯: 앞으로 2주 일정과 내 업무를 넘겨 준다
   const widgetData = isAndroid && JSON.stringify({
+    me: p.profiles[me.id]?.name || '',
     events: p.events.filter((e) => (e.end_date || e.date) >= today()).map((e) => ({
-      d: e.date, e: e.end_date || e.date, t: e.time ? e.time.slice(0, 5) : '', title: e.title,
+      d: e.date, e: e.end_date || e.date, t: e.time ? e.time.slice(0, 5) : '', title: e.title, m: (e.attendees || []).includes(me.id) ? 1 : 0,
       c: p.cats?.find((c) => c.id === e.category_id)?.color || e.color || '#FFC000'
     })).concat(Object.entries(HOLIDAYS).filter(([d]) => d >= today()).slice(0, 12).map(([d, name]) => ({ d, e: d, t: '', title: name, c: '#e5534b', h: 1 }))),
     tasks: p.tasks.filter((t) => t.assignee === me.id && !t.done).slice(0, 20).map((t) => ({
       title: parseTask(t).title, due: dueLabel(t).replace(/ 남음$/, ''), u: ['over', 'fire', 'hot'].includes(urgency(t))
     }))
   })
-  useEffect(() => { if (widgetData) widget.update(JSON.parse(widgetData)) }, [widgetData])
+  // 위젯 날씨용 위치: 위젯을 놓은 사람만, 켤 때 한 번 (대략적인 위치면 충분)
+  const [here, setHere] = useState(null)
+  useEffect(() => {
+    if (!isAndroid) return
+    widget.status().then((s) => s?.placed && navigator.geolocation?.getCurrentPosition(
+      (x) => setHere({ lat: x.coords.latitude, lng: x.coords.longitude }), () => {}, { enableHighAccuracy: false, timeout: 20000, maximumAge: 30 * 60e3 }))
+  }, [])
+  useEffect(() => { if (widgetData) widget.update(JSON.parse(widgetData), here) }, [widgetData, here])
   // 위젯을 누르면 그 날짜의 캘린더나 업무 화면으로
   useEffect(() => onAppLink((url) => {
     const m = url.match(/^qmtalk:\/\/(cal|add|tasks|room)\/?([\w-]*)/)
@@ -893,7 +901,7 @@ function More({ me, profiles, rooms, update, theme, toggleTheme, online, onlineD
           {update && <button className="hl" onClick={() => (update.apk ? installApk() : openUrl(APK_URL))}>새 버전 설치하기<small>{update.apk ? '앱이 직접 받아서 설치 창을 띄워요' : `지금 ${update.cur} → ${update.next}`}</small></button>}
           <button className="tg" onClick={toggleTheme}>{theme === 'light' ? <SunIcon /> : <MoonIcon />}화면 모드<small>{{ gray: '짙은 회색', light: '밝은 화면', dark: '어두운 화면' }[theme] || theme} · 눌러서 바꾸기</small></button>
           <button onClick={() => setReq('')}>업데이트 요청하기<small>바꾸고 싶은 점, 있었으면 하는 기능을 보내 주세요</small></button>
-          {isAndroid && <button onClick={async () => { if (!(await widget.pin())) alert('홈 화면을 길게 누르고 위젯 > 큐엠톡 에서 추가해 주세요.') }}>홈 화면에 일정 위젯 추가<small>오늘부터 2주 일정과 내 업무를 홈 화면에서 바로 봐요</small></button>}
+          {isAndroid && <button onClick={async () => { if (!(await widget.pin())) alert('홈 화면을 길게 누르고 위젯 > 큐엠톡 에서 추가해 주세요.') }}>홈 화면에 일정 위젯 추가<small>일정, 날씨, 내 업무를 홈 화면에서 바로 봐요. 길게 눌러 크기 조절</small></button>}
           <button onClick={check}>업데이트 확인<small>버전 {ver}{__UI_BUILD__ ? `.${String(__UI_BUILD__).slice(-5)}` : ''}{canAutoUpdate ? ' · 자동 업데이트 켜짐' : ''}{checking && ` · ${checking}`}</small></button>
           {isAndroid && <div className="it">알림<small>{notif == null ? '' : notif ? '켜짐 · 앱을 쓰는 동안과 쓰고 나서 한동안 새 메시지를 알려줘요' : '꺼짐 · 휴대폰 설정 > 앱 > 큐엠톡 > 알림에서 켜 주세요'}</small></div>}
           <button onClick={share}>동료에게 설치 링크 보내기<small>{APK_URL.replace('https://', '')}</small></button>

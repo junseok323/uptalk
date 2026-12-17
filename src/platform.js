@@ -105,7 +105,7 @@ export const onScreen = () => (isAndroid ? active && document.visibilityState ==
 // 홈 화면 캘린더 위젯 (안드로이드 전용, android/.../QmWidgetPlugin.java)
 const QmWidget = isAndroid ? registerPlugin('QmWidget') : null
 export const widget = {
-  update: (data) => QmWidget?.update({ data: JSON.stringify(data) }).catch(() => {}),
+  update: (data, at) => QmWidget?.update({ data: JSON.stringify(data), ...(at || {}) }).catch(() => {}),
   status: () => (QmWidget ? QmWidget.status().catch(() => null) : Promise.resolve(null)),
   pin: () => (QmWidget ? QmWidget.pin().then((r) => r?.ok).catch(() => false) : Promise.resolve(false))
 }

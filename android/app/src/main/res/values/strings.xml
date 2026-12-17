@@ -4,5 +4,5 @@
     <string name="title_activity_main">큐엠톡</string>
     <string name="package_name">com.qm.uptalk</string>
     <string name="custom_url_scheme">com.qm.uptalk</string>
-    <string name="widget_desc">오늘부터 2주간의 일정과 내 업무</string>
+    <string name="widget_desc">오늘부터 한 달 일정, 날씨, 내 업무</string>
 </resources>
