@@ -54,11 +54,17 @@ export function withText(t, title, memo) {
   return title + (memo ? `\n${memo}` : '') + (due ? `\n${due}` : '') + (line ? `\n⁂${line}` : '')
 }
 
-// 저장용 title 만들기 (긴급이면 시각을 붙인다)
+// 저장용 title 만들기 (긴급이거나 시각을 정했으면 시각을 붙인다)
 export function buildTitle(title, memo, dueAt, urgent) {
   let s = title + (memo ? `\n${memo}` : '')
-  if (urgent && dueAt) s += `\n⏱${dueAt.toISOString()}!`
+  if (dueAt) s += `\n⏱${dueAt.toISOString()}${urgent ? '!' : ''}` // 긴급이거나 오후 6시가 아닌 시각을 정한 업무
   return s
+}
+// 수정: 할 일·설명·마감 시각을 새로 쓰고 진행 상태 줄은 그대로 둔다
+export function rebuildTitle(t, title, memo, dueAt, urgent) {
+  const { st } = split(t.title)
+  const line = Object.entries(st).map(([k, v]) => `${k}=${v}`).join(',')
+  return buildTitle(title, memo, dueAt, urgent) + (line ? `\n⁂${line}` : '')
 }
 
 const MIN = 60000, HOUR = 60 * MIN

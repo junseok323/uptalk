@@ -11,7 +11,7 @@ import { DevTag } from '../Sidebar.jsx'
 import { parseTask, urgency, dueLabel } from '../taskmeta.js'
 import { useTheme } from '../theme.js'
 import { WD, addDays, ds, fmt, hm, pd, today } from '../util.js'
-import { deptOf } from '../config.js'
+import { deptOf, DEPTS } from '../config.js'
 import { AdminTag } from '../AdminDialog.jsx'
 import { HOLIDAYS, holidayOf, dayKind } from '../holidays.js'
 import { IcAlbum, IcCamera, IcFile, IcPlace, IcMic, IcCal, IcPoll, IcClock } from './icons.jsx'
@@ -896,6 +896,7 @@ function Cal({ events, cats, feeds, profiles, me, isManager, calSel, setCalSel, 
 
 function Tasks({ me, tasks, profiles, actions, setDialog }) {
   const [seg, setSeg] = useState('mine')
+  const [pick, setPick] = useState(null) // + 를 누르면 먼저 담당자 고르기 (검색어)
   const [, tick] = useState(0)
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 60000); return () => clearInterval(t) }, [])
   const at = (t) => parseTask(t).dueAt?.getTime() ?? Infinity
@@ -943,7 +944,25 @@ function Tasks({ me, tasks, profiles, actions, setDialog }) {
           )
         })}
       </div>
-      <button className="fab" aria-label="업무 추가" onClick={() => setDialog({ type: 'task' })}><PlusIcon /></button>
+      <button className="fab" aria-label="업무 추가" onClick={() => setPick('')}><PlusIcon /></button>
+      {pick != null && (
+        <div className="sheet-bg" onClick={() => setPick(null)}>
+          <div className="sheet mpick" onClick={(e) => e.stopPropagation()}>
+            <h3 className="sh-t">누구에게 맡길까요?</h3>
+            <input className="f" placeholder="이름 찾기" value={pick} onChange={(e) => setPick(e.target.value)} />
+            <div className="pl">
+              {!pick && <button onClick={() => { setPick(null); setDialog({ type: 'task', assignee: me.id }) }}><Avatar p={profiles[me.id]} /><b>나</b><small>내 할 일로 추가</small></button>}
+              {DEPTS.map((d) => {
+                const ps = Object.values(profiles).filter((x) => x.id !== me.id && deptOf(x)?.name === d.name && (!pick || x.name.includes(pick))).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
+                return ps.length > 0 && <div key={d.name}><h4>{d.name}</h4>
+                  {ps.map((x) => <button key={x.id} onClick={() => { setPick(null); setDialog({ type: 'task', assignee: x.id }) }}><Avatar p={x} /><b>{x.name}</b><small>{d.name}</small></button>)}
+                </div>
+              })}
+            </div>
+            <button className="cl" onClick={() => setPick(null)}>닫기</button>
+          </div>
+        </div>
+      )}
     </>
   )
 }

@@ -98,7 +98,7 @@ function SchedDialog({ text, onClose, onSave }) {
       <label>내용<textarea id="sched-body" className="f" rows={3} value={body} onChange={(e) => setBody(e.target.value)} autoFocus /></label>
       <div className="row">
         <label>날짜<input id="sched-date" type="date" className="f" value={date} onChange={(e) => setDate(e.target.value)} /></label>
-        <label>시간<TimePicker id="sched-time" value={time} onChange={setTime} clearable={false} /></label>
+        <label>시간<TimePicker id="sched-time" value={time} onChange={(e) => setTime(e.target.value)} clearable={false} /></label>
       </div>
       {err && <p className="note">{err}</p>}
       <p className="muted small" style={{ margin: 0 }}>그 시간에 이 컴퓨터의 큐엠톡이 켜져 있어야 보내져요. 꺼져 있었다면 다음에 켤 때 바로 보내요.</p>
