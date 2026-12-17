@@ -44,19 +44,96 @@ public class CalendarWidget extends AppWidgetProvider {
         new Thread(() -> { try { if (fetchWeather(ctx)) refreshAll(ctx); } finally { pr.finish(); } }).start();
     }
 
+    static final String WX_TOGGLE = "com.qm.uptalk.WX_TOGGLE";
+
+    /** 날씨를 누르면 앱을 열지 않고 위젯 안에서 7일 예보를 펼치고 닫는다 */
+    @Override
+    public void onReceive(Context ctx, Intent intent) {
+        if (WX_TOGGLE.equals(intent.getAction())) {
+            android.content.SharedPreferences p = ctx.getSharedPreferences(PREFS, 0);
+            boolean open = !p.getBoolean("wx_open", false);
+            p.edit().putBoolean("wx_open", open).putLong("wx_open_at", System.currentTimeMillis()).apply();
+            refreshAll(ctx);
+            if (open) {
+                PendingResult pr = goAsync();
+                new Thread(() -> { try { if (fetchWeather(ctx)) refreshAll(ctx); } finally { pr.finish(); } }).start();
+            }
+            return;
+        }
+        super.onReceive(ctx, intent);
+    }
+
+    private static PendingIntent wxToggle(Context ctx) {
+        Intent i = new Intent(ctx, CalendarWidget.class).setAction(WX_TOGGLE);
+        return PendingIntent.getBroadcast(ctx, 7, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** 펼친 7일 예보 (가로 한 줄). 그릴 게 없으면 false */
+    private static boolean drawForecast(Context ctx, RemoteViews v) {
+        android.content.SharedPreferences p = ctx.getSharedPreferences(PREFS, 0);
+        if (!p.getBoolean("wx_open", false)) return false;
+        // 펼쳐 둔 채 잊어도 10분 뒤엔 일정으로 돌아온다
+        if (System.currentTimeMillis() - p.getLong("wx_open_at", 0) > 10 * 60 * 1000L) { p.edit().putBoolean("wx_open", false).apply(); return false; }
+        String pkg = ctx.getPackageName();
+        RemoteViews strip = new RemoteViews(pkg, R.layout.widget_wx_strip);
+        int n = 0;
+        try {
+            JSONObject d = new JSONObject(p.getString("wx_daily", "{}"));
+            JSONArray time = d.getJSONArray("time"), code = d.getJSONArray("weather_code"),
+                hi = d.getJSONArray("temperature_2m_max"), lo = d.getJSONArray("temperature_2m_min");
+            JSONArray rain = d.optJSONArray("precipitation_probability_max");
+            String today = ds(Calendar.getInstance());
+            for (int i = 0; i < time.length() && n < 7; i++) {
+                String day = time.getString(i);
+                if (day.compareTo(today) < 0) continue;
+                Calendar c = Calendar.getInstance();
+                c.setTime(new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(day));
+                RemoteViews dv = new RemoteViews(pkg, R.layout.widget_wx_day);
+                boolean isToday = day.equals(today);
+                dv.setTextViewText(R.id.wd_day, isToday ? "오늘" : WD[c.get(Calendar.DAY_OF_WEEK) - 1]);
+                dv.setTextColor(R.id.wd_day, isToday ? 0xFFFFC000 : dayColor(day, new java.util.HashSet<>()));
+                dv.setTextViewText(R.id.wd_icon, wxIcon(code.optInt(i, 3)));
+                int pop = rain == null || rain.isNull(i) ? -1 : rain.optInt(i, -1);
+                dv.setTextViewText(R.id.wd_rain, pop < 0 ? "" : pop + "%");
+                dv.setTextColor(R.id.wd_rain, pop >= 50 ? 0xFF4A8FE7 : 0xFF777777);
+                dv.setTextViewText(R.id.wd_max, Math.round(hi.optDouble(i, 0)) + "°");
+                dv.setTextViewText(R.id.wd_min, Math.round(lo.optDouble(i, 0)) + "°");
+                strip.addView(R.id.w_strip, dv);
+                n++;
+            }
+        } catch (Exception ignored) {}
+        if (n == 0) {
+            RemoteViews dh = new RemoteViews(pkg, R.layout.widget_day);
+            dh.setTextViewText(R.id.w_day, "날씨를 불러오는 중이에요");
+            dh.setTextColor(R.id.w_day, 0xFFAAAAAA);
+            dh.setOnClickPendingIntent(R.id.w_day, wxToggle(ctx));
+            v.addView(R.id.w_rows, dh);
+        } else {
+            strip.setOnClickPendingIntent(R.id.w_strip, wxToggle(ctx));
+            v.addView(R.id.w_rows, strip);
+            RemoteViews hint = new RemoteViews(pkg, R.layout.widget_day);
+            hint.setTextViewText(R.id.w_day, "주간 날씨 · % 는 강수확률 · 날씨를 다시 누르면 일정으로");
+            hint.setTextColor(R.id.w_day, 0xFF777777);
+            hint.setOnClickPendingIntent(R.id.w_day, wxToggle(ctx));
+            v.addView(R.id.w_rows, hint);
+        }
+        return true;
+    }
+
     /** Open-Meteo (키 없는 무료 날씨). 위치는 앱이 저장해 둔 lat/lng */
     static boolean fetchWeather(Context ctx) {
         android.content.SharedPreferences p = ctx.getSharedPreferences(PREFS, 0);
         float lat = p.getFloat("lat", 999), lng = p.getFloat("lng", 999);
         if (lat == 999) return false;
-        if (System.currentTimeMillis() - p.getLong("wx_at", 0) < 20 * 60 * 1000) return false;
+        if (System.currentTimeMillis() - p.getLong("wx_at", 0) < 20 * 60 * 1000 && p.getString("wx_daily", "").contains("precipitation")) return false;
         try {
             java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(
-                "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lng + "&current=temperature_2m,weather_code&timezone=auto").openConnection();
+                "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lng + "&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=7&timezone=auto").openConnection();
             c.setConnectTimeout(10000); c.setReadTimeout(10000);
             String body = new java.util.Scanner(c.getInputStream(), "UTF-8").useDelimiter("\\A").next();
-            JSONObject cur = new JSONObject(body).getJSONObject("current");
-            p.edit().putFloat("wx_t", (float) cur.getDouble("temperature_2m")).putInt("wx_c", cur.getInt("weather_code"))
+            JSONObject all = new JSONObject(body), cur = all.getJSONObject("current");
+            JSONObject daily = all.optJSONObject("daily");
+            p.edit().putString("wx_daily", daily == null ? "" : daily.toString()).putFloat("wx_t", (float) cur.getDouble("temperature_2m")).putInt("wx_c", cur.getInt("weather_code"))
                 .putLong("wx_at", System.currentTimeMillis()).apply();
             return true;
         } catch (Exception e) {
@@ -146,11 +223,18 @@ public class CalendarWidget extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.w_add, open(ctx, "add/" + today, 2));
         v.removeAllViews(R.id.w_rows);
         drawWeather(ctx, v);
+        v.setOnClickPendingIntent(R.id.w_wx, wxToggle(ctx));
+        if (drawForecast(ctx, v)) {
+            v.setViewVisibility(R.id.w_me, android.view.View.GONE);
+            v.setViewVisibility(R.id.w_empty, android.view.View.GONE);
+            m.updateAppWidget(id, v);
+            return;
+        }
 
         // 위젯 높이에 맞춰 몇 줄 보일지
         Bundle o = m.getAppWidgetOptions(id);
         int h = o != null ? o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180) : 180;
-        int maxRows = Math.max(2, (h - 96) / 26);
+        int maxRows = Math.max(2, (h - 72) / 26);
 
         int rows = 0;
         try {
