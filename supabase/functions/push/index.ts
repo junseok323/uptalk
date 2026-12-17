@@ -1,0 +1,77 @@
+// 새 메시지 → 받을 사람들 휴대폰에 FCM 푸시 (앱을 꺼 두어도 알림)
+// DB 트리거(005_push.sql)가 { id } 만 보내고, 여기서 메시지를 다시 읽어 확인한다 (가짜 호출 방지: 2분 넘은 메시지는 무시)
+// 비밀값: FCM_SERVICE_ACCOUNT (Firebase 서비스 계정 JSON 전체). SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY 는 Supabase 가 자동으로 넣어 준다
+import { createClient } from 'npm:@supabase/supabase-js@2'
+
+const SA = JSON.parse(Deno.env.get('FCM_SERVICE_ACCOUNT') ?? '{}')
+const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+
+const b64url = (b: ArrayBuffer | Uint8Array | string) => {
+  const bytes = typeof b === 'string' ? new TextEncoder().encode(b) : new Uint8Array(b)
+  let s = ''; for (const x of bytes) s += String.fromCharCode(x)
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+let cached: { token: string; exp: number } | null = null
+async function accessToken() {
+  if (cached && cached.exp > Date.now() + 60_000) return cached.token
+  const now = Math.floor(Date.now() / 1000)
+  const head = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))
+  const claim = b64url(JSON.stringify({ iss: SA.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }))
+  const pem = SA.private_key.replace(/-----[^-]+-----|\s/g, '')
+  const der = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0))
+  const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign'])
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(`${head}.${claim}`))
+  const r = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=${head}.${claim}.${b64url(sig)}`
+  })
+  const j = await r.json()
+  cached = { token: j.access_token, exp: Date.now() + (j.expires_in ?? 3600) * 1000 }
+  return cached.token
+}
+
+const DEPT_INK: Record<string, string> = { '#141414': '#FFC000' }
+
+Deno.serve(async (req) => {
+  try {
+    const { id } = await req.json()
+    const { data: m } = await db.from('messages').select('*').eq('id', id).single()
+    if (!m || Date.now() - new Date(m.created_at).getTime() > 120_000) return new Response('skip')
+    const { data: room } = await db.from('rooms').select('id,name,type').eq('id', m.room_id).single()
+    const { data: sender } = await db.from('profiles').select('name,color').eq('id', m.user_id).single()
+    // 받을 사람: 전체 대화방·공지방은 모두, 나머지는 방 멤버
+    let users: string[]
+    if (room && ['open', 'notice'].includes(room.type)) {
+      users = (await db.from('profiles').select('id')).data?.map((x) => x.id) ?? []
+    } else {
+      users = (await db.from('room_members').select('user_id').eq('room_id', m.room_id)).data?.map((x) => x.user_id) ?? []
+    }
+    users = users.filter((u) => u !== m.user_id)
+    if (!users.length) return new Response('nobody')
+    const { data: toks } = await db.from('push_tokens').select('token,user_id').in('user_id', users)
+    if (!toks?.length) return new Response('no tokens')
+
+    const name = sender?.name ?? ''
+    const what = m.body?.startsWith('📍 위치 공유') ? '위치를 공유했어요'
+      : m.body || (m.file_type?.startsWith('audio/') ? '음성 메시지' : m.file_type?.startsWith('image/') ? '사진을 보냈어요' : m.file_name ? `파일: ${m.file_name}` : m.event_id ? '일정을 공유했어요' : '')
+    const title = room?.type === 'dm' ? `${name} (1:1)` : room?.type === 'notice' ? `[공지] ${room.name}` : room?.name ?? '큐엠톡'
+    const data = {
+      msgId: String(m.id), roomId: String(m.room_id), title, sender: name, text: what.slice(0, 300),
+      body: `${name}: ${what}`.slice(0, 300), initial: (name || 'Q').slice(0, 1),
+      color: sender?.color ?? '', ink: DEPT_INK[sender?.color ?? ''] ?? ''
+    }
+    const at = await accessToken()
+    const dead: string[] = []
+    await Promise.all(toks.map(async (t) => {
+      const r = await fetch(`https://fcm.googleapis.com/v1/projects/${SA.project_id}/messages:send`, {
+        method: 'POST', headers: { Authorization: `Bearer ${at}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: { token: t.token, data, android: { priority: 'high', ttl: '86400s' } } })
+      })
+      if (r.status === 404 || r.status === 400) { const e = await r.text(); if (/UNREGISTERED|INVALID_ARGUMENT/.test(e)) dead.push(t.token) }
+    }))
+    if (dead.length) await db.from('push_tokens').delete().in('token', dead)
+    return new Response(`sent ${toks.length - dead.length}`)
+  } catch (e) {
+    return new Response(String(e), { status: 500 })
+  }
+})
