@@ -500,7 +500,7 @@ function Workspace({ me }) {
   }
   const dialogs = (
     <>
-      {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} date={dialog.date} endDate={dialog.endDate} cats={cats} profiles={profiles}
+      {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} draft={dialog.draft} date={dialog.date} endDate={dialog.endDate} cats={cats} profiles={profiles}
         rooms={rooms.filter((r) => r.type !== 'notice' || isManager)} roomId={view === 'chat' ? roomId : null} roomName={roomName}
         onClose={close} onSave={(ev, share) => (dialog.ev ? updateEvent(dialog.ev.id, ev) : addEvent(ev, share))}
         onNewCat={() => setDialog({ type: 'cat', back: dialog })} />}
@@ -581,7 +581,7 @@ function Workspace({ me }) {
             />
           )) : <div className="center muted">불러오는 중…</div>}
         </main>
-        {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} date={dialog.date} endDate={dialog.endDate} cats={cats} profiles={profiles}
+        {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} draft={dialog.draft} date={dialog.date} endDate={dialog.endDate} cats={cats} profiles={profiles}
           rooms={rooms.filter((r) => r.type !== 'notice' || isManager)} roomId={roomId} roomName={roomName}
           onClose={close} onSave={(ev, share) => (dialog.ev ? updateEvent(dialog.ev.id, ev) : addEvent(ev, share))}
           onNewCat={() => setDialog({ type: 'cat', back: dialog })} />}

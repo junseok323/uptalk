@@ -7,15 +7,16 @@ import { COLORS, today } from './util.js'
 export const PALETTE = ['#ffc000', '#e67e22', '#d93a7a', '#c0392b', '#8a5cf6', '#2f6fed', '#16a3b8', '#0f9d76', '#6ab04c', '#8d8d8d', '#3a3a3a']
 
 // 일정 등록·수정. cats 가 null 이면 서버에 분류 표가 아직 없는 상태 → 기본 색 목록을 쓴다
-export function EventDialog({ me, ev, date, endDate, cats, rooms, roomId, roomName, profiles, onClose, onSave, onNewCat }) {
-  const base = ev || {}
+// draft: 새 일정의 미리 채울 값 (메시지로 일정 등록, AI 일정 등)
+export function EventDialog({ me, ev, draft, date, endDate, cats, rooms, roomId, roomName, profiles, onClose, onSave, onNewCat }) {
+  const base = ev || draft || {}
   const [f, setF] = useState({
     title: base.title || '',
     category_id: base.category_id || cats?.[0]?.id || '',
     color: base.color || COLORS[0][0],
     date: base.date || date || today(),
     end_date: base.end_date || base.date || endDate || date || today(),
-    allDay: ev ? !base.time : !!(endDate && endDate > date), // 날짜를 끌어서 고른 기간 일정은 종일로 시작
+    allDay: ev || draft ? !base.time : !!(endDate && endDate > date), // 날짜를 끌어서 고른 기간 일정은 종일로 시작
     time: base.time || '10:00',
     end_time: base.end_time || '11:00',
     location: base.location || '',

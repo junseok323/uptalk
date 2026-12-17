@@ -17,6 +17,8 @@ import { SystemBars, SystemBarsStyle } from '@capacitor/core'
 import mark from '../qm-mark.png'
 import { REQUEST_ROOM } from '../TopBar.jsx'
 import { shrinkImage, getLocation, locBody, parseLoc, startRecording } from './media.js'
+import { parsePoll, PollCard, PollSheet, ReadersSheet, SchedSheet, addSched, delSched, useSchedList, useScheduler, schedLabel, useRoomPrefs } from './extras.jsx'
+import { parseWhen } from './parsewhen.js'
 import './mobile.css'
 
 const mq = typeof window !== 'undefined' ? window.matchMedia('(max-width: 640px)') : null
@@ -55,6 +57,7 @@ export default function Mobile(p) {
   const [update, setUpdate] = useState(null) // { cur, next, asked }
   const [last, setLast] = useState({}) // roomId -> 마지막 메시지
   const [theme, toggleTheme] = useTheme()
+  useScheduler(me)
 
   // 채팅방 안에 있을 때만 '보고 있음' (읽음 처리, 알림 끄기)
   useEffect(() => { setView(tab === 'chat' && inRoom ? 'chat' : tab) }, [tab, inRoom, setView])
@@ -257,6 +260,9 @@ const GROUPS = [['notice', '공지'], ['team', '팀'], ['room', '채팅방'], ['
 
 function RoomList({ me, rooms: allRooms, members, unread, profiles, last, roomName, onOpen, setDialog, isManager, online, active }) {
   const [only, setOnly] = useState(false) // 안 읽은 방만
+  const { pin, mute, togglePin, toggleMute } = useRoomPrefs()
+  const [opt, setOpt] = useState(null) // 길게 누른 방
+  const press = useRef(null)
   const nUnread = allRooms.filter((r) => unread[r.id] > 0).length
   const rooms = only ? allRooms.filter((r) => unread[r.id] > 0) : allRooms
   const recent = (r) => last[r.id]?.created_at || r.created_at
@@ -274,7 +280,7 @@ function RoomList({ me, rooms: allRooms, members, unread, profiles, last, roomNa
       <div className="scroll">
         {!rooms.length && <p className="empty pad">{only ? '안 읽은 대화가 없어요.' : '채팅방이 없어요. 오른쪽 위 +로 만들어 보세요.'}</p>}
         {GROUPS.map(([g, label]) => {
-          const list = rooms.filter((r) => groupOf(r) === g).sort((a, b) => recent(b).localeCompare(recent(a)))
+          const list = rooms.filter((r) => groupOf(r) === g).sort((a, b) => (pin.has(b.id) - pin.has(a.id)) || recent(b).localeCompare(recent(a)))
           if (!list.length) return null
           return (
             <section key={g}>
@@ -283,10 +289,13 @@ function RoomList({ me, rooms: allRooms, members, unread, profiles, last, roomNa
                 const m = last[r.id]
                 const who = m && r.type !== 'dm' ? profiles[m.user_id]?.name : ''
                 return (
-                  <button key={r.id} className={`row-room ${active === r.id ? 'act' : ''}`} onClick={() => onOpen(r.id)}>
+                  <button key={r.id} className={`row-room ${active === r.id ? 'act' : ''} ${pin.has(r.id) ? 'pinned' : ''}`} onClick={() => onOpen(r.id)}
+                    onTouchStart={() => { press.current = setTimeout(() => { navigator.vibrate?.(15); setOpt(r) }, 500) }}
+                    onTouchEnd={() => clearTimeout(press.current)} onTouchMove={() => clearTimeout(press.current)}
+                    onContextMenu={(e) => { e.preventDefault(); setOpt(r) }}>
                     <RoomIcon r={r} me={me} members={members} profiles={profiles} online={online} />
                     <span className="rt">
-                      <b>{roomName(r)}{r.type === 'project' && <em>{(members[r.id] || []).length}</em>}</b>
+                      <b>{roomName(r)}{r.type === 'project' && <em>{(members[r.id] || []).length}</em>}{pin.has(r.id) && <span className="ic" title="위로 고정">📌</span>}{mute.has(r.id) && <span className="ic" title="알림 꺼짐">🔕</span>}</b>
                       <small>{m ? `${who ? who + ': ' : ''}${m.event_id ? '📅 일정을 공유했습니다' : (parseLoc(m.body) && '📍 위치 공유') || m.body || (m.file_type?.startsWith('audio/') ? '🎤 음성 메시지' : m.file_type?.startsWith('image/') ? '📷 사진' : m.file_name ? `📎 ${m.file_name}` : '')}` : teamOf(r) ? `${teamOf(r)} 팀 채팅방` : r.description || '아직 메시지가 없어요'}</small>
                     </span>
                     <span className="rm">
@@ -300,13 +309,23 @@ function RoomList({ me, rooms: allRooms, members, unread, profiles, last, roomNa
           )
         })}
       </div>
+      {opt && (
+        <div className="sheet-bg" onClick={() => setOpt(null)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            <h3 className="sh-t">{roomName(opt)}</h3>
+            <button onClick={() => { togglePin(opt.id); setOpt(null) }}>{pin.has(opt.id) ? '고정 풀기' : '위로 고정'}</button>
+            <button onClick={() => { toggleMute(opt.id); setOpt(null) }}>{mute.has(opt.id) ? '알림 켜기' : '알림 끄기 (나를 부르면 알림)'}</button>
+            <button onClick={() => setOpt(null)}>닫기</button>
+          </div>
+        </div>
+      )}
     </>
   )
 }
 
 const REACTS = ['👍', '❤️', '😂', '😮', '🙏', '✅']
 const EMOJIS = ['😀', '😂', '😊', '😍', '🤔', '😅', '😭', '😡', '👍', '👏', '🙏', '💪', '🔥', '🎉', '✅', '❌', '⚠️', '📌', '📎', '📅', '☕', '🚗', '🏗️', '📏']
-const snippet = (m) => m ? ((parseLoc(m.body) && '위치 공유') || m.body || (m.file_type?.startsWith('audio/') ? '음성 메시지' : m.file_type?.startsWith('image/') ? '사진' : m.file_name ? `파일: ${m.file_name}` : m.event_id ? '일정' : '')) : '삭제된 메시지'
+const snippet = (m) => m ? ((parseLoc(m.body) && '위치 공유') || (parsePoll(m.body) && `투표: ${parsePoll(m.body).q}`) || m.body || (m.file_type?.startsWith('audio/') ? '음성 메시지' : m.file_type?.startsWith('image/') ? '사진' : m.file_name ? `파일: ${m.file_name}` : m.event_id ? '일정' : '')) : '삭제된 메시지'
 
 // 본문 안의 링크와 @멘션 표시
 const MicIcon = () => (
@@ -331,6 +350,10 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
   const [emoji, setEmoji] = useState(false)
   const [mention, setMention] = useState(null)
   const [upload, setUpload] = useState(null)
+  const [poll, setPoll] = useState(false)
+  const [readers, setReaders] = useState(null)
+  const [sched, setSched] = useState(null) // 예약 메시지 창 (null | 미리 쓴 글)
+  const scheds = useSchedList(room.id)
   const [attach, setAttach] = useState(false) // + 메뉴 (앨범·카메라·파일·위치·음성)
   const [viewer, setViewer] = useState(null) // 크게 보는 사진
   const [rec, setRec] = useState(null) // 녹음 중 { r, started }
@@ -482,7 +505,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
           const ev = m.event_id && events.find((e) => e.id === m.event_id)
           const n = showReads && mine ? unreadBy(m) : 0
           const isImg = m.file_url && m.file_type?.startsWith('image/')
-          const rx = reactions[m.id] || []
+          const rx = (reactions[m.id] || []).filter((r) => !(parsePoll(m.body) && /^\d\uFE0F\u20E3$/.test(r.emoji)))
           const grouped = [...new Set(rx.map((r) => r.emoji))].map((e) => ({ e, who: rx.filter((r) => r.emoji === e).map((r) => r.user_id) }))
           const tome = myName && m.body?.includes('@' + myName)
           return (
@@ -499,7 +522,9 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
                           <b>{profiles[byId[m.reply_to]?.user_id]?.name ?? ''}</b>{snippet(byId[m.reply_to])}
                         </button>
                       )}
-                      {m.body && (parseLoc(m.body) ? (
+                      {m.body && parsePoll(m.body) ? (
+                        <PollCard m={m} poll={parsePoll(m.body)} me={me} reactions={reactions} profiles={profiles} onReact={actions.react} />
+                      ) : m.body && (parseLoc(m.body) ? (
                         <button className="mloc" onClick={() => openUrl(parseLoc(m.body).url)}><span className="pin">📍</span><span><b>위치 공유</b><small>눌러서 지도 보기</small></span></button>
                       ) : <p><Body text={m.body} names={names} myName={myName} /></p>)}
                       {m.file_url && m.file_type?.startsWith('audio/') && <audio className="maud" controls preload="none" src={m.file_url} />}
@@ -527,6 +552,11 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
           )
         })}
       </div>
+      {scheds.length > 0 && (
+        <div className="msched">
+          {scheds.map((x) => <div key={x.id}><span>⏰ {schedLabel(x)}</span><b>{x.body}</b><button aria-label="예약 취소" onClick={() => delSched(x.id)}>취소</button></div>)}
+        </div>
+      )}
       {(note || upload) && <p className="mnote">{note || `"${upload}" 올리는 중…`}</p>}
       {reply && (
         <div className="mreply"><ReplyIcon /><span><b>{profiles[reply.user_id]?.name}</b>에게 답장 · {snippet(reply)}</span>
@@ -569,6 +599,8 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
               <button type="button" onClick={shareLoc}><i className="a4">📍</i>위치</button>
               <button type="button" onClick={recStart}><i className="a5">🎤</i>음성</button>
               <button type="button" onClick={() => { setAttach(false); setDialog({ type: 'event' }) }}><i className="a6">📅</i>일정</button>
+              <button type="button" onClick={() => { setAttach(false); setPoll(true) }}><i className="a7">📊</i>투표</button>
+              <button type="button" onClick={() => { setAttach(false); setSched(text) }}><i className="a8">⏰</i>예약 메시지</button>
             </div>
           )}
           {emoji && (
@@ -580,6 +612,9 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
         </>
       ) : <p className="locked-m">공지방은 경영지원부와 방을 만든 사람만 글을 쓸 수 있어요.</p>}
 
+      {poll && <PollSheet onClose={() => setPoll(false)} onSend={(body) => { actions.send({ body }); stick.current = true }} />}
+      {readers && <ReadersSheet m={readers} roomMembers={roomMembers} profiles={profiles} onClose={() => setReaders(null)} />}
+      {sched != null && <SchedSheet text={sched} onClose={() => setSched(null)} onSave={(body, at) => { addSched({ room_id: room.id, user_id: me.id, body, at }); setText(''); flash('예약했어요.') }} />}
       {viewer && (
         <div className="mviewer" onClick={() => setViewer(null)}>
           <img src={viewer.file_url} alt={viewer.file_name} />
@@ -597,7 +632,15 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
             <div className="sh-rx">{REACTS.map((e) => <button key={e} onClick={() => { actions.react(menu.id, e); setMenu(null) }}>{e}</button>)}</div>
             {canPost && <button onClick={() => { setReply(menu); setMenu(null); ta.current?.focus() }}>답장</button>}
             {menu.body && <button onClick={() => { navigator.clipboard?.writeText(menu.body).then(() => flash('복사했어요.'), () => {}); setMenu(null) }}>복사</button>}
-            {menu.user_id === me.id && menu.body && <button onClick={() => { setEditing({ id: menu.id, text: menu.body }); setMenu(null) }}>수정</button>}
+            {menu.user_id === me.id && menu.body && !parsePoll(menu.body) && <button onClick={() => { setEditing({ id: menu.id, text: menu.body }); setMenu(null) }}>수정</button>}
+            {menu.body && !parsePoll(menu.body) && (
+              <button onClick={() => {
+                const w = parseWhen(menu.body)
+                setDialog({ type: 'event', date: w.date || T, draft: { title: menu.body.split('\n')[0].slice(0, 40), date: w.date || T, end_date: w.date || T, time: w.time || '', memo: menu.body.length > 40 ? menu.body : '' } })
+                setMenu(null)
+              }}>일정으로 등록</button>
+            )}
+            {showReads && menu.user_id === me.id && <button onClick={() => { setReaders(menu); setMenu(null) }}>읽은 사람 보기</button>}
             {menu.user_id === me.id && showReads && unreadIds(menu).length > 0 && (
               <button onClick={() => { actions.nudge(unreadIds(menu), menu); setMenu(null); flash('안 읽은 사람들에게 다시 알렸어요.') }}>안 읽은 {unreadIds(menu).length}명에게 다시 알리기</button>
             )}
