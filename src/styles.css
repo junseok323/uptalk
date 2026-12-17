@@ -751,3 +751,12 @@ aside h2 button.fold:hover{background:none;color:#fff}
 .fold .chev{display:inline-block;width:10px;font-size:14px;transition:transform .15s}
 .fold .chev.open{transform:rotate(90deg)}
 .duty-nav.mine{background:var(--side-hov);box-shadow:inset 3px 0 0 var(--acc)}
+.task .x.ed{font-size:13px;margin-left:auto}.task .x.ed+.x{margin-left:0}
+aside h2 .h2b{display:flex;align-items:center;gap:2px}
+aside h2 button.ord{width:auto;height:22px;font-size:11px;padding:0 8px;border:1px solid var(--side-line);border-radius:999px;color:var(--side-mute);letter-spacing:0;text-transform:none}
+aside h2 button.ord:hover{border-color:var(--acc);color:var(--acc)}
+.nav.dmnew{color:var(--side-mute)}.nav.dmnew small{font-size:11px;color:var(--side-mute);opacity:.7}.nav.dmnew:hover{color:var(--side-ink)}
+aside .dml{max-height:none}
+.delopts{display:grid;gap:8px}
+.delopts .btn{display:grid;text-align:left;padding:10px 14px;gap:2px}
+.delopts .btn small{font-weight:400;font-size:12px;opacity:.75}

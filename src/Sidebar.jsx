@@ -11,7 +11,7 @@ import mark from './qm-mark-white.png'
 import { useRoomPrefs, toggleRoomPref } from './roomprefs.js'
 import { dutyOn } from './duty.js'
 
-export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev, duties, onDuty }) {
+export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev, duties, onDuty, onEditTask, onOrder }) {
   const T = today()
   // 남은 시간 표시가 계속 줄어들도록 30초마다 다시 그린다
   const [now, setNow] = useState(Date.now())
@@ -48,7 +48,30 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
   const notice = rooms.filter((r) => r.type === 'notice')
   const teams = rooms.filter((r) => teamOf(r))
   const project = rooms.filter((r) => (r.type === 'project' || r.type === 'open') && !teamOf(r) && r.name !== REQUEST_ROOM) // 업데이트 요청은 맨 위 버튼으로만
-  const dms = rooms.filter((r) => r.type === 'dm')
+  const dmRooms = rooms.filter((r) => r.type === 'dm')
+  // 1:1 대화: 가입한 직원 모두를 보여 주고, 자주(최근에 많이) 대화한 사람부터 놓는다
+  const dmKey = dmRooms.map((r) => r.id).join(',')
+  const [dmScore, setDmScore] = useState({}) // roomId -> 최근 메시지 수
+  useEffect(() => {
+    if (!dmKey) return
+    let dead = false
+    const load = async () => {
+      const { data } = await supabase.from('messages').select('room_id,created_at').in('room_id', dmKey.split(',')).order('created_at', { ascending: false }).limit(2000)
+      if (dead || !data) return
+      const sc = {}
+      for (const m of data) { const x = (sc[m.room_id] ||= { n: 0, last: m.created_at }); x.n++ }
+      setDmScore(sc)
+    }
+    load()
+    const i = setInterval(load, 5 * 60000)
+    return () => { dead = true; clearInterval(i) }
+  }, [dmKey])
+  const otherOf = (r) => (members[r.id] || []).find((m) => m.user_id !== me.id)?.user_id
+  const dmWith = {}
+  for (const r of dmRooms) { const o = otherOf(r); if (o && !dmWith[o]) dmWith[o] = r }
+  const score = (r) => { const x = r && dmScore[r.id]; return x ? x.n + (Date.now() - new Date(x.last) < 3 * 86400000 ? 20 : 0) : 0 }
+  const dmPeople = Object.values(profiles).filter((p) => p.id !== me.id && deptOf(p))
+    .sort((a, b) => pins.has(dmWith[b.id]?.id) - pins.has(dmWith[a.id]?.id) || (unread[dmWith[b.id]?.id] || 0) - (unread[dmWith[a.id]?.id] || 0) || score(dmWith[b.id]) - score(dmWith[a.id]) || !!dmWith[b.id] - !!dmWith[a.id] || a.name.localeCompare(b.name, 'ko'))
 
   const RoomBtn = ({ r, icon }) => {
     let ic = icon
@@ -85,7 +108,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
           : pt.rework ? <span className="st bad">보완 요청</span> : null
     }
     return (
-      <div className={`task ${t.done ? 'done' : ''} ${lv ? 'lv-' + lv : ''}`}>
+      <div className={`task ${t.done ? 'done' : ''} ${lv ? 'lv-' + lv : ''}`} onDoubleClick={() => t.created_by === me.id && !t.done && onEditTask?.(t)}>
         <span className="tbody">
           <span className="tt">{pt.urgent && !t.done && <em className="tag-urgent">긴급</em>}{pt.title}</span>
           {pt.memo && <small>{pt.memo}</small>}
@@ -100,6 +123,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
             </>}
           </span>
         </span>
+        {t.created_by === me.id && !t.done && onEditTask && <button className="x ed" aria-label="업무 수정" title="수정" onClick={() => onEditTask(t)}>✎</button>}
         {(t.created_by === me.id) && <button className="x" aria-label="업무 삭제" onClick={() => onDelTask(t.id)}>×</button>}
       </div>
     )
@@ -143,8 +167,13 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
       {!project.length && <p className="empty">+ 를 눌러 방을 만들어 보세요</p>}
 
       <h2>1:1 대화 <button onClick={onNewDm} aria-label="1:1 대화 시작">+</button></h2>
-      {dms.map((r) => <RoomBtn key={r.id} r={r} icon={<UserIcon />} />)}
-      {!dms.length && <p className="empty">+ 를 눌러 대화를 시작하세요</p>}
+      {dmPeople.map((p) => dmWith[p.id]
+        ? <RoomBtn key={p.id} r={dmWith[p.id]} icon={<UserIcon />} />
+        : <button key={p.id} className="nav dmnew" onClick={() => onDmWith?.(p.id)} title={`${p.name}님과 1:1 대화 시작`}>
+            <Avatar p={p} small online={online.has(p.id)} /><span className="nm">{p.name}</span><small>{deptOf(p)?.name}</small>
+          </button>)}
+      {dmRooms.filter((r) => !dmPeople.some((p) => dmWith[p.id] === r)).map((r) => <RoomBtn key={r.id} r={r} icon={<UserIcon />} />)}
+      {!dmPeople.length && !dmRooms.length && <p className="empty">+ 를 눌러 대화를 시작하세요</p>}
 
       <h2>접속 중 {onlineList.length}명</h2>
       <div className="online">
@@ -160,7 +189,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
         ))}
       </div>
 
-      <h2>내 업무 <button onClick={onAddTask} aria-label="업무 추가">+</button></h2>
+      <h2>내 업무 <span className="h2b">{onOrder && <button className="ord" onClick={onOrder} title="발주 등록: 현장·품목·수량을 적고 담당자에게 업무로 줘요">발주</button>}<button onClick={onAddTask} aria-label="업무 추가">+</button></span></h2>
       {mine.length ? mine.map((t) => <Task key={t.id} t={t} who={t.created_by !== me.id ? `${profiles[t.created_by]?.name ?? ''} 지시` : ''} />)
         : <p className="empty">맡은 업무가 없어요</p>}
       {given.length > 0 && <>
