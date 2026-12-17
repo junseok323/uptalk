@@ -1,5 +1,5 @@
 // 화면 위쪽에 '프로그램 꿀팁'이 한 줄씩 흘러간다. × 를 누르면 7일 동안 숨김
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 
 export const MOBILE_TIPS = [
   '대화방에서 프로필을 길게 누르면 바로 전화를 걸 수 있어요~',
@@ -28,13 +28,23 @@ const KEY = 'qm-tips-hide'
 export default function TipTicker({ tips }) {
   const [i, setI] = useState(() => Math.floor(Math.random() * tips.length))
   const [hide, setHide] = useState(() => Date.now() < +(localStorage.getItem(KEY) || 0))
+  // 화면 폭과 글 길이에 맞춰 늘 같은 느린 속도(초당 40px)로 흐른다. 마우스를 올리면 멈춘다
+  const win = useRef(null)
+  const [dur, setDur] = useState(20)
+  const t = tips.length ? tips[i % tips.length] : ''
+  useLayoutEffect(() => {
+    const w = win.current
+    if (!w) return
+    const span = w.firstChild
+    const dist = (span?.scrollWidth || 0) + 0 // padding-left(창 폭) + 글 폭
+    setDur(Math.max(14, dist / 40))
+  }, [i, t, hide])
   if (hide || !tips.length) return null
-  const t = tips[i % tips.length]
   return (
     <div className="tipbar" role="note">
       <b>꿀팁</b>
-      <div className="tipwin">
-        <span key={i} style={{ animationDuration: `${Math.max(9, t.length * 0.32)}s` }} onAnimationEnd={() => setI((x) => x + 1)}>{t}</span>
+      <div className="tipwin" ref={win}>
+        <span key={i} style={{ animationDuration: `${dur}s` }} onAnimationEnd={() => setI((x) => x + 1)}>{t}</span>
       </div>
       <button type="button" aria-label="꿀팁 숨기기" onClick={() => { localStorage.setItem(KEY, String(Date.now() + 7 * 86400e3)); setHide(true) }}>×</button>
     </div>

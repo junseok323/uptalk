@@ -369,6 +369,7 @@
 .mob .tipbar{margin-bottom:8px;border-top:1px solid var(--line)}
 .row-room.fresh .rt small{color:var(--mute)}
 .mob .ib.txt{width:auto;padding:0 10px;font-size:14px;font-weight:700;color:var(--acc-ink,var(--acc))}
+.sheet .call{background:var(--acc)!important;color:var(--on-acc)!important;font-weight:700}
 
 /* 아이폰: 키보드 위까지만 화면을 쓴다 (platform.js 가 --vvh 를 넣는다). 키보드가 떠 있으면 아래 홈 막대 여백은 뺀다 */
 html.kb-open,html.kb-open body,html.kb-open #root{height:var(--vvh,100%)}
