@@ -714,3 +714,4 @@ dialog h3{font-size:16px;font-weight:700;letter-spacing:-.02em}
 .m:hover .tools,.m .tools:focus-within{pointer-events:auto}
 .m:not(.mine) .tools,.m.cont:not(.mine) .tools{left:54px;right:auto}
 .m.mine .tools,.m.mine.cont .tools{right:10px;left:auto}
+.phonerow{display:flex;gap:6px}.phonerow .f{flex:1}
