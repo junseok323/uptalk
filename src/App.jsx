@@ -19,6 +19,8 @@ import { EventDialog, CategoryDialog } from './EventDialog.jsx'
 import NoticeBoard, { ACK, pendingNotices, parseNotice, noticeTime, NoticePopup, repeatText } from './Notice.jsx'
 import { useTaskAlarms, AlarmBar, AcceptBar, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
 import { parseTask, dueLabel, withState } from './taskmeta.js'
+import { isMuted, toggleRoomPref, useRoomPrefs } from './roomprefs.js'
+import { flushSched } from './sched.js'
 
 export default function App() {
   const [session, setSession] = useState(undefined)
@@ -130,11 +132,14 @@ function Workspace({ me }) {
     // 이모지 반응 (003 이전 서버면 조용히 건너뜀)
     const ids = (data || []).map((x) => x.id)
     if (ids.length) {
+      const t0 = Date.now() // 불러오는 사이에 누른 반응(투표 등)은 지우지 않는다
       const r = await supabase.from('message_reactions').select('message_id,user_id,emoji').in('message_id', ids)
       if (r.data) setReactions((all) => {
         const n = { ...all }
+        const fresh = ids.flatMap((id) => (all[id] || []).filter((x) => x._t > t0))
         for (const id of ids) delete n[id]
         for (const x of r.data) (n[x.message_id] ||= []).push(x)
+        for (const x of fresh) if (!n[x.message_id]?.some((y) => y.user_id === x.user_id && y.emoji === x.emoji)) (n[x.message_id] ||= []).push(x)
         return n
       })
     }
@@ -170,6 +175,7 @@ function Workspace({ me }) {
         // 휴대폰 앱은 카톡처럼 모든 방의 새 메시지를 알린다. PC 는 1:1·프로젝트·공지와 나를 부른 메시지만
         if (!isAndroid && !(room && ['dm', 'project', 'notice'].includes(room.type)) && !mentioned && !repliedToMe) return
         if (room?.type === 'notice' && desktop?.showNotice) return // 공지는 [읽음] 창으로 따로 띄운다
+        if (isMuted(m.room_id) && !mentioned && room?.type !== 'notice') return // 알림 끈 방 (나를 부른 메시지는 알린다)
         const p = profiles[m.user_id]
         const d = deptOf(p)
         const where = room?.type === 'dm' ? '' : room?.type === 'notice' ? ` · [공지] ${room.name}` : ` · ${room?.name ?? ''}`
@@ -325,11 +331,20 @@ function Workspace({ me }) {
   }, [])
 
   // ---------- 쓰기 ----------
+  // 예약 메시지: 시간이 되면 보낸다 (따로 띄운 창은 빼고 메인 창에서만)
+  useEffect(() => {
+    if (SOLO || mobile) return // 휴대폰 화면은 mobile/extras.jsx 의 useScheduler 가 같은 목록을 보낸다
+    const run = () => flushSched(me.id, async (it) => !(await supabase.from('messages').insert({ room_id: it.room_id, user_id: me.id, body: it.body })).error)
+    run()
+    const i = setInterval(run, 15000)
+    return () => clearInterval(i)
+  }, [me.id, mobile])
+  const roomPrefs = useRoomPrefs()
   const send = async (fields) => fail((await supabase.from('messages').insert({ room_id: roomId, user_id: me.id, ...fields })).error)
   const editMsg = async (id, body) => fail((await supabase.from('messages').update({ body, edited_at: new Date().toISOString() }).eq('id', id)).error)
   const react = async (mid, emoji) => {
     const has = (reactions[mid] || []).some((x) => x.user_id === me.id && x.emoji === emoji)
-    setReactions((all) => ({ ...all, [mid]: has ? (all[mid] || []).filter((x) => !(x.user_id === me.id && x.emoji === emoji)) : [...(all[mid] || []), { message_id: mid, user_id: me.id, emoji }] }))
+    setReactions((all) => ({ ...all, [mid]: has ? (all[mid] || []).filter((x) => !(x.user_id === me.id && x.emoji === emoji)) : [...(all[mid] || []), { message_id: mid, user_id: me.id, emoji, _t: Date.now() }] }))
     const r = has
       ? await supabase.from('message_reactions').delete().eq('message_id', mid).eq('user_id', me.id).eq('emoji', emoji)
       : await supabase.from('message_reactions').insert({ message_id: mid, user_id: me.id, emoji })
@@ -496,7 +511,10 @@ function Workspace({ me }) {
     onEdit: () => setDialog({ type: 'edit' }),
     onLeave: () => setDialog({ type: 'confirm', title: '방 나가기', text: '이 방에서 나갈까요? 다시 들어오려면 초대를 받아야 해요.', ok: '나가기', run: leave }),
     onDeleteRoom: () => setDialog({ type: 'confirm', title: '방 삭제', text: '방과 모든 대화가 삭제돼요. 되돌릴 수 없어요.', ok: '삭제', run: deleteRoom }),
-    onUnpin: () => pin(null)
+    onUnpin: () => pin(null),
+    pinned: roomPrefs.pins.has(room.id), muted: roomPrefs.mutes.has(room.id),
+    onTogglePin: () => toggleRoomPref('pin', room.id), onToggleMute: () => toggleRoomPref('mute', room.id),
+    reactions
   }
   const dialogs = (
     <>
@@ -575,7 +593,7 @@ function Workspace({ me }) {
               members={roomMembers} memberCount={memberCount} canPost={canPost} canManage={canManage}
               onMenu={() => {}} onPanel={() => {}}
               onSend={send} onEdit={editMsg} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions}
-              onEvent={() => setDialog({ type: 'event' })}
+              onEvent={(draft) => setDialog({ type: 'event', draft })}
               onOpenEvent={() => {}}
               onNudge={(to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '')}
             />
@@ -630,7 +648,7 @@ function Workspace({ me }) {
             members={roomMembers} memberCount={memberCount} canPost={canPost} canManage={canManage}
             onMenu={() => setMenuOpen(true)} onPanel={() => setPanel((x) => !x)}
             onSend={send} onEdit={editMsg} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions}
-            onEvent={() => setDialog({ type: 'event' })}
+            onEvent={(draft) => setDialog({ type: 'event', draft })}
             onOpenEvent={(d) => { setCalSel(d); setView('cal') }}
             onNudge={(to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '')}
             onPopout={desktop?.popout ? () => desktop.popout(room.id) : null}

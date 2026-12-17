@@ -8,6 +8,7 @@ import { parseTask, urgency, dueLabel } from './taskmeta.js'
 import { deptOf } from './config.js'
 import { useEffect, useState } from 'react'
 import mark from './qm-mark-white.png'
+import { useRoomPrefs, toggleRoomPref } from './roomprefs.js'
 
 export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev }) {
   const T = today()
@@ -30,6 +31,16 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
 
   const onlineList = Object.values(profiles).filter((p) => online.has(p.id) && deptOf(p))
     .sort((a, b) => (a.id === me.id) - (b.id === me.id) || a.name.localeCompare(b.name, 'ko'))
+  // 방 고정(맨 위로)·알림 끄기. 방 이름을 오른쪽 클릭해서 바꾼다
+  const { pins, mutes } = useRoomPrefs()
+  const [rmenu, setRmenu] = useState(null) // {id, x, y}
+  useEffect(() => {
+    if (!rmenu) return
+    const off = () => setRmenu(null)
+    window.addEventListener('click', off); window.addEventListener('keydown', off)
+    return () => { window.removeEventListener('click', off); window.removeEventListener('keydown', off) }
+  }, [rmenu])
+  rooms = [...rooms].sort((a, b) => pins.has(b.id) - pins.has(a.id))
   const notice = rooms.filter((r) => r.type === 'notice')
   const teams = rooms.filter((r) => teamOf(r))
   const project = rooms.filter((r) => (r.type === 'project' || r.type === 'open') && !teamOf(r) && r.name !== REQUEST_ROOM) // 업데이트 요청은 맨 위 버튼으로만
@@ -42,9 +53,13 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
       ic = <Avatar p={profiles[other?.user_id]} small online={online.has(other?.user_id)} />
     }
     return (
-      <button className={`nav ${view === 'chat' && roomId === r.id ? 'on' : ''}`} onClick={() => go('chat', r.id)}
+      <button className={`nav ${view === 'chat' && roomId === r.id ? 'on' : ''} ${mutes.has(r.id) ? 'muted' : ''}`} onClick={() => go('chat', r.id)}
+        onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setRmenu({ id: r.id, x: e.clientX, y: e.clientY }) }}
         onDoubleClick={() => onPopout?.(r.id)} title={(r.description ? r.description + ' · ' : '') + (onPopout ? '더블클릭하면 따로 띄워요' : '')}>
-        {ic}<span className="nm">{roomName(r)}</span>{unread[r.id] > 0 && <span className="n">{unread[r.id] > 99 ? '99+' : unread[r.id]}</span>}
+        {ic}<span className="nm">{roomName(r)}</span>
+        {pins.has(r.id) && <span className="rflag" title="맨 위에 고정한 방">📌</span>}
+        {mutes.has(r.id) && <span className="rflag" title="알림 끈 방">🔕</span>}
+        {unread[r.id] > 0 && <span className={`n ${mutes.has(r.id) ? 'soft' : ''}`}>{unread[r.id] > 99 ? '99+' : unread[r.id]}</span>}
       </button>
     )
   }
@@ -136,6 +151,14 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
           {menu.id !== me.id && <button role="menuitem" onClick={() => { onCall(menu.id); setMenu(null) }}>부르기</button>}
           <button role="menuitem" onClick={() => { onAssign(menu.id); setMenu(null) }}>{menu.id === me.id ? '내 업무 추가' : '업무 지시하기'}</button>
           {menu.id !== me.id && <button role="menuitem" onClick={() => { onDmWith(menu.id); setMenu(null) }}>1:1 대화</button>}
+        </div>
+      )}
+      {rmenu && (
+        <div className="ctx" role="menu" style={{ left: Math.min(rmenu.x, window.innerWidth - 200), top: Math.min(rmenu.y, window.innerHeight - 150) }} onClick={(e) => e.stopPropagation()}>
+          <div className="ctxh">{(() => { const r = rooms.find((x) => x.id === rmenu.id); return r ? roomName(r) : '' })()}</div>
+          <button role="menuitem" onClick={() => { toggleRoomPref('pin', rmenu.id); setRmenu(null) }}>{pins.has(rmenu.id) ? '고정 풀기' : '맨 위에 고정'}</button>
+          <button role="menuitem" onClick={() => { toggleRoomPref('mute', rmenu.id); setRmenu(null) }}>{mutes.has(rmenu.id) ? '알림 켜기' : '알림 끄기'}</button>
+          {onPopout && <button role="menuitem" onClick={() => { onPopout(rmenu.id); setRmenu(null) }}>따로 띄우기</button>}
         </div>
       )}
       <div className="me">
