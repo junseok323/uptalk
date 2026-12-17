@@ -1,0 +1,44 @@
+name: 아이폰·브라우저용 웹앱 올리기
+
+# main 의 화면 코드가 바뀌면 GitHub Pages(https://junseok323.github.io/uptalk/)에 새 화면을 올린다.
+# 아이폰 직원은 사파리로 이 주소를 열어 "홈 화면에 추가" 해서 쓴다. 앱으로 돌아올 때 새 화면으로 바뀐다.
+on:
+  push:
+    branches: [main]
+    paths: ['package.json', 'index.html', 'vite.config.js', 'src/**', 'public/**', '.github/workflows/web.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: 화면 빌드
+        run: |
+          # 화면 자동 업데이트 순서 번호 = 커밋 시각 (안드로이드와 같은 방식)
+          export UI_BUILD=$(git log -1 --format=%ct)
+          npm ci
+          npx vite build
+          echo "{\"build\":$UI_BUILD}" > dist/version.json
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deploy
+        uses: actions/deploy-pages@v4

@@ -6,8 +6,34 @@ import { Browser } from '@capacitor/browser'
 import { desktop } from './util.js'
 
 export const isAndroid = Capacitor.getPlatform() === 'android'
+// 아이폰·아이패드 (아이패드 사파리는 맥처럼 보이므로 터치 여부로 가린다)
+export const isIOS = !isAndroid && typeof navigator !== 'undefined' &&
+  (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
+// 홈 화면에 추가해서 앱처럼 연 웹앱
+export const isStandalone = typeof window !== 'undefined' &&
+  (window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true)
+// 설치 프로그램 없이 브라우저에서 연 큐엠톡 (아이폰 웹앱 포함)
+export const isWebApp = !isAndroid && !desktop && typeof location !== 'undefined' && location.protocol === 'https:'
+
+// 웹앱: 서비스 워커(오프라인 화면, 알림)
+export const swReady = isWebApp && 'serviceWorker' in navigator
+  ? navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).catch(() => null)
+  : Promise.resolve(null)
+// 웹 알림 권한: 'granted' | 'denied' | 'default' | null(지원 안 함. 아이폰은 홈 화면에 추가한 앱에서만 된다)
+export const webNotifyState = () => (isWebApp && typeof Notification !== 'undefined' ? Notification.permission : null)
+export const askWebNotify = () => (webNotifyState() ? Notification.requestPermission().catch(() => 'denied') : Promise.resolve(null))
 export const REPO = 'junseok323/uptalk'
 // 안드로이드 앱은 고정 프리릴리스 'android' 에 올린다 (PC 자동 업데이트의 '최신 릴리스'와 섞이지 않게)
+// 아이폰·브라우저용 웹앱 주소 (GitHub Pages, .github/workflows/web.yml)
+export const WEB_URL = 'https://junseok323.github.io/uptalk/'
+// 웹앱: 새 화면이 올라왔는지 (version.json 의 build 가 내 것보다 크면 true). 확인 못 하면 null
+export async function checkWebUpdate() {
+  try {
+    const r = await fetch('./version.json', { cache: 'no-store' })
+    if (!r.ok) return null
+    return (await r.json()).build > __UI_BUILD__
+  } catch { return null }
+}
 export const APK_URL = `https://github.com/${REPO}/releases/download/android/uptalk.apk`
 
 // 카톡처럼 보이는 메시지 알림 (android/.../QmNotifyPlugin.java)
@@ -48,7 +74,12 @@ export async function notify(n) {
     if (n.roomId && JSON.parse(localStorage.getItem('qm-room-mute') || '[]').includes(n.roomId) && !String(n.body || '').includes('(나를 언급)')) return
   } catch {}
   if (desktop) return desktop.notify(n)
-  if (!isAndroid) return
+  if (!isAndroid) {
+    // 웹앱(아이폰 홈 화면 앱 등): 알림을 허용했으면 화면을 안 보고 있을 때 알린다
+    if (webNotifyState() !== 'granted' || document.visibilityState === 'visible') return
+    const reg = await swReady
+    return reg?.showNotification(String(n.title || '큐엠톡').slice(0, 80), { body: String(n.body || '').slice(0, 200), tag: n.roomId ? `room-${n.roomId}` : undefined, icon: './icon-192.png' }).catch(() => {})
+  }
   if (!(await askNotifyPermission())) return
   if (QmNotify) {
     return QmNotify.show({

@@ -10,7 +10,7 @@ import RoomPanel from './RoomPanel.jsx'
 import { teamOf, TaskDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog } from './Dialogs.jsx'
 import UpdateBar from './UpdateBar.jsx'
 import Mobile, { useMobile } from './mobile/Mobile.jsx'
-import { notify, onScreen, isAndroid, clearRoomNotify, onNotifyAction } from './platform.js'
+import { notify, onScreen, isAndroid, isIOS, clearRoomNotify, onNotifyAction } from './platform.js'
 import TopBar, { WindowButton } from './TopBar.jsx'
 import WhatsNew from './WhatsNew.jsx'
 import { UI_VERSION } from './changelog.js'
@@ -168,7 +168,7 @@ function Workspace({ me }) {
         const mentioned = myName && m.body?.includes('@' + myName)
         const repliedToMe = m.reply_to && Object.values(live.current.msgs || {}).flat().some((x) => x.id === m.reply_to && x.user_id === me.id)
         // 휴대폰 앱은 카톡처럼 모든 방의 새 메시지를 알린다. PC 는 1:1·프로젝트·공지와 나를 부른 메시지만
-        if (!isAndroid && !(room && ['dm', 'project', 'notice'].includes(room.type)) && !mentioned && !repliedToMe) return
+        if (!isAndroid && !isIOS && !(room && ['dm', 'project', 'notice'].includes(room.type)) && !mentioned && !repliedToMe) return
         if (room?.type === 'notice' && desktop?.showNotice) return // 공지는 [읽음] 창으로 따로 띄운다
         const p = profiles[m.user_id]
         const d = deptOf(p)
@@ -272,7 +272,7 @@ function Workspace({ me }) {
       c.on('presence', { event: 'sync' }, sync)
         .subscribe((s) => {
           if (c !== ch) return // 예전 연결의 알림은 무시
-          if (s === 'SUBSCRIBED') c.track({ user_id: me.id, at: new Date().toISOString(), dev: isAndroid ? 'm' : 'pc' })
+          if (s === 'SUBSCRIBED') c.track({ user_id: me.id, at: new Date().toISOString(), dev: isAndroid || isIOS ? 'm' : 'pc' })
           if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED') { clearTimeout(retry); retry = setTimeout(join, 5000) }
         })
     }
