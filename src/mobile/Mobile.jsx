@@ -22,7 +22,7 @@ import { shrinkImage, getLocation, locBody, parseLoc, startRecording } from './m
 import { ShareSheet } from './share.jsx'
 import TipTicker, { MOBILE_TIPS } from '../Tips.jsx'
 import { HIDE } from '../Chat.jsx'
-import { PersonSheet, PhoneSheet, personPress, phoneOf, openPerson } from './person.jsx'
+import { PersonSheet, PhoneSheet, personPress, phoneOf, openPerson, GuardSheet } from './person.jsx'
 import { parsePoll, PollCard, PollSheet, ReadersSheet, SchedSheet, addSched, delSched, useSchedList, useScheduler, schedLabel, useRoomPrefs } from './extras.jsx'
 import { parseWhen } from './parsewhen.js'
 import { dutyOn } from '../duty.js'
@@ -350,7 +350,7 @@ function RoomList({ me, rooms: allRooms, members, unread, profiles, last, roomNa
         })}
       </div>
       {opt && (
-        <div className="sheet-bg" onClick={() => setOpt(null)}>
+        <GuardSheet key={opt.id} onClose={() => setOpt(null)}>
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
             <h3 className="sh-t">{roomName(opt)}</h3>
             {opt.type === 'dm' && (() => {
@@ -365,7 +365,7 @@ function RoomList({ me, rooms: allRooms, members, unread, profiles, last, roomNa
             <button onClick={() => { toggleMute(opt.id); setOpt(null) }}>{mute.has(opt.id) ? '알림 켜기' : '알림 끄기 (나를 부르면 알림)'}</button>
             <button onClick={() => setOpt(null)}>닫기</button>
           </div>
-        </div>
+        </GuardSheet>
       )}
     </>
   )
@@ -743,7 +743,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
       )}
 
       {menu && (
-        <div className="sheet-bg" onClick={() => setMenu(null)}>
+        <GuardSheet key={menu.id} onClose={() => setMenu(null)}>
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
             <div className="sh-rx">{REACTS.map((e) => <button key={e} onClick={() => { actions.react(menu.id, e); setMenu(null) }}>{e}</button>)}</div>
             {canPost && <button onClick={() => { setReply(menu); setMenu(null); ta.current?.focus() }}>답장</button>}
@@ -765,7 +765,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
             {(menu.user_id === me.id || canManage) && <button className="danger" onClick={() => { if (confirm('모두의 화면에서 지울까요?')) { actions.delMsg(menu.id); setMenu(null) } }}>모두에게서 삭제</button>}
             <button onClick={() => setMenu(null)}>닫기</button>
           </div>
-        </div>
+        </GuardSheet>
       )}
       {editing && (
         <div className="sheet-bg" onClick={() => setEditing(null)}>
