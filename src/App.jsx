@@ -14,7 +14,7 @@ import { notify, onScreen, isAndroid, clearRoomNotify, onNotifyAction } from './
 import TopBar, { WindowButton } from './TopBar.jsx'
 import WhatsNew from './WhatsNew.jsx'
 import { UI_VERSION } from './changelog.js'
-import ProfileDialog from './ProfileDialog.jsx'
+import ProfileDialog, { PhoneAsk } from './ProfileDialog.jsx'
 import { EventDialog, CategoryDialog } from './EventDialog.jsx'
 import GcalDialog from './GcalDialog.jsx'
 import { useGcal } from './gcal.js'
@@ -73,6 +73,10 @@ function Workspace({ me }) {
   const fail = (e) => { if (e) setError(e.message || String(e)) }
 
   const myProfile = profiles[me.id]
+  // 전화번호가 비어 있는 직원에게 한 번 묻는다 (서버에 phone 칸이 있을 때만, [나중에]는 3일 동안 안 물음)
+  const [phoneAsked, setPhoneAsked] = useState(false)
+  const askPhone = !SOLO && !phoneAsked && myProfile && 'phone' in myProfile && !myProfile.phone && deptOf(myProfile)
+    && Date.now() - Number((() => { try { return localStorage.getItem('qm-phone-later') } catch { return 0 } })() || 0) > 3 * 86400000
   const isManager = deptOf(myProfile)?.name === '경영지원부'
 
   // 1:1 방 이름은 상대방 이름
@@ -558,6 +562,7 @@ function Workspace({ me }) {
       {dialog?.type === 'dm' && <DmDialog me={me} profiles={profiles} onClose={close} onSave={openDm} />}
       {dialog?.type === 'invite' && <InviteDialog profiles={profiles} exclude={roomMembers.map((m) => m.user_id)} onClose={close} onSave={invite} />}
       {dialog?.type === 'edit' && room && <EditRoomDialog room={room} onClose={close} onSave={editRoom} />}
+      {askPhone && !dialog && <PhoneAsk me={me} onClose={() => setPhoneAsked(true)} onSaved={loadProfiles} />}
       {dialog?.type === 'profile' && <ProfileDialog me={me} profile={myProfile} onClose={close} onSaved={loadProfiles} />}
       {dialog?.type === 'call' && <CallDialog to={dialog.to} profiles={profiles} onClose={close} onCall={calls.call} />}
       {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
