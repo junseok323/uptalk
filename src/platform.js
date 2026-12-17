@@ -130,7 +130,7 @@ export const newer = (a, b) => {
   return false
 }
 
-export const openUrl = (url) => (isNative ? Browser.open({ url }) : window.open(url, '_blank'))
+export const openUrl = (url) => (isNative && /^(tel|mailto|sms):/.test(url) ? (window.location.href = url) : isNative ? Browser.open({ url }) : window.open(url, '_blank'))
 
 export { CapApp }
 
@@ -170,7 +170,7 @@ const QmShareP = isAndroid ? registerPlugin('QmShare') : null
 //   native-<N>.txt                   : 올라간 APK 의 네이티브 단계. 내 것보다 높으면 APK 를 받아 설치 창을 띄운다
 const QmUpdate = isAndroid ? registerPlugin('QmUpdate') : null
 export const canAutoUpdate = !!QmUpdate
-let fetched = 0, apkAsked = false, uiPending = false
+let fetched = 0, apkAsked = '', uiPending = false
 export async function autoUpdate({ onApk } = {}) {
   if (!QmUpdate) return null
   const info = await QmUpdate.info().catch(() => null)
@@ -179,9 +179,11 @@ export async function autoUpdate({ onApk } = {}) {
   if (!r?.ok) return null
   const assets = (await r.json()).assets || []
   const apkN = Math.max(0, ...assets.map((a) => +(a.name.match(/^native-(\d+)\.txt$/)?.[1] || 0)))
-  if (apkN > info.native) {
+  if (apkN > info.native && !info.play) { // 플레이에서 깐 앱은 플레이 스토어가 업데이트한다
     // 앱 본체가 바뀜: APK 를 받아 설치 창 (켤 때마다 한 번)
-    if (!apkAsked) { apkAsked = true; onApk?.() }
+    // 같은 새 버전은 1시간에 한 번만 설치 창 (창을 닫아 버려도 나중에 다시 뜬다)
+    const key = apkN + ':' + Math.floor(Date.now() / 3600e3)
+    if (apkAsked !== key) { apkAsked = key; onApk?.() }
     return 'apk'
   }
   const have = Math.max(info.uiBuild || 0, __UI_BUILD__, fetched)
@@ -195,6 +197,7 @@ export async function autoUpdate({ onApk } = {}) {
 // 받아 둔 새 화면으로 바꾼다 (화면이 새로고침된다. 앱이 뒤로 갔을 때 부른다)
 export const applyUi = () => { if (uiPending) { uiPending = false; return QmUpdate?.apply() } }
 export const uiReady = () => QmUpdate?.ready().catch(() => {})
+export const nativeLevel = () => (QmUpdate ? QmUpdate.info().then((i) => i?.native || 0).catch(() => 0) : Promise.resolve(0))
 export const installApk = () => QmUpdate?.installApk({ url: APK_URL })
 
 // 다른 앱에서 '공유 → 큐엠톡' (android/.../QmSharePlugin.java). fn({ text, files: File[] })
@@ -217,6 +220,29 @@ export function onShare(fn) {
   take()
   const h = QmShare.addListener('shared', take)
   return () => h.then((x) => x.remove())
+}
+
+// 클립보드 읽기 (폰): { text } 또는 { file } (캡처한 사진). 못 읽으면 {}
+const QmClip = isAndroid ? registerPlugin('QmClip') : null
+export async function readClip() {
+  try {
+    if (QmClip) {
+      const r = await QmClip.read()
+      if (r?.path) {
+        const blob = await (await fetch(Capacitor.convertFileSrc(r.path))).blob()
+        return { file: new File([blob], r.name || '붙여넣은 사진.png', { type: r.type || blob.type }) }
+      }
+      return r?.text ? { text: r.text } : {}
+    }
+    if (navigator.clipboard?.read) {
+      for (const it of await navigator.clipboard.read()) {
+        const t = it.types.find((x) => x.startsWith('image/'))
+        if (t) return { file: new File([await it.getType(t)], '붙여넣은 사진.png', { type: t }) }
+      }
+    }
+    const text = await navigator.clipboard?.readText?.()
+    return text ? { text } : {}
+  } catch { return {} }
 }
 
 // 아이폰(앱·사파리): 키보드가 올라오면 화면 높이를 키보드 위까지로 줄여 입력창이 가려지지 않게 한다

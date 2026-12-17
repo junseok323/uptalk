@@ -11,15 +11,21 @@ import { parseTask, urgency, dueLabel } from '../taskmeta.js'
 import { useTheme } from '../theme.js'
 import { WD, addDays, ds, fmt, hm, pd, today } from '../util.js'
 import { deptOf } from '../config.js'
+import { AdminTag } from '../AdminDialog.jsx'
 import { HOLIDAYS, holidayOf, dayKind } from '../holidays.js'
-import { APK_URL, WEB_URL, IOS_URL, isNative, isIOSApp, isIOS, isStandalone, isWebApp, webNotifyState, askWebNotify, checkWebUpdate, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl, widget, onAppLink, canAutoUpdate, autoUpdate, applyUi, uiReady, installApk, onShare } from '../platform.js'
+import { IcAlbum, IcCamera, IcFile, IcPlace, IcMic, IcCal, IcPoll, IcClock } from './icons.jsx'
+import { APK_URL, WEB_URL, IOS_URL, isNative, isIOSApp, isIOS, isStandalone, isWebApp, webNotifyState, askWebNotify, checkWebUpdate, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl, widget, onAppLink, canAutoUpdate, autoUpdate, applyUi, uiReady, installApk, onShare, nativeLevel, readClip } from '../platform.js'
 import { SystemBars, SystemBarsStyle } from '@capacitor/core'
 import mark from '../qm-mark.png'
 import { REQUEST_ROOM } from '../TopBar.jsx'
 import { shrinkImage, getLocation, locBody, parseLoc, startRecording } from './media.js'
 import { ShareSheet } from './share.jsx'
+import TipTicker, { MOBILE_TIPS } from '../Tips.jsx'
+import { HIDE } from '../Chat.jsx'
+import { PersonSheet, PhoneSheet, personPress, phoneOf } from './person.jsx'
 import { parsePoll, PollCard, PollSheet, ReadersSheet, SchedSheet, addSched, delSched, useSchedList, useScheduler, schedLabel, useRoomPrefs } from './extras.jsx'
 import { parseWhen } from './parsewhen.js'
+import { dutyOn } from '../duty.js'
 import './mobile.css'
 
 const mq = typeof window !== 'undefined' ? window.matchMedia('(max-width: 640px)') : null
@@ -150,7 +156,7 @@ export default function Mobile(p) {
   // 홈 화면 위젯: 앞으로 2주 일정과 내 업무를 넘겨 준다
   const widgetData = isAndroid && JSON.stringify({
     me: p.profiles[me.id]?.name || '',
-    events: p.events.filter((e) => (e.end_date || e.date) >= today()).map((e) => ({
+    events: (p.calEvents || p.events).filter((e) => (e.end_date || e.date) >= today()).map((e) => ({
       d: e.date, e: e.end_date || e.date, t: e.time ? e.time.slice(0, 5) : '', title: e.title, m: (e.attendees || []).includes(me.id) ? 1 : 0,
       c: p.cats?.find((c) => c.id === e.category_id)?.color || e.color || '#FFC000'
     })).concat(Object.entries(HOLIDAYS).filter(([d]) => d >= today()).slice(0, 12).map(([d, name]) => ({ d, e: d, t: '', title: name, c: '#e5534b', h: 1 }))),
@@ -223,16 +229,16 @@ export default function Mobile(p) {
     // 펼친 폴드: 왼쪽 목록, 오른쪽 대화방
     screen = (
       <div className="msplit">
-        <div className="mleft"><RoomList {...p} last={last} onOpen={openRoom} only={only} setOnly={setOnly} active={inRoom ? roomId : null} /></div>
+        <div className="mleft"><RoomList {...p} last={last} onOpen={openRoom} only={only} setOnly={setOnly} onDm={async (id) => { await p.actions.openDm(id); setTab('chat'); setInRoom(true) }} active={inRoom ? roomId : null} /></div>
         <div className="mright">{inRoom && roomScreen ? <div className="mroom" key={room.id}>{roomScreen}</div> : <div className="mpick"><img src={mark} alt="" /><p>왼쪽에서 대화방을 골라 주세요</p></div>}</div>
       </div>
     )
   } else if (tab === 'chat' && inRoom && roomScreen) {
     screen = roomScreen
   } else if (tab === 'chat') {
-    screen = <RoomList {...p} last={last} onOpen={openRoom} only={only} setOnly={setOnly} />
+    screen = <RoomList {...p} last={last} onOpen={openRoom} only={only} setOnly={setOnly} onDm={async (id) => { await p.actions.openDm(id); setTab('chat'); setInRoom(true) }} />
   } else if (tab === 'cal') {
-    screen = <Cal {...p} />
+    screen = <Cal {...p} events={p.calEvents || p.events} />
   } else if (tab === 'tasks') {
     screen = <Tasks {...p} />
   } else {
@@ -271,6 +277,7 @@ export default function Mobile(p) {
         </nav>
       )}
       {panel && inRoom && panelProps && <div className="mpanel"><RoomPanel {...panelProps} /></div>}
+      <PersonSheet me={me} profiles={p.profiles} onlineSet={p.online} onDm={async (id) => { await p.actions.openDm(id); setTab('chat'); setInRoom(true) }} />
     </div>
   )
 }
@@ -288,7 +295,7 @@ function Top({ title, sub, children, onBack }) {
 function RoomIcon({ r, me, members, profiles, online }) {
   if (r.type === 'dm') {
     const other = (members[r.id] || []).find((m) => m.user_id !== me.id)
-    return <span className="rav dm"><Avatar p={profiles[other?.user_id]} online={online?.has(other?.user_id)} /></span>
+    return <span className="rav dm" {...(other ? personPress(other.user_id) : {})}><Avatar p={profiles[other?.user_id]} online={online?.has(other?.user_id)} /></span>
   }
   if (r.type === 'notice') return <span className="rav notice"><MegaIcon /></span>
   return <span className={`rav ${teamOf(r) ? 'team' : r.type}`}>{r.name[0]}</span>
@@ -296,7 +303,7 @@ function RoomIcon({ r, me, members, profiles, online }) {
 
 const GROUPS = [['notice', '공지'], ['team', '팀'], ['room', '채팅방'], ['dm', '1:1 대화']]
 
-function RoomList({ me, rooms: allRooms, members, unread, profiles, last, roomName, onOpen, setDialog, isManager, online, active, only, setOnly }) {
+function RoomList({ me, rooms: allRooms, members, unread, profiles, last, roomName, onOpen, setDialog, isManager, online, active, only, setOnly, onDm }) {
   const { pin, mute, togglePin, toggleMute } = useRoomPrefs()
   const [opt, setOpt] = useState(null) // 길게 누른 방
   const press = useRef(null)
@@ -310,6 +317,7 @@ function RoomList({ me, rooms: allRooms, members, unread, profiles, last, roomNa
         <button className="ib" aria-label="1:1 대화 시작" onClick={() => setDialog({ type: 'dm' })}><UserIcon /></button>
         <button className="ib" aria-label="채팅방 만들기" onClick={() => setDialog({ type: 'room', roomType: 'project' })}><PlusIcon /></button>
       </Top>
+      <TipTicker tips={MOBILE_TIPS} />
       <div className="rfil">
         <button className={only ? '' : 'on'} onClick={() => setOnly(false)}>전체</button>
         <button className={only ? 'on' : ''} onClick={() => setOnly(true)}>안읽음{nUnread > 0 && <i>{nUnread}</i>}</button>
@@ -318,7 +326,10 @@ function RoomList({ me, rooms: allRooms, members, unread, profiles, last, roomNa
         {!rooms.length && <p className="empty pad">{only ? '안 읽은 대화가 없어요.' : '채팅방이 없어요. 오른쪽 위 +로 만들어 보세요.'}</p>}
         {GROUPS.map(([g, label]) => {
           const list = rooms.filter((r) => groupOf(r) === g).sort((a, b) => (pin.has(b.id) - pin.has(a.id)) || recent(b).localeCompare(recent(a)))
-          if (!list.length) return null
+          // 1:1 대화: 아직 방이 없는 가입자(부서 있는 사람)도 아래에 보여 주고, 누르면 방을 만든다 (PC 와 같음)
+          const withRoom = new Set(allRooms.filter((r) => r.type === 'dm').flatMap((r) => (members[r.id] || []).map((m) => m.user_id)))
+          const fresh = g === 'dm' && !only && onDm ? Object.values(profiles).filter((x) => x.id !== me.id && deptOf(x) && !withRoom.has(x.id)).sort((a, b) => a.name.localeCompare(b.name, 'ko')) : []
+          if (!list.length && !fresh.length) return null
           return (
             <section key={g}>
               <h2 className="gh">{label}{g === 'notice' && isManager && <button onClick={() => setDialog({ type: 'room', roomType: 'notice' })}>+ 공지방</button>}</h2>
@@ -342,6 +353,12 @@ function RoomList({ me, rooms: allRooms, members, unread, profiles, last, roomNa
                   </button>
                 )
               })}
+              {fresh.map((x) => (
+                <button key={x.id} className="row-room fresh" onClick={() => onDm(x.id)}>
+                  <span className="rav dm" {...personPress(x.id)}><Avatar p={x} online={online?.has(x.id)} /></span>
+                  <span className="rt"><b>{x.name}</b><small>{deptOf(x)?.name} · 눌러서 대화 시작</small></span>
+                </button>
+              ))}
             </section>
           )
         })}
@@ -370,15 +387,20 @@ const MicIcon = () => (
 )
 
 function Body({ text, names, myName }) {
-  return text.split(/(https?:\/\/[^\s]+|@[^\s@]+)/g).map((x, i) => {
+  return text.split(/(https?:\/\/[^\s]+|www\.[^\s]+|[\w.+-]+@[\w-]+\.[\w.]+|0\d{1,2}-?\d{3,4}-?\d{4}|@[^\s@]+)/g).map((x, i) => {
+    if (!x) return null
     if (/^https?:\/\//.test(x)) return <a key={i} href={x} onClick={(e) => { e.preventDefault(); openUrl(x) }}>{x}</a>
+    if (/^www\./.test(x)) return <a key={i} href={'https://' + x} onClick={(e) => { e.preventDefault(); openUrl('https://' + x) }}>{x}</a>
+    if (/^[\w.+-]+@[\w-]+\.[\w.]+$/.test(x)) return <a key={i} href={'mailto:' + x} onClick={(e) => { e.preventDefault(); openUrl('mailto:' + x) }}>{x}</a>
+    if (/^0\d{1,2}-?\d{3,4}-?\d{4}$/.test(x)) return <a key={i} href={'tel:' + x.replace(/-/g, '')} onClick={(e) => { e.preventDefault(); openUrl('tel:' + x.replace(/-/g, '')) }}>{x}</a>
     if (x.startsWith('@') && names.has(x.slice(1))) return <span key={i} className={`mention ${x.slice(1) === myName ? 'tome' : ''}`}>{x}</span>
     return x
   })
 }
 
 function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMembers, memberCount, canPost, canManage, roomName, actions, setDialog, setPanel, onBack, onOpenEvent }) {
-  const all = msgs[room.id]
+  // '나에게서만 삭제'한 메시지(내가 단 HIDE 반응)는 빼고 본다 (PC 와 같음)
+  const all = msgs[room.id]?.filter((m) => !(reactions[m.id] || []).some((r) => r.emoji === HIDE && r.user_id === me.id))
   const [text, setText] = useState('')
   const [q, setQ] = useState(null) // null = 검색 안 함
   const [reply, setReply] = useState(null)
@@ -392,7 +414,15 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
   const [sched, setSched] = useState(null) // 예약 메시지 창 (null | 미리 쓴 글)
   const scheds = useSchedList(room.id)
   const [attach, setAttach] = useState(false) // + 메뉴 (앨범·카메라·파일·위치·음성)
+  const [pill, setPill] = useState(false) // 입력창 길게 누르면 '붙여넣기'
+  const [pasteImg, setPasteImg] = useState(null) // 붙여넣은 사진 미리보기 { file, url }
+  const [atEnd, setAtEnd] = useState(true)
+  const [fresh, setFresh] = useState(0) // 위로 올려 보는 동안 새로 온 메시지 수
+  const pressT = useRef(0)
+  const [zoom, setZoom] = useState(false) // 사진 두 번 누르면 확대
+  const tap = useRef(0)
   const [viewer, setViewer] = useState(null) // 크게 보는 사진
+  useEffect(() => setZoom(false), [viewer])
   const [rec, setRec] = useState(null) // 녹음 중 { r, started }
   const [, tickRec] = useState(0)
   const camIn = useRef(null), albumIn = useRef(null)
@@ -412,6 +442,34 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
   const toEnd = () => { if (box.current) box.current.scrollTop = box.current.scrollHeight }
   useEffect(() => { stick.current = true; toEnd() }, [room.id])
   useEffect(() => { if (stick.current && !k) toEnd() }, [list?.length, k])
+  // 위로 올려 보는 중에 새 메시지가 오면 '↓ 새 메시지 N' 버튼에 센다
+  const lastLen = useRef(0)
+  useEffect(() => {
+    const n = all?.length || 0
+    if (lastLen.current && n > lastLen.current && !stick.current) setFresh((x) => x + (n - lastLen.current))
+    lastLen.current = n
+  }, [all?.length])
+  useEffect(() => { setFresh(0); setAtEnd(true); lastLen.current = 0 }, [room.id])
+
+  // 붙여넣기: 글자는 커서 자리에, 사진은 미리보기 후 보내기
+  const pasteText = (t) => {
+    const el = ta.current
+    const a = el ? el.selectionStart : text.length, b = el ? el.selectionEnd : text.length
+    const v = text.slice(0, a) + t + text.slice(b)
+    setText(v)
+    requestAnimationFrame(() => { if (el) { el.focus(); el.selectionStart = el.selectionEnd = a + t.length; grow(el) } })
+  }
+  const showPaste = (file) => setPasteImg({ file, url: URL.createObjectURL(file) })
+  const doPaste = async () => {
+    setPill(false)
+    const r = await readClip()
+    if (r.file) showPaste(r.file)
+    else if (r.text) pasteText(r.text)
+    else flash('붙여넣을 내용이 없어요.')
+  }
+  const holdStart = () => { clearTimeout(pressT.current); pressT.current = setTimeout(() => setPill(true), 450) }
+  const holdEnd = () => clearTimeout(pressT.current)
+  useEffect(() => { if (!pill) return; const t = setTimeout(() => setPill(false), 4000); return () => clearTimeout(t) }, [pill])
   // 키보드가 올라와 화면이 줄어도 맨 아래 대화가 보이게
   useEffect(() => {
     const ro = new ResizeObserver(() => { if (stick.current) toEnd() })
@@ -528,7 +586,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
           {canManage && <button className="link" onClick={(e) => { e.stopPropagation(); actions.pin(null) }}>해제</button>}
         </div>
       )}
-      <div className={`scroll talk ${room.type === 'notice' ? 'notice' : ''}`} ref={box} onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80 }}>
+      <div className={`scroll talk ${room.type === 'notice' ? 'notice' : ''}`} ref={box} onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80; if (stick.current !== atEnd) setAtEnd(stick.current); if (stick.current && fresh) setFresh(0) }}>
         {!all && <p className="empty pad">불러오는 중…</p>}
         {all && !all.length && <p className="empty pad">{room.type === 'notice' ? '아직 공지가 없어요.' : '첫 메시지를 보내보세요.'}</p>}
         {list?.map((m, i) => {
@@ -542,14 +600,14 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
           const ev = m.event_id && events.find((e) => e.id === m.event_id)
           const n = showReads && mine ? unreadBy(m) : 0
           const isImg = m.file_url && m.file_type?.startsWith('image/')
-          const rx = (reactions[m.id] || []).filter((r) => !(parsePoll(m.body) && /^\d\uFE0F\u20E3$/.test(r.emoji)))
+          const rx = (reactions[m.id] || []).filter((r) => r.emoji !== HIDE && !(parsePoll(m.body) && /^\d\uFE0F\u20E3$/.test(r.emoji)))
           const grouped = [...new Set(rx.map((r) => r.emoji))].map((e) => ({ e, who: rx.filter((r) => r.emoji === e).map((r) => r.user_id) }))
           const tome = myName && m.body?.includes('@' + myName)
           return (
             <div key={m.id}>
               {sep}
               <div id={'mm' + m.id} className={`bub ${mine ? 'mine' : ''} ${cont ? 'cont' : ''} ${tome ? 'ment' : ''}`}>
-                {!mine && (cont ? <span className="avsp" /> : <Avatar p={pr} online={online?.has(m.user_id)} />)}
+                {!mine && (cont ? <span className="avsp" /> : <span className="avp" {...personPress(m.user_id)}><Avatar p={pr} online={online?.has(m.user_id)} /></span>)}
                 <div className="bw">
                   {!mine && !cont && <b className="nm">{pr?.name ?? '알 수 없음'}{deptOf(pr) && <small>{deptOf(pr).name}</small>}</b>}
                   <div className="bl" {...hold(m)}>
@@ -562,7 +620,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
                       {m.body && parsePoll(m.body) ? (
                         <PollCard m={m} poll={parsePoll(m.body)} me={me} reactions={reactions} profiles={profiles} onReact={actions.react} />
                       ) : m.body && (parseLoc(m.body) ? (
-                        <button className="mloc" onClick={() => openUrl(parseLoc(m.body).url)}><span className="pin">📍</span><span><b>위치 공유</b><small>눌러서 지도 보기</small></span></button>
+                        <button className="mloc" onClick={() => openUrl(parseLoc(m.body).url)}><span className="pin"><IcPlace /></span><span><b>위치 공유</b><small>눌러서 지도 보기</small></span></button>
                       ) : <p><Body text={m.body} names={names} myName={myName} /></p>)}
                       {m.file_url && m.file_type?.startsWith('audio/') && <audio className="maud" controls preload="none" src={m.file_url} />}
                       {isImg && <button className="mimg" onClick={() => setViewer(m)}><img src={m.file_url} alt={m.file_name} loading="lazy" /></button>}
@@ -589,6 +647,13 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
           )
         })}
       </div>
+      {!atEnd && (
+        <div className="mdown-wrap">
+          <button type="button" className={`mdown ${fresh ? 'new' : ''}`} onClick={() => { stick.current = true; box.current?.scrollTo({ top: box.current.scrollHeight, behavior: 'smooth' }); setFresh(0) }}>
+            {fresh ? <span>새 메시지 {fresh}</span> : null}<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+          </button>
+        </div>
+      )}
       {scheds.length > 0 && (
         <div className="msched">
           {scheds.map((x) => <div key={x.id}><span>⏰ {schedLabel(x)}</span><b>{x.body}</b><button aria-label="예약 취소" onClick={() => delSched(x.id)}>취소</button></div>)}
@@ -615,7 +680,14 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
               ref={ta} rows={1} value={text} placeholder="메시지 입력"
               onChange={onType}
               onFocus={() => { setEmoji(false); setTimeout(() => { stick.current = true; toEnd() }, 250) }}
+              onBlur={() => setTimeout(() => setPill(false), 200)}
+              onTouchStart={holdStart} onTouchMove={holdEnd} onTouchEnd={holdEnd}
+              onPaste={(e) => {
+                const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith('image/'))
+                if (f) { e.preventDefault(); showPaste(f) }
+              }}
             />
+            {pill && <button type="button" className="mpill" onMouseDown={(e) => e.preventDefault()} onClick={doPaste}>붙여넣기</button>}
             <button type="button" className={`ib ${emoji ? 'on' : ''}`} aria-label="이모지" onClick={() => setEmoji((x) => !x)}><SmileIcon /></button>
             {text.trim() || !navigator.mediaDevices
               ? <button className="send" aria-label="보내기" disabled={!text.trim()}><SendIcon /></button>
@@ -630,14 +702,14 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
           )}
           {attach && (
             <div className="mattach">
-              <button type="button" onClick={() => { setAttach(false); albumIn.current?.click() }}><i className="a1">🖼️</i>앨범</button>
-              <button type="button" onClick={() => { setAttach(false); camIn.current?.click() }}><i className="a2">📷</i>카메라</button>
-              <button type="button" onClick={() => { setAttach(false); fileIn.current?.click() }}><i className="a3">📎</i>파일</button>
-              <button type="button" onClick={shareLoc}><i className="a4">📍</i>위치</button>
-              <button type="button" onClick={recStart}><i className="a5">🎤</i>음성</button>
-              <button type="button" onClick={() => { setAttach(false); setDialog({ type: 'event' }) }}><i className="a6">📅</i>일정</button>
-              <button type="button" onClick={() => { setAttach(false); setPoll(true) }}><i className="a7">📊</i>투표</button>
-              <button type="button" onClick={() => { setAttach(false); setSched(text) }}><i className="a8">⏰</i>예약 메시지</button>
+              <button type="button" onClick={() => { setAttach(false); albumIn.current?.click() }}><i className="a1"><IcAlbum /></i>앨범</button>
+              <button type="button" onClick={() => { setAttach(false); camIn.current?.click() }}><i className="a2"><IcCamera /></i>카메라</button>
+              <button type="button" onClick={() => { setAttach(false); fileIn.current?.click() }}><i className="a3"><IcFile /></i>파일</button>
+              <button type="button" onClick={shareLoc}><i className="a4"><IcPlace /></i>위치</button>
+              <button type="button" onClick={recStart}><i className="a5"><IcMic /></i>음성</button>
+              <button type="button" onClick={() => { setAttach(false); setDialog({ type: 'event' }) }}><i className="a6"><IcCal /></i>일정</button>
+              <button type="button" onClick={() => { setAttach(false); setPoll(true) }}><i className="a7"><IcPoll /></i>투표</button>
+              <button type="button" onClick={() => { setAttach(false); setSched(text) }}><i className="a8"><IcClock /></i>예약 메시지</button>
             </div>
           )}
           {emoji && (
@@ -652,9 +724,22 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
       {poll && <PollSheet onClose={() => setPoll(false)} onSend={(body) => { actions.send({ body }); stick.current = true }} />}
       {readers && <ReadersSheet m={readers} roomMembers={roomMembers} profiles={profiles} onClose={() => setReaders(null)} />}
       {sched != null && <SchedSheet text={sched} onClose={() => setSched(null)} onSave={(body, at) => { addSched({ room_id: room.id, user_id: me.id, body, at }); setText(''); flash('예약했어요.') }} />}
+      {pasteImg && (
+        <div className="mpaste" onClick={() => { URL.revokeObjectURL(pasteImg.url); setPasteImg(null) }}>
+          <div className="box" onClick={(e) => e.stopPropagation()}>
+            <img src={pasteImg.url} alt="붙여넣은 사진" />
+            <div className="acts">
+              <button type="button" className="btn ghost" onClick={() => { URL.revokeObjectURL(pasteImg.url); setPasteImg(null) }}>취소</button>
+              <button type="button" className="btn" onClick={() => { const f = pasteImg.file; URL.revokeObjectURL(pasteImg.url); setPasteImg(null); sendFiles([f]) }}>보내기</button>
+            </div>
+          </div>
+        </div>
+      )}
       {viewer && (
         <div className="mviewer" onClick={() => setViewer(null)}>
-          <img src={viewer.file_url} alt={viewer.file_name} />
+          <div className={`vimg ${zoom ? 'z' : ''}`} onClick={(e) => { e.stopPropagation(); const t = Date.now(); if (t - tap.current < 300) setZoom((x) => !x); tap.current = t }}>
+            <img src={viewer.file_url} alt={viewer.file_name} />
+          </div>
           <div className="vbar" onClick={(e) => e.stopPropagation()}>
             <span>{profiles[viewer.user_id]?.name} · {hm(viewer.created_at)}</span>
             <button onClick={() => openUrl(viewer.file_url)}>저장·공유</button>
@@ -682,7 +767,8 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
               <button onClick={() => { actions.nudge(unreadIds(menu), menu); setMenu(null); flash('안 읽은 사람들에게 다시 알렸어요.') }}>안 읽은 {unreadIds(menu).length}명에게 다시 알리기</button>
             )}
             {canManage && <button onClick={() => { actions.pin(menu.id); setMenu(null) }}>상단에 고정</button>}
-            {menu.user_id === me.id && <button className="danger" onClick={() => { actions.delMsg(menu.id); setMenu(null) }}>삭제</button>}
+            <button onClick={() => { actions.react(menu.id, HIDE); setMenu(null) }}>나에게서만 삭제<small>내 화면(휴대폰·PC)에서만 안 보여요</small></button>
+            {(menu.user_id === me.id || canManage) && <button className="danger" onClick={() => { if (confirm('모두의 화면에서 지울까요?')) { actions.delMsg(menu.id); setMenu(null) } }}>모두에게서 삭제</button>}
             <button onClick={() => setMenu(null)}>닫기</button>
           </div>
         </div>
@@ -701,7 +787,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
   )
 }
 
-function Cal({ events, cats, profiles, me, isManager, calSel, setCalSel, setDialog, actions }) {
+function Cal({ events, cats, feeds, profiles, me, isManager, calSel, setCalSel, setDialog, actions }) {
   const T = today()
   const S = calSel || T
   const [month, setMonth] = useState(() => { const d = pd(S); return new Date(d.getFullYear(), d.getMonth(), 1) })
@@ -753,6 +839,14 @@ function Cal({ events, cats, profiles, me, isManager, calSel, setCalSel, setDial
           </button>
         ))}
         {cats && <button className="add" onClick={() => setDialog({ type: 'cat' })}>+ 분류</button>}
+        {feeds?.map((f) => (
+          <button key={f.id} className={hidden.has('gcal:' + f.id) ? 'off' : ''} style={{ '--c': f.color }} onClick={() => toggle('gcal:' + f.id)}
+            onTouchStart={() => { if (f.created_by === me.id) press.current = setTimeout(() => { navigator.vibrate?.(15); setDialog({ type: 'gcal' }) }, 500) }}
+            onTouchEnd={() => clearTimeout(press.current)} onTouchMove={() => clearTimeout(press.current)}>
+            <i />{f.name}
+          </button>
+        ))}
+        {feeds && <button className="add" onClick={() => setDialog({ type: 'gcal' })}>+ 구글 캘린더</button>}
       </div>
       <div className="scroll">
         <div className="mgrid"
@@ -792,7 +886,7 @@ function Cal({ events, cats, profiles, me, isManager, calSel, setCalSel, setDial
                   {e.location && <small>장소 {e.location}</small>}
                   {e.memo && <small>{e.memo}</small>}
                   {(e.attendees || []).length > 0 && <div className="att">{e.attendees.map((u) => profiles[u] && <Avatar key={u} p={profiles[u]} small />)}</div>}
-                  <small>등록 {profiles[e.created_by]?.name ?? ''}{mine ? ' · 눌러서 수정' : ''}</small>
+                  <small>{e.gcal ? `구글 캘린더 · ${e.gcal}` : `등록 ${profiles[e.created_by]?.name ?? ''}${mine ? ' · 눌러서 수정' : ''}`}</small>
                 </div>
                 {mine && <button className="x" aria-label="일정 삭제" onClick={(x) => { x.stopPropagation(); actions.delEvent(e.id) }}>×</button>}
               </div>
@@ -816,7 +910,9 @@ function Tasks({ me, tasks, profiles, actions, setDialog }) {
   const list = seg === 'mine' ? mine : given
   return (
     <>
-      <Top title="업무" />
+      <Top title="업무">
+        <button className="ib txt" aria-label="발주 넣기" onClick={() => setDialog({ type: 'order' })}>발주</button>
+      </Top>
       <div className="seg" role="tablist">
         <button role="tab" aria-selected={seg === 'mine'} className={seg === 'mine' ? 'on' : ''} onClick={() => setSeg('mine')}>내 업무 {mine.filter((t) => !t.done).length}</button>
         <button role="tab" aria-selected={seg === 'given'} className={seg === 'given' ? 'on' : ''} onClick={() => setSeg('given')}>내가 지시한 업무 {given.filter((t) => !t.done).length}</button>
@@ -840,6 +936,7 @@ function Tasks({ me, tasks, profiles, actions, setDialog }) {
                   {seg === 'mine' && pt.status === 'wait' && <button className="ta pri" onClick={() => actions.taskAction('accept', t)}>수락</button>}
                   {seg === 'mine' && pt.status === 'doing' && <button className="ta pri" onClick={() => actions.taskAction('done', t)}>완료</button>}
                   {seg === 'mine' && pt.status === 'done' && <button className="ta" onClick={() => actions.taskAction('undo', t)}>되돌리기</button>}
+                  {t.created_by === me.id && !t.done && <button className="ta" onClick={() => setDialog({ type: 'task', task: t })}>수정</button>}
                   {seg === 'given' && pt.status === 'done' && !pt.checked && <>
                     <button className="ta pri" onClick={() => actions.taskAction('check', t)}>확인</button>
                     <button className="ta" onClick={() => actions.taskAction('rework', t)}>보완 요청</button>
@@ -856,12 +953,14 @@ function Tasks({ me, tasks, profiles, actions, setDialog }) {
   )
 }
 
-function More({ me, profiles, rooms, update, theme, toggleTheme, online, onlineDev, setDialog, onDm }) {
+function More({ me, profiles, rooms, isAdmin, update, theme, toggleTheme, online, onlineDev, setDialog, onDm, duties }) {
   const [ver, setVer] = useState('')
+  const [nat, setNat] = useState(0)
   const [checking, setChecking] = useState('')
   const [notif, setNotif] = useState(null)
   const [who, setWho] = useState(null) // 누른 사람: 업무 지시 / 1:1 대화
   const [req, setReq] = useState(null) // 업데이트 요청 글
+  const [phone, setPhone] = useState(false)
   // PC 상단 막대와 같은 방식: '업데이트 요구사항' 전체방에 "[업데이트 요청] ..." 으로 남긴다
   const sendRequest = async () => {
     const text = req?.trim()
@@ -877,7 +976,7 @@ function More({ me, profiles, rooms, update, theme, toggleTheme, online, onlineD
     const { error } = await supabase.from('messages').insert({ room_id: room.id, user_id: me.id, body: `[업데이트 요청] ${text}` })
     setChecking(error ? '요청을 보내지 못했어요: ' + error.message : '요청을 보냈어요. 정리해서 반영할게요.')
   }
-  useEffect(() => { appVersion().then(setVer); if (isNative) askNotifyPermission().then(setNotif) }, [])
+  useEffect(() => { appVersion().then(setVer); nativeLevel().then(setNat); if (isNative) askNotifyPermission().then(setNotif) }, [])
   const [webNotif, setWebNotif] = useState(webNotifyState)
   const installUrl = isIOSApp ? IOS_URL : isWebApp ? WEB_URL : APK_URL
   const my = profiles[me.id]
@@ -914,14 +1013,14 @@ function More({ me, profiles, rooms, update, theme, toggleTheme, online, onlineD
       <div className="scroll">
         <button className="mprof" onClick={() => setDialog({ type: 'profile' })}>
           <Avatar p={my} online />
-          <div><b>{my?.name ?? ''}</b><small>{deptOf(my)?.name ?? ''} · 눌러서 사진 바꾸기</small></div>
+          <div><b>{my?.name ?? ''}{isAdmin && <AdminTag />}</b><small>{deptOf(my)?.name ?? ''} · 눌러서 사진 바꾸기</small></div>
           <img src={mark} alt="QM" />
         </button>
         {people.length > 0 && <>
           <h2 className="gh">접속 중 {people.length}명</h2>
           <div className="onl">
             {people.map((x) => (
-              <button key={x.id} onClick={() => setWho(x)} aria-label={`${x.name}님에게 업무 지시 또는 1:1 대화`}>
+              <button key={x.id} onClick={() => setWho(x)} {...personPress(x.id)} aria-label={`${x.name}님에게 업무 지시 또는 1:1 대화`}>
                 <Avatar p={x} online /><span>{x.name}</span><DevTag d={onlineDev?.[x.id]} />
               </button>
             ))}
@@ -930,9 +1029,12 @@ function More({ me, profiles, rooms, update, theme, toggleTheme, online, onlineD
         <div className="menu-l">
           {update && <button className="hl" onClick={() => (update.apk ? installApk() : openUrl(APK_URL))}>새 버전 설치하기<small>{update.apk ? '앱이 직접 받아서 설치 창을 띄워요' : `지금 ${update.cur} → ${update.next}`}</small></button>}
           <button className="tg" onClick={toggleTheme}>{theme === 'light' ? <SunIcon /> : <MoonIcon />}화면 모드<small>{{ gray: '짙은 회색', light: '밝은 화면', dark: '어두운 화면' }[theme] || theme} · 눌러서 바꾸기</small></button>
+          {isAdmin && <button className="hl" onClick={() => setDialog({ type: 'admin' })}>가입자 관리<small>관리자 · 가입자 목록, 부서·전화번호 변경, 비밀번호 초기화, 정지</small></button>}
+          {duties && <button className={duties.some((t) => dutyOn(t, today()) === me.id) ? 'hl' : ''} onClick={() => setDialog({ type: 'duty' })}>당번 (커피·재활용 등)<small>{duties.length ? duties.map((t) => { const id = dutyOn(t, today()); return `${t.emoji} ${t.name} ${id ? (id === me.id ? '나' : profiles[id]?.name ?? '') : '-'}` }).join(' · ') : '아직 정한 당번이 없어요'}</small></button>}
+          <button onClick={() => setPhone(true)}>내 전화번호<small>{phoneOf(my) || '넣어 두면 동료가 내 프로필을 길게 눌러 바로 전화할 수 있어요'}</small></button>
           <button onClick={() => setReq('')}>업데이트 요청하기<small>바꾸고 싶은 점, 있었으면 하는 기능을 보내 주세요</small></button>
           {isAndroid && <button onClick={async () => { if (!(await widget.pin())) alert('홈 화면을 길게 누르고 위젯 > 큐엠톡 에서 추가해 주세요.') }}>홈 화면에 일정 위젯 추가<small>일정, 날씨, 내 업무를 홈 화면에서 바로 봐요. 길게 눌러 크기 조절</small></button>}
-          <button onClick={check}>업데이트 확인<small>버전 {ver}{__UI_BUILD__ ? `.${String(__UI_BUILD__).slice(-5)}` : ''}{canAutoUpdate ? ' · 자동 업데이트 켜짐' : ''}{checking && ` · ${checking}`}</small></button>
+          <button onClick={check}>업데이트 확인<small>버전 {ver}{nat ? ` (앱 ${nat})` : ''}{__UI_BUILD__ ? `.${String(__UI_BUILD__).slice(-5)}` : ''}{canAutoUpdate ? ' · 자동 업데이트 켜짐' : ''}{checking && ` · ${checking}`}</small></button>
           {isNative && <div className="it">알림<small>{notif == null ? '' : notif ? '켜짐 · 앱을 쓰는 동안과 쓰고 나서 한동안 새 메시지를 알려줘요' : isIOSApp ? '꺼짐 · 아이폰 설정 > 큐엠톡 > 알림에서 켜 주세요' : '꺼짐 · 휴대폰 설정 > 앱 > 큐엠톡 > 알림에서 켜 주세요'}</small></div>}
           {webNotif && <button onClick={async () => setWebNotif(await askWebNotify())}>알림<small>{webNotif === 'granted' ? '켜짐 · 앱을 내려놓은 직후 새 메시지를 알려줘요' : webNotif === 'denied' ? '꺼짐 · 아이폰 설정 > 알림 > 큐엠톡에서 켜 주세요' : '눌러서 알림 켜기'}</small></button>}
           {isIOS && isWebApp && !webNotif && <div className="it">알림<small>{isStandalone ? 'iOS 16.4 이상에서 알림을 받을 수 있어요' : '홈 화면에 추가한 큐엠톡에서 알림을 켤 수 있어요'}</small></div>}
@@ -940,6 +1042,7 @@ function More({ me, profiles, rooms, update, theme, toggleTheme, online, onlineD
           <button className="out" onClick={() => supabase.auth.signOut()}>로그아웃</button>
         </div>
       </div>
+      {phone && <PhoneSheet me={me} profile={my} onClose={() => setPhone(false)} />}
       {req != null && (
         <div className="sheet-bg" onClick={() => setReq(null)}>
           <form className="sheet req" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); sendRequest() }}>
@@ -953,6 +1056,7 @@ function More({ me, profiles, rooms, update, theme, toggleTheme, online, onlineD
         <div className="sheet-bg" onClick={() => setWho(null)}>
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
             <div className="sh-h"><Avatar p={who} online /><b>{who.name}</b><small>{deptOf(who)?.name}</small></div>
+            {phoneOf(who) && <button onClick={() => { openUrl('tel:' + phoneOf(who).replace(/[^\d+]/g, '')); setWho(null) }}>전화 걸기 · {phoneOf(who)}</button>}
             <button onClick={() => { setDialog({ type: 'task', assignee: who.id }); setWho(null) }}>업무 지시하기</button>
             <button onClick={() => { onDm(who.id); setWho(null) }}>1:1 대화</button>
             <button onClick={() => { setDialog({ type: 'call', to: who.id }); setWho(null) }}>부르기 (사장실·회의실로 오라고 알리기)</button>

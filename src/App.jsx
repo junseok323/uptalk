@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, configured } from './supabase.js'
 import { desktop, today, SOLO } from './util.js'
 import { deptOf, DEPTS } from './config.js'
@@ -7,20 +7,27 @@ import Sidebar from './Sidebar.jsx'
 import Chat from './Chat.jsx'
 import Calendar from './Calendar.jsx'
 import RoomPanel from './RoomPanel.jsx'
-import { teamOf, TaskDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog } from './Dialogs.jsx'
+import { teamOf, TaskDialog, OrderDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog } from './Dialogs.jsx'
 import UpdateBar from './UpdateBar.jsx'
 import Mobile, { useMobile } from './mobile/Mobile.jsx'
 import { notify, onScreen, isAndroid, isIOS, clearRoomNotify, onNotifyAction } from './platform.js'
 import TopBar, { WindowButton } from './TopBar.jsx'
 import WhatsNew from './WhatsNew.jsx'
+import TipTicker, { PC_TIPS } from './Tips.jsx'
 import { UI_VERSION } from './changelog.js'
-import ProfileDialog from './ProfileDialog.jsx'
+import ProfileDialog, { PhoneAsk } from './ProfileDialog.jsx'
+import AdminDialog from './AdminDialog.jsx'
 import { EventDialog, CategoryDialog } from './EventDialog.jsx'
+import GcalDialog from './GcalDialog.jsx'
+import { useGcal } from './gcal.js'
 import NoticeBoard, { ACK, pendingNotices, parseNotice, noticeTime, NoticePopup, repeatText } from './Notice.jsx'
 import { useTaskAlarms, AlarmBar, AcceptBar, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
 import { parseTask, dueLabel, withState } from './taskmeta.js'
 import { isMuted, toggleRoomPref, useRoomPrefs } from './roomprefs.js'
 import { flushSched } from './sched.js'
+import { useEventReminders } from './reminders.js'
+import { useDuties, useDutyAlarms } from './duty.js'
+import DutyDialog from './DutyDialog.jsx'
 
 export default function App() {
   const [session, setSession] = useState(undefined)
@@ -49,6 +56,7 @@ function Workspace({ me }) {
   const [events, setEvents] = useState([])
   const [cats, setCats] = useState(null) // null = 서버에 분류 표가 아직 없음
   const [tasks, setTasks] = useState([])
+  const [admins, setAdmins] = useState(new Set()) // 관리자 user_id (서버에 007 이 없으면 비어 있음)
   const [view, setView] = useState('chat')
   const [roomId, setRoomId] = useState(SOLO)
   const [unread, setUnread] = useState({})
@@ -57,7 +65,7 @@ function Workspace({ me }) {
   const [panel, setPanel] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [error, setError] = useState('')
-  const mobile = useMobile()
+  const mobile = useMobile() && !desktop // PC 프로그램은 창을 좁혀도(따로 띄운 방 포함) PC 화면을 쓴다: 창 끌기·크기 조절 막대가 있어야 해서
   const [online, setOnline] = useState(new Set())
   const [onlineDev, setOnlineDev] = useState({}) // userId -> Set('pc'|'m')
   const [version, setVersion] = useState('')
@@ -68,7 +76,12 @@ function Workspace({ me }) {
   const fail = (e) => { if (e) setError(e.message || String(e)) }
 
   const myProfile = profiles[me.id]
-  const isManager = deptOf(myProfile)?.name === '경영지원부'
+  // 전화번호가 비어 있는 직원에게 한 번 묻는다 (서버에 phone 칸이 있을 때만, [나중에]는 3일 동안 안 물음)
+  const [phoneAsked, setPhoneAsked] = useState(false)
+  const askPhone = !SOLO && !phoneAsked && myProfile && 'phone' in myProfile && !myProfile.phone && deptOf(myProfile)
+    && Date.now() - Number((() => { try { return localStorage.getItem('qm-phone-later') } catch { return 0 } })() || 0) > 3 * 86400000
+  const isAdmin = admins.has(me.id)
+  const isManager = deptOf(myProfile)?.name === '경영지원부' || isAdmin
 
   // 1:1 방 이름은 상대방 이름
   const roomName = useCallback((r) => {
@@ -82,6 +95,10 @@ function Workspace({ me }) {
     const { data, error } = await supabase.from('profiles').select('*')
     fail(error)
     if (data) setProfiles(Object.fromEntries(data.map((p) => [p.id, p])))
+  }, [])
+  const loadAdmins = useCallback(async () => {
+    const { data } = await supabase.from('admins').select('user_id')
+    setAdmins(new Set((data || []).map((x) => x.user_id)))
   }, [])
   const loadRooms = useCallback(async () => {
     const [r, m] = await Promise.all([
@@ -145,6 +162,20 @@ function Workspace({ me }) {
     }
   }, [])
 
+  // 서버의 읽음 시각 기준으로 안 읽음 수를 다시 가져온다 (여러 번 불려도 0.6초에 한 번)
+  const syncTimer = useRef(null)
+  const syncUnread = useCallback((rid) => {
+    if (rid) clearRoomNotify(rid)
+    clearTimeout(syncTimer.current)
+    syncTimer.current = setTimeout(() => loadUnread(), 600)
+  }, [loadUnread])
+  useEffect(() => {
+    const onFocus = () => syncUnread()
+    window.addEventListener('focus', onFocus)
+    const i = setInterval(() => syncUnread(), 120000) // 실시간 연결이 잠깐 끊겨 놓친 경우 대비
+    return () => { window.removeEventListener('focus', onFocus); clearInterval(i) }
+  }, [syncUnread])
+
   // 읽음 처리 (서버에 저장 → 다른 PC, 휴대폰에서도 유지)
   const markRead = useCallback(async (rid) => {
     if (!rid) return
@@ -155,7 +186,7 @@ function Workspace({ me }) {
   }, [me.id])
 
   useEffect(() => {
-    loadProfiles(); loadRooms().then(loadUnread); loadEvents(); loadTasks(); loadCats()
+    loadProfiles(); loadAdmins(); loadRooms().then(loadUnread); loadEvents(); loadTasks(); loadCats()
     const ch = supabase.channel('uptalk')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, ({ new: m }) => {
         setMsgs((all) => {
@@ -208,6 +239,8 @@ function Workspace({ me }) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'room_members' }, (p) => {
         // 읽음 시각만 바뀐 경우는 그 줄만 고친다
         if (p.eventType === 'UPDATE') {
+          // 내가 다른 기기(휴대폰·다른 PC)에서 읽었으면 이 기기의 안 읽음 수도 서버 기준으로 다시 맞춘다
+          if (p.new.user_id === me.id) syncUnread(p.new.room_id)
           setMembers((g) => {
             const list = g[p.new.room_id]
             if (!list) return g
@@ -245,6 +278,7 @@ function Workspace({ me }) {
         }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, loadProfiles)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'admins' }, loadAdmins)
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           const rid = live.current.roomId
@@ -253,7 +287,7 @@ function Workspace({ me }) {
         }
       })
     return () => { supabase.removeChannel(ch) }
-  }, [me.id, loadProfiles, loadRooms, loadUnread, loadEvents, loadTasks, loadMsgs, markRead, loadCats])
+  }, [me.id, loadProfiles, loadAdmins, loadRooms, loadUnread, loadEvents, loadTasks, loadMsgs, markRead, loadCats, syncUnread])
 
   useEffect(() => { if (roomId && !msgs[roomId]) loadMsgs(roomId) }, [roomId, msgs, loadMsgs])
 
@@ -444,6 +478,7 @@ function Workspace({ me }) {
     if (kind === 'check') return saveTask(t, { k: true })
     if (kind === 'rework') return setDialog({ type: 'confirm', title: '보완 요청', text: `"${name}" 업무를 다시 담당자에게 돌려보낼까요?`, ok: '보완 요청', run: () => saveTask(t, { c: null, k: false, f: true }, false) })
   }
+  const updateTask = async (id, f) => { fail((await supabase.from('tasks').update(f).eq('id', id)).error); loadTasks() }
   const delTask = async (id) => { fail((await supabase.from('tasks').delete().eq('id', id)).error); loadTasks() }
 
   const room = rooms.find((r) => r.id === roomId)
@@ -498,6 +533,12 @@ function Workspace({ me }) {
     }
   }, [pendingKey]) // eslint-disable-line
   const [alarms, dismissAlarm] = useTaskAlarms(me, tasks, profiles)
+  useEventReminders(events, me.id) // 일정 하루 전·3시간 전 알림 (관련자 모두)
+  const [duties, loadDuties] = useDuties(me.id) // 커피·재활용 등 당번
+  useDutyAlarms(duties, me.id) // 당번인 날 9시·13시·17시 "치워 주세요" 알림
+  // 구글 캘린더에서 가져온 일정 (읽기 전용)을 캘린더 화면에만 겹쳐 보인다
+  const gcal = useGcal(me)
+  const calEvents = useMemo(() => (gcal.events.length ? [...events, ...gcal.events] : events), [events, gcal.events])
   const calls = useCalls(me, profiles)
   const openRoom = (rid) => { setView('chat'); setRoomId(rid); calls.dropNudge(rid) }
 
@@ -525,14 +566,19 @@ function Workspace({ me }) {
       {dialog?.type === 'cat' && <CategoryDialog cat={dialog.cat} onClose={() => setDialog(dialog.back || null)}
         onSave={(c) => saveCat(dialog.cat?.id, c)}
         onDelete={dialog.cat ? () => { delCat(dialog.cat.id); setDialog(null) } : null} />}
-      {dialog?.type === 'task' && <TaskDialog me={me} profiles={profiles} assignee={dialog.assignee} onClose={close} onSave={addTask} />}
+      {dialog?.type === 'order' && <OrderDialog me={me} profiles={profiles} onClose={close} onSave={addTask} />}
+      {dialog?.type === 'task' && <TaskDialog me={me} profiles={profiles} assignee={dialog.assignee} task={dialog.task} onClose={close} onSave={dialog.task ? (f) => updateTask(dialog.task.id, f) : addTask} />}
       {dialog?.type === 'room' && <NewRoomDialog me={me} profiles={profiles} isManager={isManager} initialType={dialog.roomType} onClose={close} onSave={createRoom} />}
       {dialog?.type === 'dm' && <DmDialog me={me} profiles={profiles} onClose={close} onSave={openDm} />}
       {dialog?.type === 'invite' && <InviteDialog profiles={profiles} exclude={roomMembers.map((m) => m.user_id)} onClose={close} onSave={invite} />}
       {dialog?.type === 'edit' && room && <EditRoomDialog room={room} onClose={close} onSave={editRoom} />}
-      {dialog?.type === 'profile' && <ProfileDialog me={me} profile={myProfile} onClose={close} onSaved={loadProfiles} />}
+      {askPhone && !dialog && <PhoneAsk me={me} onClose={() => setPhoneAsked(true)} onSaved={loadProfiles} />}
+      {dialog?.type === 'profile' && <ProfileDialog me={me} profile={myProfile} isAdmin={isAdmin} onClose={close} onSaved={loadProfiles} />}
+      {dialog?.type === 'admin' && isAdmin && <AdminDialog me={me} onClose={close} onChanged={() => { loadProfiles(); loadAdmins() }} />}
       {dialog?.type === 'call' && <CallDialog to={dialog.to} profiles={profiles} onClose={close} onCall={calls.call} />}
       {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
+      {dialog?.type === 'gcal' && <GcalDialog me={me} gcal={gcal} onClose={close} />}
+      {dialog?.type === 'duty' && <DutyDialog me={me} profiles={profiles} duties={duties} canEdit={isManager || isAdmin} onChanged={loadDuties} onClose={close} />}
     </>
   )
 
@@ -543,8 +589,9 @@ function Workspace({ me }) {
           me={me} profiles={profiles} rooms={rooms} members={members} msgs={msgs} events={events} tasks={tasks}
           roomId={roomId} setRoomId={setRoomId} view={view} setView={setView} unread={unread} roomName={roomName}
           calSel={calSel} setCalSel={setCalSel} dialog={dialog} setDialog={setDialog} error={error} setError={setError}
-          isManager={isManager} canPost={canPost} canManage={canManage} memberCount={memberCount} roomMembers={roomMembers}
+          isManager={isManager} isAdmin={isAdmin} canPost={canPost} canManage={canManage} memberCount={memberCount} roomMembers={roomMembers}
           panel={panel} setPanel={setPanel} panelProps={panelProps} online={online} onlineDev={onlineDev} cats={cats}
+          calEvents={calEvents} feeds={gcal.feeds} duties={duties}
           reactions={reactions}
           noticeBoard={(r, back) => (
             <NoticeBoard key={r.id} me={me} room={r} title={roomName(r)} msgs={msgs[r.id]} profiles={profiles}
@@ -592,7 +639,7 @@ function Workspace({ me }) {
               me={me} room={room} title={roomName(room)} msgs={msgs[roomId]} profiles={profiles} events={events}
               members={roomMembers} memberCount={memberCount} canPost={canPost} canManage={canManage}
               onMenu={() => {}} onPanel={() => {}}
-              onSend={send} onEdit={editMsg} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions}
+              onSend={send} onEdit={editMsg} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions} isManager={isManager}
               onEvent={(draft) => setDialog({ type: 'event', draft })}
               onOpenEvent={() => {}}
               onNudge={(to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '')}
@@ -612,6 +659,7 @@ function Workspace({ me }) {
     <div className="shell">
     <TopBar me={me} rooms={rooms} version={version} msgs={msgs} reactions={reactions} profiles={profiles} loadMsgs={loadMsgs} onReact={react} isManager={isManager} />
     <WhatsNew />
+    <TipTicker tips={PC_TIPS} />
     <AlarmBar me={me} alarms={alarms} onDismiss={dismissAlarm} onDone={(t) => !t.done && taskAction('done', t)} />
     <NudgeBar nudges={calls.nudges} onOpen={openRoom} onClose={calls.dropNudge} />
     <AcceptBar tasks={tasks.filter((t) => t.assignee === me.id && parseTask(t).status === 'wait')} profiles={profiles} onAccept={(t) => taskAction('accept', t)} />
@@ -621,15 +669,17 @@ function Workspace({ me }) {
     <div className={`app ${menuOpen ? 'open' : ''}`}>
       <Sidebar
         me={me} profiles={profiles} rooms={rooms} members={members} tasks={tasks} events={events}
-        view={view} roomId={roomId} unread={unread} go={go} roomName={roomName} isManager={isManager}
+        view={view} roomId={roomId} unread={unread} go={go} roomName={roomName} isManager={isManager} isAdmin={isAdmin}
+        onAdmin={() => setDialog({ type: 'admin' })}
         onNewRoom={(type) => setDialog({ type: 'room', roomType: type })}
         onNewDm={() => setDialog({ type: 'dm' })}
         onAddTask={() => setDialog({ type: 'task' })}
-        onTask={taskAction} onDelTask={delTask}
+        onTask={taskAction} onDelTask={delTask} onEditTask={(t) => setDialog({ type: 'task', task: t })} onOrder={() => setDialog({ type: 'order' })}
         online={online} onlineDev={onlineDev} onDmWith={openDm} onProfile={() => setDialog({ type: 'profile' })}
         onAssign={(uid) => setDialog({ type: 'task', assignee: uid })}
         onCall={(uid) => setDialog({ type: 'call', to: uid })}
         onPopout={desktop?.popout}
+        duties={duties} onDuty={() => setDialog({ type: 'duty' })}
       />
       <div className="scrim" onClick={() => setMenuOpen(false)} />
       <main>
@@ -647,7 +697,7 @@ function Workspace({ me }) {
             me={me} room={room} title={roomName(room)} msgs={msgs[roomId]} profiles={profiles} events={events}
             members={roomMembers} memberCount={memberCount} canPost={canPost} canManage={canManage}
             onMenu={() => setMenuOpen(true)} onPanel={() => setPanel((x) => !x)}
-            onSend={send} onEdit={editMsg} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions}
+            onSend={send} onEdit={editMsg} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions} isManager={isManager}
             onEvent={(draft) => setDialog({ type: 'event', draft })}
             onOpenEvent={(d) => { setCalSel(d); setView('cal') }}
             onNudge={(to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '')}
@@ -668,10 +718,10 @@ function Workspace({ me }) {
               <button className="menu" aria-label="메뉴 열기" onClick={() => setMenuOpen(true)}>
                 <svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="2" /></svg>
               </button>
-              <div><h1>캘린더</h1><p>다가오는 일정 {events.filter((e) => e.date >= today()).length}건</p></div>
+              <div><h1>캘린더</h1><p>다가오는 일정 {calEvents.filter((e) => e.date >= today()).length}건</p></div>
               <button className="btn sp" onClick={() => setDialog({ type: 'event', date: calSel })}>일정 등록</button>
             </header>
-            <Calendar events={events} cats={cats} profiles={profiles} me={me} isManager={isManager} sel={calSel} setSel={setCalSel}
+            <Calendar events={calEvents} cats={cats} feeds={gcal.feeds} onGcal={() => setDialog({ type: 'gcal' })} profiles={profiles} me={me} isManager={isManager} sel={calSel} setSel={setCalSel}
               onAdd={(d, end) => setDialog({ type: 'event', date: d, endDate: end })}
               onEdit={(e) => setDialog(e.created_by === me.id ? { type: 'event', ev: e } : null)}
               onDel={(id) => setDialog({ type: 'confirm', title: '일정 삭제', text: '이 일정을 지울까요?', ok: '삭제', run: () => delEvent(id) })}

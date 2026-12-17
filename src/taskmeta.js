@@ -47,6 +47,13 @@ export function withState(t, patch) {
   return text + (due ? `\n${due}` : '') + (line ? `\n⁂${line}` : '')
 }
 
+// 할 일·설명만 바꾸기 (마감 시각·진행 상태 줄은 그대로 둔다)
+export function withText(t, title, memo) {
+  const { due, st } = split(t.title)
+  const line = Object.entries(st).map(([k, v]) => `${k}=${v}`).join(',')
+  return title + (memo ? `\n${memo}` : '') + (due ? `\n${due}` : '') + (line ? `\n⁂${line}` : '')
+}
+
 // 저장용 title 만들기 (긴급이면 시각을 붙인다)
 export function buildTitle(title, memo, dueAt, urgent) {
   let s = title + (memo ? `\n${memo}` : '')
@@ -100,7 +107,8 @@ export function alertStep(t, now = Date.now()) {
   const kind = urgent ? 'urgent' : 'normal'
   if (left < 0) {
     const n = Math.floor(-left / AFTER[kind])
-    return n === 0 ? { key: 'due', left } : n <= 4 ? { key: `o${n}`, left } : null
+    // 지난 뒤: 몇 번 더 알리고, 그 뒤로도 안 끝내면 하루에 한 번씩 계속 알린다
+    return n === 0 ? { key: 'due', left } : n <= 4 ? { key: `o${n}`, left } : { key: `d${Math.floor(-left / (24 * 60))}`, left }
   }
   const passed = BEFORE[kind].filter((b) => b > 0 && left <= b)
   return passed.length ? { key: `b${Math.min(...passed)}`, left } : null

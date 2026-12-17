@@ -10,6 +10,9 @@ def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 // 앱 버전은 package.json 의 version 하나로 관리한다 (데스크톱 앱과 같은 번호)
 def appVersion = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
 def (vMajor, vMinor, vPatch) = appVersion.tokenize('.').collect { it.replaceAll(/\D.*/, '').toInteger() }
+// 앱 본체 단계(QmUpdatePlugin.NATIVE). 본체만 바뀐 APK 도 versionCode 가 올라가야
+// 런처가 위젯 설정(크기 조절 등)을 새로 읽는다.
+def nativeLevel = (file('src/main/java/com/qm/uptalk/QmUpdatePlugin.java').text =~ /NATIVE\s*=\s*(\d+)/)[0][1].toInteger()
 
 // 서명 키: 업데이트 설치가 되려면 모든 버전이 같은 키로 서명돼야 한다.
 // GitHub Actions 가 비밀값(ANDROID_KEYSTORE_BASE64 등)으로 만든 파일을 넘겨준다.
@@ -21,8 +24,10 @@ android {
     defaultConfig {
         applicationId "com.qm.uptalk"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode vMajor * 10000 + vMinor * 100 + vPatch
+        versionCode((vMajor * 10000 + vMinor * 100 + vPatch) * 100 + nativeLevel)
         versionName appVersion
+        // 구글 플레이용(play) 빌드인지. 플레이 판은 앱 본체를 스스로 업데이트하지 않는다(플레이 정책)
+        buildConfigField "boolean", "PLAY", "false"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -40,11 +45,19 @@ android {
             }
         }
     }
+    buildFeatures { buildConfig true }
     buildTypes {
         release {
             if (ks) signingConfig signingConfigs.release
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        // 구글 플레이 올리기용 (./gradlew bundlePlay → AAB). 설치 권한(REQUEST_INSTALL_PACKAGES)을 빼고,
+        // 새 버전은 플레이 스토어가 깔아 준다. 화면(웹) 자동 업데이트는 그대로.
+        play {
+            initWith release
+            matchingFallbacks = ['release']
+            buildConfigField "boolean", "PLAY", "true"
         }
     }
 }

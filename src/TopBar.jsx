@@ -41,12 +41,13 @@ export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, 
     if (!room) {
       const { data, error } = await supabase.from('rooms')
         .insert({ name: REQUEST_ROOM, type: 'open', description: '큐엠톡 개선 요청을 남겨 주세요', created_by: me.id }).select().single()
-      if (error) return say('요청을 보내지 못했어요: ' + error.message)
+      if (error) { say('요청을 보내지 못했어요: ' + error.message); return error.message }
       room = data
     }
     const { error } = await supabase.from('messages').insert({ room_id: room.id, user_id: me.id, body: `[업데이트 요청] ${text}` })
     say(error ? '요청을 보내지 못했어요: ' + error.message : '요청을 보냈어요. 정리해서 반영할게요.')
     loadMsgs?.(room.id)
+    return error ? error.message : null
   }
 
   return (
@@ -74,17 +75,33 @@ const STATUS = [['🔧', '진행 중'], ['✅', '완료'], ['⏸', '보류']]
 const PREFIX = '[업데이트 요청] '
 function RequestDialog({ onClose, onSend, msgs, reactions, profiles, me, isManager, onReact }) {
   const [text, setText] = useState('')
+  const [sent, setSent] = useState('') // 보낸 결과 (창 안에 보여 준다)
+  const [busy, setBusy] = useState(false)
+  // 보내고 나서도 창은 열려 있고, 바로 다음 요청을 또 쓸 수 있다
+  const submit = () => {
+    const v = text.trim()
+    if (!v || busy) return false
+    setBusy(true); setSent('')
+    Promise.resolve(onSend(v)).then((err) => {
+      setBusy(false)
+      if (err) setSent('보내지 못했어요: ' + err)
+      else { setText(''); setSent('보냈어요. 아래 목록 맨 위에 올라갔어요. 다른 요청도 이어서 보낼 수 있어요.'); document.getElementById('req-text')?.focus() }
+    })
+    return false
+  }
   const list = (msgs || []).filter((m) => m.body?.startsWith(PREFIX)).slice().reverse()
-  const statusOf = (m) => STATUS.find(([e]) => (reactions[m.id] || []).some((r) => r.emoji === e)) || [null, '접수']
+  // 여러 표시가 있으면 완료 → 보류 → 진행 중 순으로 본다 (완료가 마지막 단계)
+  const statusOf = (m) => [STATUS[1], STATUS[2], STATUS[0]].find(([e]) => (reactions[m.id] || []).some((r) => r.emoji === e)) || [null, '접수']
   const setStatus = (m, e) => {
     for (const [x] of STATUS) if (x !== e && (reactions[m.id] || []).some((r) => r.emoji === x && r.user_id === me.id)) onReact(m.id, x)
     if (!(reactions[m.id] || []).some((r) => r.emoji === e && r.user_id === me.id)) onReact(m.id, e)
   }
   return (
-    <Modal wide title="업데이트 요청하기" ok="보내기" onClose={onClose} onSubmit={() => (text.trim() ? (onSend(text.trim()), setText(''), false) : false)}>
+    <Modal wide title="업데이트 요청하기" ok="보내기" onClose={onClose} onSubmit={submit}>
       <p className="muted small" style={{ margin: 0 }}>바꾸고 싶은 점, 불편한 점, 새로 있었으면 하는 기능을 적어 주세요. 모아서 정리한 뒤 업데이트에 반영해요.</p>
       <textarea id="req-text" className="f" rows={4} autoFocus maxLength={1000} value={text} onChange={(e) => setText(e.target.value)}
         placeholder="예: 캘린더에서 현장별로 색을 따로 보고 싶어요" />
+      {sent && <p className={sent.startsWith('보내지') ? 'note' : 'muted small'} style={{ margin: 0 }} role="status">{sent.startsWith('보내지') ? '' : '✓ '}{sent}</p>}
       <div className="reqs">
         <span className="lbl">지금까지 들어온 요청 {list.length}건</span>
         {!list.length && <p className="muted small">아직 요청이 없어요.</p>}

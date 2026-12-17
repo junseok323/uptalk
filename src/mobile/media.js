@@ -1,14 +1,14 @@
 // 휴대폰 채팅: 사진 줄이기, 위치, 음성 녹음
 // 큰 사진은 긴 변 2048px JPEG 로 줄여서 빨리 보낸다 (GIF·작은 사진은 그대로)
 export async function shrinkImage(f) {
-  if (!f.type?.startsWith('image/') || f.type === 'image/gif' || f.size < 600 * 1024) return f
+  if (!f.type?.startsWith('image/') || f.type === 'image/gif' || f.size < 300 * 1024) return f
   try {
     const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' })
-    const k = Math.min(1, 2048 / Math.max(bmp.width, bmp.height))
+    const k = Math.min(1, 1920 / Math.max(bmp.width, bmp.height))
     const c = document.createElement('canvas')
     c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k)
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height)
-    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85))
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.82))
     if (!blob || blob.size >= f.size) return f
     return new File([blob], f.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' })
   } catch { return f }

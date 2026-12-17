@@ -196,7 +196,7 @@
 .bub.mine .bc{background:var(--acc);color:var(--on-acc);border-radius:var(--r) 0 var(--r) var(--r)}
 .bub.cont .bc{border-radius:var(--r)}
 .bc p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15.5px;line-height:1.45}
-.bc:has(>.mimg:only-child){padding:3px}
+.bc:has(>.mimg:only-child){padding:0;background:none!important;border:0!important;box-shadow:none!important}
 .bc a{color:inherit;text-decoration:underline}
 .mention{font-weight:700;color:var(--acc-ink)}
 .bub.mine .mention{color:inherit;text-decoration:underline}
@@ -206,7 +206,7 @@
 .quote{display:block;text-align:left;border-left:3px solid currentColor;opacity:.75;padding:2px 8px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px}
 .quote b{margin-right:6px}
 .mimg{padding:0;display:block}
-.mimg img{display:block;max-width:220px;max-height:260px;border-radius:var(--r)}
+.mimg img{display:block;max-width:240px;max-height:300px;border-radius:var(--r);border:0}
 .mfile{display:flex;align-items:center;gap:10px;text-align:left;padding:4px 0;max-width:240px}
 .mfile svg{flex:none;width:22px;height:22px}
 .mfile b{display:block;overflow-wrap:anywhere;font-size:14px}
@@ -254,7 +254,9 @@
 .comp-m .send.mic{background:var(--card);color:var(--ink, inherit);border:1px solid var(--line)}
 .mattach{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 8px;padding:16px 12px calc(16px + var(--sb));background:var(--bg);border-top:1px solid var(--line)}
 .mattach button{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12.5px;background:none;border:0;color:inherit}
-.mattach i{font-style:normal;width:52px;height:52px;display:grid;place-items:center;font-size:24px;border-radius:var(--r2);background:var(--card);border:1px solid var(--line)}
+.mattach i{font-style:normal;width:52px;height:52px;display:grid;place-items:center;font-size:24px;border-radius:var(--r2);background:var(--card);border:1px solid var(--line);color:var(--ink)}
+.mattach button:active i{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}
+.mattach i svg{display:block}
 .mrec{display:flex;align-items:center;gap:10px;padding:12px 14px calc(12px + var(--sb));background:var(--bg);border-top:1px solid var(--line)}
 .mrec b{flex:1;font-weight:600}
 .mrec .dot{width:10px;height:10px;border-radius:50%;background:#e5534b;animation:recb 1s infinite}
@@ -267,7 +269,7 @@
 .mviewer .vbar span{flex:1}
 .mviewer .vbar button{padding:8px 12px;background:#222;color:#fff;border:1px solid #444;border-radius:var(--r2)}
 .mloc{display:flex;align-items:center;gap:10px;padding:10px 12px;min-width:180px;background:none;border:0;color:inherit;text-align:left}
-.mloc .pin{font-size:26px}
+.mloc .pin{font-size:26px;color:var(--acc);display:grid;place-items:center}
 .mloc small{display:block;opacity:.7}
 .maud{display:block;width:240px;max-width:100%;height:40px;margin:2px 0}
 /* 채팅 목록 필터 (전체 / 안읽음) */
@@ -344,6 +346,30 @@
 .mshare .shr small{color:var(--mute)}
 .mshare .cl{text-align:center !important;border-top:1px solid var(--line)}
 .mshare .err-s{color:#e5534b;padding:0 20px 6px;font-size:13px}
+
+/* 맨 아래로 버튼, 붙여넣기 */
+.mdown-wrap{position:relative;height:0}
+.mdown{position:absolute;right:12px;bottom:10px;z-index:5;display:flex;align-items:center;gap:6px;height:36px;min-width:36px;padding:0 9px;justify-content:center;border-radius:18px;background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:0 2px 10px rgba(0,0,0,.25);font-size:13px;font-weight:700}
+.mdown.new{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}
+.comp-m{position:relative}
+.mpill{position:absolute;left:52px;bottom:calc(100% + 4px);z-index:20;padding:9px 16px;border-radius:12px;background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:0 4px 16px rgba(0,0,0,.3);font-size:14px;font-weight:700}
+.mpaste{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:20px}
+.mpaste .box{background:var(--bg);border-radius:var(--r);padding:14px;max-width:420px;width:100%;border:1px solid var(--line)}
+.mpaste img{display:block;max-width:100%;max-height:55vh;margin:0 auto 12px;border-radius:var(--r2);object-fit:contain}
+.mpaste .acts{display:flex;gap:8px;justify-content:flex-end}
+.mviewer .vimg{flex:1;min-height:0;display:flex;overflow:auto}
+.mviewer .vimg img{max-height:100%}
+.mviewer .vimg.z{display:block}
+.mviewer .vimg.z img{max-width:none;max-height:none;width:220%;margin:0}
+.mperson .ph{margin:2px 0 8px;font-size:20px;font-weight:700;letter-spacing:.3px;display:flex;flex-direction:column;gap:2px}
+.mperson .ph small{font-size:12.5px;font-weight:400;color:var(--mute);letter-spacing:0}
+.mperson .call{background:var(--acc)!important;color:var(--on-acc)!important;font-weight:700}
+.avp{display:contents}
+.err-t{color:var(--danger);font-size:13px;margin:0}
+.mob .tipbar{margin-bottom:8px;border-top:1px solid var(--line)}
+.row-room.fresh .rt small{color:var(--mute)}
+.mob .ib.txt{width:auto;padding:0 10px;font-size:14px;font-weight:700;color:var(--acc-ink,var(--acc))}
+
 /* 아이폰: 키보드 위까지만 화면을 쓴다 (platform.js 가 --vvh 를 넣는다). 키보드가 떠 있으면 아래 홈 막대 여백은 뺀다 */
 html.kb-open,html.kb-open body,html.kb-open #root{height:var(--vvh,100%)}
 html.kb-open .mob{--sb:0px}

@@ -17,6 +17,7 @@ const REACTS = ['👍', '❤️', '😂', '😮', '🙏', '✅']
 const EMOJIS = ['😀', '😂', '😊', '😍', '🤔', '😅', '😭', '😡', '👍', '👏', '🙏', '💪', '🔥', '🎉', '✅', '❌', '⚠️', '📌', '📎', '📅', '☕', '🚗', '🏗️', '📏']
 
 // ── 투표 (폰과 같은 형식) ── 본문 첫 줄 '📊 투표: 질문', 다음 줄부터 '- 항목'. 표는 반응 1️⃣~8️⃣, 한 사람 한 표
+export const HIDE = '⌫' // 나에게서만 삭제 표시 (반응으로 저장, 화면에는 안 보임)
 export const VOTE = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣']
 export const POLL_HEAD = '📊 투표:'
 export function parsePoll(body) {
@@ -118,7 +119,7 @@ function Body({ text, names, myName }) {
   })
 }
 
-export default function Chat({ me, room, title, msgs, profiles, events, members, memberCount, canPost, canManage, reactions, onMenu, onPanel, onSend, onEdit, onDelete, onPin, onReact, onEvent, onOpenEvent, onNudge, onPopout }) {
+export default function Chat({ me, room, title, msgs, profiles, events, members, memberCount, canPost, canManage, reactions, onMenu, onPanel, onSend, onEdit, onDelete, onPin, onReact, onEvent, onOpenEvent, onNudge, onPopout, isManager }) {
   const [text, setText] = useState('')
   const [q, setQ] = useState('')
   const [searching, setSearching] = useState(false)
@@ -133,6 +134,7 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
   const [cap, setCap] = useState(null) // 캡처한 화면 dataURL
   const [lb, setLb] = useState(null) // 크게 보는 사진 번호
   const [pollOpen, setPollOpen] = useState(false)
+  const [del, setDel] = useState(null) // { m, all } 삭제 방식 고르기
   const [schedOpen, setSchedOpen] = useState(false)
   const [schedList, setSchedList] = useState(false) // 예약 목록 펼침
   const scheds = useSched(room.id).filter((x) => !x.user_id || x.user_id === me.id)
@@ -224,11 +226,12 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
     return () => window.removeEventListener('click', off)
   }, [readers])
 
+  // '나에게서만 삭제'한 메시지는 반응 HIDE 로 표시해 두고 이 사람 화면에서만 뺀다 (PC·폰 같이)
   const list = useMemo(() => {
-    const all = msgs || []
+    const all = (msgs || []).filter((m) => !(reactions[m.id] || []).some((r) => r.emoji === HIDE && r.user_id === me.id))
     const k = q.trim()
     return k ? all.filter((m) => m.body?.includes(k) || m.file_name?.includes(k) || profiles[m.user_id]?.name?.includes(k)) : all
-  }, [msgs, q, profiles])
+  }, [msgs, q, profiles, reactions, me.id])
 
   const pinned = room.pinned_message_id && byId[room.pinned_message_id]
   const jump = (id) => {
@@ -285,7 +288,7 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
             const n = unreadBy(m)
             const rx = reactions[m.id] || []
             const poll = parsePoll(m.body)
-            const grouped = REACTS.concat([...new Set(rx.map((r) => r.emoji))].filter((e) => !REACTS.includes(e) && !(poll && VOTE.includes(e))))
+            const grouped = REACTS.concat([...new Set(rx.map((r) => r.emoji))].filter((e) => !REACTS.includes(e) && e !== HIDE && !(poll && VOTE.includes(e))))
               .map((e) => ({ e, who: rx.filter((r) => r.emoji === e).map((r) => r.user_id) })).filter((g) => g.who.length)
             const isImg = m.file_url && m.file_type?.startsWith('image/')
             const mentioned = myName && m.body?.includes('@' + myName)
@@ -321,7 +324,7 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
                         {m.body && !poll && <button className="ib xs" aria-label="일정으로 등록" title="이 메시지로 일정 등록" onClick={() => onEvent(draftFromText(m.body, new Date(m.created_at)))}><CalIcon /></button>}
                         {mine && m.body && !poll && <button className="ib xs" aria-label="수정" title="수정" onClick={() => setEditing({ id: m.id, text: m.body })}><EditIcon /></button>}
                         {canManage && <button className="ib xs" aria-label="상단 고정" title="상단 고정" onClick={() => onPin(m.id)}><PinIcon /></button>}
-                        {mine && <button className="ib xs" aria-label="삭제" title="삭제" onClick={() => onDelete(m.id)}><TrashIcon /></button>}
+                        <button className="ib xs" aria-label="삭제" title="삭제" onClick={() => setDel({ m, all: mine || canManage || isManager })}><TrashIcon /></button>
                         {picker === m.id && (
                           <span className="rpick">{REACTS.map((e) => <button key={e} onClick={() => { onReact(m.id, e); setPicker(null) }}>{e}</button>)}</span>
                         )}
@@ -436,10 +439,19 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
         ) : <p className="locked">공지방은 경영지원부와 방을 만든 사람만 글을 쓸 수 있어요.</p>}
       </div>
       {cap && <CaptureDialog src={cap} onClose={() => setCap(null)} onSend={(f) => sendFiles([f])} />}
+      {del && (
+        <Modal title="메시지 삭제" ok="닫기" hideCancel onClose={() => setDel(null)} onSubmit={() => true}>
+          <p className="muted small" style={{ margin: 0 }}>{snippet(del.m).slice(0, 80)}</p>
+          <div className="delopts">
+            {del.all && <button type="button" className="btn danger" onClick={() => { onDelete(del.m.id); setDel(null) }}>모두에게서 삭제<small>{del.m.user_id === me.id ? '이 방 모든 사람의 화면에서 지워져요' : '관리자 권한으로 모든 사람 화면에서 지워요'}</small></button>}
+            <button type="button" className="btn ghost" onClick={() => { onReact(del.m.id, HIDE); setDel(null) }}>나에게서만 삭제<small>내 화면(PC·휴대폰)에서만 안 보여요</small></button>
+          </div>
+        </Modal>
+      )}
       {pollOpen && <PollDialog onClose={() => setPollOpen(false)} onSend={(body) => onSend({ body })} />}
       {schedOpen && <SchedDialog text={text} onClose={() => setSchedOpen(false)}
         onSave={(body, at) => { addSched(me.id, room.id, body, at); if (body === text.trim()) { setText(''); if (ta.current) ta.current.style.height = '' } flash(`${whenText(at.toISOString())}에 보내도록 예약했어요.`) }} />}
-      {lb !== null && lb >= 0 && <Lightbox items={photos} index={lb} onClose={() => setLb(null)} />}
+      {lb !== null && lb >= 0 && <Lightbox items={photos} index={lb} profiles={profiles} onClose={() => setLb(null)} />}
     </section>
   )
 }

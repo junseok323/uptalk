@@ -4,7 +4,7 @@ import Avatar from './Avatar.jsx'
 import { holidayOf, dayKind } from './holidays.js'
 
 // 구글 캘린더처럼: 왼쪽 분류 목록(켜고 끄기·추가), 가운데 월/주 보기, 오른쪽 선택한 날 일정
-export default function Calendar({ me, events, cats, profiles, isManager, sel, setSel, onAdd, onEdit, onDel, onNewCat, onEditCat, onDelCat }) {
+export default function Calendar({ me, events, cats, feeds, onGcal, profiles, isManager, sel, setSel, onAdd, onEdit, onDel, onNewCat, onEditCat, onDelCat }) {
   const T = today()
   const S = sel || T
   const [mode, setMode] = useState('month')
@@ -82,6 +82,16 @@ export default function Calendar({ me, events, cats, profiles, isManager, sel, s
           ))}
           <button className="link" onClick={onNewCat}>+ 분류 추가</button>
         </> : <p className="muted small">분류 기능은 서버 준비 후 켜져요.</p>}
+        {feeds && <>
+          <h4>구글 캘린더</h4>
+          {feeds.map((f) => (
+            <div key={f.id} className="cat" title={f.created_by === me.id ? '더블클릭해서 연결 관리' : '회사 공용 구글 캘린더'}
+              onDoubleClick={() => { if (f.created_by === me.id) onGcal() }}>
+              <label className="inline"><input type="checkbox" checked={!hidden.has('gcal:' + f.id)} onChange={() => toggle('gcal:' + f.id)} style={{ accentColor: f.color }} /> <i style={{ background: f.color }} />{f.name}</label>
+            </div>
+          ))}
+          <button className="link" onClick={onGcal}>{feeds.length ? '+ 연결 관리' : '+ 구글 캘린더 연결'}</button>
+        </>}
       </div>
 
       <div className="calmain">
@@ -144,7 +154,7 @@ export default function Calendar({ me, events, cats, profiles, isManager, sel, s
                 {(e.attendees || []).length > 0 && (
                   <div className="att">{e.attendees.map((u) => profiles[u] && <Avatar key={u} p={profiles[u]} small />)}</div>
                 )}
-                <small>등록 {profiles[e.created_by]?.name ?? ''}</small>
+                <small>{e.gcal ? `구글 캘린더 · ${e.gcal}` : `등록 ${profiles[e.created_by]?.name ?? ''}`}</small>
               </div>
               {mine && <div className="liacts">
                 <button className="link xs" onClick={() => onEdit(e)}>수정</button>

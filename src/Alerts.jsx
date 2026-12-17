@@ -49,7 +49,7 @@ export function useTaskAlarms(me, tasks, profiles) {
         }
         const step = alertStep(t)
         if (!step) continue
-        if (gave && step.key !== 'due') continue // 지시한 사람에게는 마감이 지났을 때 한 번만
+        if (gave && !(step.key === 'due' || step.key === 'o2' || step.key.startsWith('d'))) continue // 지시한 사람에게는 마감 때, 조금 뒤 한 번, 그 뒤 하루 한 번
         const key = `${t.id}:${step.key}`
         if (sent.has(key)) continue
         sent.add(key)
@@ -64,7 +64,7 @@ export function useTaskAlarms(me, tasks, profiles) {
         const { title, urgent } = parseTask(t)
         const over = step.left < 0
         const head = gave
-          ? `${profiles[t.assignee]?.name ?? ''}님 업무 마감이 지났어요`
+          ? `${profiles[t.assignee]?.name ?? ''}님 업무 ${leftText(step.left).replace('마감이 ', '마감 ')}`
           : `${urgent ? '긴급 업무 · ' : ''}${leftText(step.left)}`
         const d = deptOf(profiles[t.created_by])
         notify({ title: head, body: title, initial: urgent || over ? '!' : '⏱', color: urgent || over ? '#d93025' : d?.color, ink: '#fff' })
