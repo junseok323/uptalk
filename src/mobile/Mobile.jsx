@@ -20,6 +20,14 @@ import { shrinkImage, getLocation, locBody, parseLoc, startRecording } from './m
 import './mobile.css'
 
 const mq = typeof window !== 'undefined' ? window.matchMedia('(max-width: 640px)') : null
+// 폴드를 펼친 화면·태블릿: 채팅 목록과 대화방을 나란히
+const wq = typeof window !== 'undefined' ? window.matchMedia('(min-width: 700px)') : null
+function useWide() {
+  return useSyncExternalStore(
+    (cb) => { wq?.addEventListener('change', cb); return () => wq?.removeEventListener('change', cb) },
+    () => Boolean(wq?.matches)
+  )
+}
 export function useMobile() {
   const narrow = useSyncExternalStore(
     (cb) => { mq?.addEventListener('change', cb); return () => mq?.removeEventListener('change', cb) },
@@ -176,12 +184,22 @@ export default function Mobile(p) {
   const myOpen = p.tasks.filter((t) => t.assignee === me.id && !t.done).length
   const room = rooms.find((r) => r.id === roomId)
 
+  const wide = useWide()
+  const roomScreen = room && (room.type === 'notice' && p.noticeBoard
+    ? <div className="mnotice">{p.noticeBoard(room, () => setInRoom(false))}</div>
+    : <Room {...p} room={room} wide={wide} onBack={() => setInRoom(false)}
+      onOpenEvent={(d) => { p.setCalSel(d); setInRoom(false); setTab('cal') }} />)
   let screen
-  if (tab === 'chat' && inRoom && room && room.type === 'notice' && p.noticeBoard) {
-    screen = <div className="mnotice">{p.noticeBoard(room, () => setInRoom(false))}</div>
-  } else if (tab === 'chat' && inRoom && room) {
-    screen = <Room {...p} room={room} onBack={() => setInRoom(false)}
-      onOpenEvent={(d) => { p.setCalSel(d); setInRoom(false); setTab('cal') }} />
+  if (tab === 'chat' && wide) {
+    // 펼친 폴드: 왼쪽 목록, 오른쪽 대화방
+    screen = (
+      <div className="msplit">
+        <div className="mleft"><RoomList {...p} last={last} onOpen={openRoom} active={inRoom ? roomId : null} /></div>
+        <div className="mright">{inRoom && roomScreen ? <div className="mroom" key={room.id}>{roomScreen}</div> : <div className="mpick"><img src={mark} alt="" /><p>왼쪽에서 대화방을 골라 주세요</p></div>}</div>
+      </div>
+    )
+  } else if (tab === 'chat' && inRoom && roomScreen) {
+    screen = roomScreen
   } else if (tab === 'chat') {
     screen = <RoomList {...p} last={last} onOpen={openRoom} />
   } else if (tab === 'cal') {
@@ -193,7 +211,7 @@ export default function Mobile(p) {
   }
 
   return (
-    <div className="mob">
+    <div className={`mob ${wide ? 'wide' : ''}`}>
       {update && !update.asked && (
         <div className="upd" role="status">
           <span>{update.apk ? (update.perm ? '설정에서 "이 출처 허용"을 켜고 돌아와 업데이트를 눌러 주세요' : '앱 새 버전을 받는 중이에요. 설치 창이 뜨면 설치를 눌러 주세요') : <>새 버전 <b>{update.next}</b>이 나왔어요</>}</span>
@@ -203,7 +221,7 @@ export default function Mobile(p) {
       )}
       {error && <div className="err" role="alert">{error}<button onClick={() => setError('')} aria-label="닫기">×</button></div>}
       {screen}
-      {!(tab === 'chat' && inRoom) && (
+      {!(tab === 'chat' && inRoom && !wide) && (
         <nav className="tabs">
           <button className={tab === 'chat' ? 'on' : ''} onClick={() => setTab('chat')}><ChatIcon />채팅{totalUnread > 0 && <i>{totalUnread > 99 ? '99+' : totalUnread}</i>}</button>
           <button className={tab === 'cal' ? 'on' : ''} onClick={() => setTab('cal')}><CalIcon />캘린더</button>
@@ -237,7 +255,10 @@ function RoomIcon({ r, me, members, profiles, online }) {
 
 const GROUPS = [['notice', '공지'], ['team', '팀'], ['room', '채팅방'], ['dm', '1:1 대화']]
 
-function RoomList({ me, rooms, members, unread, profiles, last, roomName, onOpen, setDialog, isManager, online }) {
+function RoomList({ me, rooms: allRooms, members, unread, profiles, last, roomName, onOpen, setDialog, isManager, online, active }) {
+  const [only, setOnly] = useState(false) // 안 읽은 방만
+  const nUnread = allRooms.filter((r) => unread[r.id] > 0).length
+  const rooms = only ? allRooms.filter((r) => unread[r.id] > 0) : allRooms
   const recent = (r) => last[r.id]?.created_at || r.created_at
   const groupOf = (r) => (r.type === 'notice' ? 'notice' : r.type === 'dm' ? 'dm' : teamOf(r) ? 'team' : 'room')
   return (
@@ -246,8 +267,12 @@ function RoomList({ me, rooms, members, unread, profiles, last, roomName, onOpen
         <button className="ib" aria-label="1:1 대화 시작" onClick={() => setDialog({ type: 'dm' })}><UserIcon /></button>
         <button className="ib" aria-label="채팅방 만들기" onClick={() => setDialog({ type: 'room', roomType: 'project' })}><PlusIcon /></button>
       </Top>
+      <div className="rfil">
+        <button className={only ? '' : 'on'} onClick={() => setOnly(false)}>전체</button>
+        <button className={only ? 'on' : ''} onClick={() => setOnly(true)}>안읽음{nUnread > 0 && <i>{nUnread}</i>}</button>
+      </div>
       <div className="scroll">
-        {!rooms.length && <p className="empty pad">채팅방이 없어요. 오른쪽 위 +로 만들어 보세요.</p>}
+        {!rooms.length && <p className="empty pad">{only ? '안 읽은 대화가 없어요.' : '채팅방이 없어요. 오른쪽 위 +로 만들어 보세요.'}</p>}
         {GROUPS.map(([g, label]) => {
           const list = rooms.filter((r) => groupOf(r) === g).sort((a, b) => recent(b).localeCompare(recent(a)))
           if (!list.length) return null
@@ -258,7 +283,7 @@ function RoomList({ me, rooms, members, unread, profiles, last, roomName, onOpen
                 const m = last[r.id]
                 const who = m && r.type !== 'dm' ? profiles[m.user_id]?.name : ''
                 return (
-                  <button key={r.id} className="row-room" onClick={() => onOpen(r.id)}>
+                  <button key={r.id} className={`row-room ${active === r.id ? 'act' : ''}`} onClick={() => onOpen(r.id)}>
                     <RoomIcon r={r} me={me} members={members} profiles={profiles} online={online} />
                     <span className="rt">
                       <b>{roomName(r)}{r.type === 'project' && <em>{(members[r.id] || []).length}</em>}</b>
