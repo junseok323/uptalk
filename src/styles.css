@@ -768,3 +768,7 @@ aside .dml{max-height:none}
 .tipwin span{display:inline-block;padding-left:100%;animation:tipflow linear 1 both}
 @keyframes tipflow{from{transform:translateX(0)}to{transform:translateX(-100%)}}
 .tipbar>button{flex:none;width:22px;height:22px;border:0;background:none;color:var(--mute);font-size:15px;line-height:1;cursor:pointer;border-radius:50%}
+/* 기한이 지난 업무: 더 눈에 띄게 */
+.tag-over{font-style:normal;font-size:11px;font-weight:700;color:#fff;background:#d93025;padding:0 6px;margin-right:6px;line-height:17px;display:inline-block;vertical-align:1px;border-radius:4px;animation:qmBlink 1.4s ease-in-out infinite}
+.task.lv-over{box-shadow:inset 3px 0 0 #e5534b,inset 0 0 0 1px #e5534b66}
+.task.lv-over .tt{color:#ff8a80;font-weight:600}

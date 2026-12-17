@@ -31,6 +31,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
   const mine = tasks.filter((t) => t.assignee === me.id)
     .sort((a, b) => a.done - b.done || (parseTask(a).dueAt ?? Infinity) - (parseTask(b).dueAt ?? Infinity))
   const given = tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id && !(t.done && parseTask(t).checked))
+    .sort((a, b) => a.done - b.done || (parseTask(a).dueAt ?? Infinity) - (parseTask(b).dueAt ?? Infinity)) // 기한 지난 것부터
   const myProfile = profiles[me.id]
 
   const onlineList = Object.values(profiles).filter((p) => online.has(p.id) && deptOf(p))
@@ -110,7 +111,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
     return (
       <div className={`task ${t.done ? 'done' : ''} ${lv ? 'lv-' + lv : ''}`} onDoubleClick={() => t.created_by === me.id && !t.done && onEditTask?.(t)}>
         <span className="tbody">
-          <span className="tt">{pt.urgent && !t.done && <em className="tag-urgent">긴급</em>}{pt.title}</span>
+          <span className="tt">{late && <em className="tag-over">기한 지남</em>}{pt.urgent && !t.done && <em className="tag-urgent">긴급</em>}{pt.title}</span>
           {pt.memo && <small>{pt.memo}</small>}
           <small>{state}{who && <>{who} · </>}<b className="cd">{dueLabel(t, now)}</b></small>
           <span className="tacts">

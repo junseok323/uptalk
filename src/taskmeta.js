@@ -107,7 +107,8 @@ export function alertStep(t, now = Date.now()) {
   const kind = urgent ? 'urgent' : 'normal'
   if (left < 0) {
     const n = Math.floor(-left / AFTER[kind])
-    return n === 0 ? { key: 'due', left } : n <= 4 ? { key: `o${n}`, left } : null
+    // 지난 뒤: 몇 번 더 알리고, 그 뒤로도 안 끝내면 하루에 한 번씩 계속 알린다
+    return n === 0 ? { key: 'due', left } : n <= 4 ? { key: `o${n}`, left } : { key: `d${Math.floor(-left / (24 * 60))}`, left }
   }
   const passed = BEFORE[kind].filter((b) => b > 0 && left <= b)
   return passed.length ? { key: `b${Math.min(...passed)}`, left } : null
