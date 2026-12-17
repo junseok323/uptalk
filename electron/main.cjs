@@ -364,7 +364,7 @@ ipcMain.handle('notice:close', (_e, id) => {
 let photoWin = null
 function openPhotos({ items, index } = {}) {
   const list = (Array.isArray(items) ? items : []).filter((x) => x && /^https:\/\//.test(String(x.url || ''))).slice(0, 500)
-    .map((x) => ({ url: String(x.url), name: String(x.name || '사진').slice(0, 200), who: String(x.who || '').slice(0, 60), at: String(x.at || '').slice(0, 40) }))
+    .map((x) => ({ url: String(x.url), thumb: /^https:\/\//.test(String(x.thumb || '')) ? String(x.thumb) : '', name: String(x.name || '사진').slice(0, 200), who: String(x.who || '').slice(0, 60), at: String(x.at || '').slice(0, 40) }))
   if (!list.length) return
   const start = Math.min(Math.max(0, Number(index) || 0), list.length - 1)
   if (photoWin && !photoWin.isDestroyed()) photoWin.close()
@@ -393,8 +393,9 @@ function openPhotos({ items, index } = {}) {
   button.b{font:inherit;border:1px solid #2f3136;background:#1e1f22;color:#e6e6e8;padding:6px 12px;border-radius:8px;cursor:pointer}
   button.b:hover{background:#2a2c30}button.p{background:#ffc000;border-color:#ffc000;color:#141414;font-weight:700}button.p:hover{background:#ffcc33}
   .zm{color:#8b8e95;width:46px;text-align:right}
+  #ld{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#000b;color:#fff;font-size:12px;padding:4px 12px;border-radius:999px;pointer-events:none}#ld[hidden]{display:none}
   </style></head><body>
-  <div id="st"><img id="im" alt="" draggable="false"></div>
+  <div id="st"><img id="im" alt="" draggable="false"><div id="ld" hidden>원본 불러오는 중…</div></div>
   <button class="nav" id="pv" title="이전 (←)">‹</button><button class="nav" id="nx" title="다음 (→)">›</button>
   <div class="bar"><div class="nm" id="nm"></div><span class="ct" id="ct"></span>
     <button class="b" id="zo" title="축소 (-)">−</button><span class="zm" id="zl">100%</span><button class="b" id="zi" title="확대 (+)">+</button>
@@ -403,7 +404,12 @@ function openPhotos({ items, index } = {}) {
   const L=${data};let i=${start},z=1,x=0,y=0;const im=document.getElementById('im'),st=document.getElementById('st');
   const ap=()=>{im.style.transform='translate('+x+'px,'+y+'px) scale('+z+')';document.getElementById('zl').textContent=Math.round(z*100)+'%'};
   const reset=()=>{z=1;x=0;y=0;ap()};
-  const show=()=>{const it=L[i];im.src=it.url;const n=document.getElementById('nm');n.textContent=it.name;if(it.who||it.at){const s=document.createElement('small');s.textContent=[it.who,it.at].filter(Boolean).join(' · ');n.appendChild(s)}
+  let tk=0;const ld=document.getElementById('ld');
+  // 미리보기(저용량)를 바로 보여주고, 원본을 다 받으면 바꿔 끼운다
+  const load=(it)=>{const k=++tk;if(!it.thumb||it.thumb===it.url){ld.hidden=true;im.onerror=null;im.src=it.url;return}
+    ld.hidden=false;im.onerror=()=>{if(k===tk){im.onerror=null;im.src=it.url}};im.src=it.thumb;
+    const o=new Image();o.onload=o.onerror=()=>{if(k===tk){im.onerror=null;im.src=it.url;ld.hidden=true}};o.src=it.url};
+  const show=()=>{const it=L[i];load(it);const n=document.getElementById('nm');n.textContent=it.name;if(it.who||it.at){const s=document.createElement('small');s.textContent=[it.who,it.at].filter(Boolean).join(' · ');n.appendChild(s)}
     document.getElementById('ct').textContent=(i+1)+' / '+L.length;document.getElementById('pv').hidden=i<=0;document.getElementById('nx').hidden=i>=L.length-1;document.title=it.name+' - 사진 보기';reset()};
   const go=(d)=>{const n=i+d;if(n>=0&&n<L.length){i=n;show()}};
   const zoom=(f)=>{z=Math.min(8,Math.max(.2,z*f));if(z<=1){x=0;y=0}ap()};

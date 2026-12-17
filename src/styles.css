@@ -790,3 +790,4 @@ aside .dml{max-height:none}
 .tag-over{font-style:normal;font-size:11px;font-weight:700;color:#fff;background:#d93025;padding:0 6px;margin-right:6px;line-height:17px;display:inline-block;vertical-align:1px;border-radius:4px;animation:qmBlink 1.4s ease-in-out infinite}
 .task.lv-over{box-shadow:inset 3px 0 0 #e5534b,inset 0 0 0 1px #e5534b66}
 .task.lv-over .tt{color:#ff8a80;font-weight:600}
+.hires-wait{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:400;background:#000b;color:#fff;font-size:12px;padding:4px 12px;border-radius:999px;pointer-events:none}
