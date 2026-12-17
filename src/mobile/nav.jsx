@@ -3,7 +3,7 @@ import { isNative, openUrl, openNavApp } from '../platform.js'
 import { MEAS_URL } from '../TopBar.jsx'
 import { getLocation } from './media.js'
 import { GuardSheet } from './person.jsx'
-import { IcGauge, IcNav, IcHome, IcOffice } from './icons.jsx'
+import { IcGauge, IcNav, IcHome, IcOffice, IcMates } from './icons.jsx'
 import { today, ds, addDays } from '../util.js'
 import { supabase } from '../supabase.js'
 
@@ -159,6 +159,7 @@ function NavInner({ mode, events, me, profiles, onClose }) {
   const [app, setApp] = useState(() => (isNative ? load('qm-nav', 'tmap') : 'kakao'))
   const [q, setQ] = useState('')
   const [edit, setEdit] = useState(false) // 내 집 저장 중
+  const [mates, setMates] = useState(false) // 동료 집 목록
   const [addr, setAddr] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -167,10 +168,12 @@ function NavInner({ mode, events, me, profiles, onClose }) {
   const recent = load('qm-nav-recent', [])
   const upc = upcoming(events)
   const myHome = homeOf(profiles[me?.id])
-  const others = Object.values(profiles).filter((p) => p.id !== me?.id && homeOf(p)).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'))
+  const others = Object.values(profiles).filter((p) => p.id !== me?.id && p.name).sort((a, b) => (homeOf(a) ? 0 : 1) - (homeOf(b) ? 0 : 1) || (a.name || '').localeCompare(b.name || '', 'ko'))
   const start = (dest) => { go(app, dest, mode); onClose() }
   const home = (p) => { const h = homeOf(p); return { ...h, name: h.lat != null ? `${p.name} 집` : h.name } }
   const backTo = (dest) => { go(app, dest, 'back', riders.map((id) => home(profiles[id])), riders); onClose() }
+  // 동료 집에서 끝내기: 마지막에 고른 동료 집이 도착지, 앞의 동료들은 경유지
+  const endAtMate = () => { const last = riders[riders.length - 1]; go(app, home(profiles[last]), 'back', riders.slice(0, -1).map((id) => home(profiles[id])), riders); onClose() }
   const toggleRider = (id) => setRiders((r) => (r.includes(id) ? r.filter((x) => x !== id) : [...r, id]))
   const store = async (v) => {
     setBusy(true); setErr('')
@@ -209,20 +212,45 @@ function NavInner({ mode, events, me, profiles, onClose }) {
             {myHome && <button type="button" className="btn ghost danger" onClick={() => store(null)}>내 집 지우기</button>}
             <button type="button" className="btn ghost" onClick={() => setEdit(false)}>돌아가기</button>
           </div>
+        </> : mates ? <>
+          <b>동료 집</b>
+          <small className="muted">태워 줄 동료를 내려 줄 순서대로 눌러 주세요</small>
+          <div className="nav-list">
+            {others.map((p) => {
+              const h = homeOf(p)
+              const n = riders.indexOf(p.id)
+              return (
+                <button key={p.id} type="button" disabled={!h} className={n >= 0 ? 'on' : ''} onClick={() => toggleRider(p.id)}>
+                  <em>{n >= 0 ? n + 1 : ''}</em>
+                  <span><b>{p.name}</b><small>{h ? (h.lat != null ? '저장한 위치' : h.name) : '집 위치를 아직 저장 안 했어요'}</small></span>
+                </button>
+              )
+            })}
+          </div>
+          {riders.length > 0 && <>
+            <p className="nav-foot">{riders.map((id) => profiles[id]?.name).join(' → ')} 순서로 들러요. {riders.length > 1 && (app === 'google' ? '구글지도는 경유지로 한 번에 안내해요.' : app === 'naver' ? '네이버지도는 위치를 저장한 집만 경유지로 한 번에, 아니면 한 곳씩 이어서 안내해요.' : '이 앱은 한 곳씩 안내하고, 큐엠톡으로 돌아오면 다음 곳을 이어서 안내해요.')}</p>
+            <div className="nav-go">
+              <button type="button" className="btn" onClick={endAtMate}>{riders.length > 1 ? '동료 집까지만' : `${profiles[riders[0]]?.name} 집으로`}</button>
+              <button type="button" className="btn ghost" onClick={() => backTo({ name: OFFICE.name })}>들렀다 회사로</button>
+              {myHome && <button type="button" className="btn ghost" onClick={() => backTo({ ...myHome, name: myHome.lat != null ? '내 집' : myHome.name })}>들렀다 내 집으로</button>}
+            </div>
+          </>}
+          <div className="acts"><button type="button" className="btn ghost" onClick={() => { setMates(false); setRiders([]) }}>돌아가기</button></div>
         </> : <>
           <b>복귀하기</b>
-          <small className="muted">어디로 돌아갈까요? 동료를 태우면 아래에서 먼저 골라 주세요</small>
-          <div className="nav-back">
+          <small className="muted">어디로 돌아갈까요?</small>
+          <div className="nav-back three">
             <button type="button" onClick={() => backTo({ name: OFFICE.name })}>
               <i><IcOffice /></i><b>회사</b><small>{OFFICE.name}</small>
             </button>
             <button type="button" onClick={() => (myHome ? backTo({ ...myHome, name: myHome.lat != null ? '내 집' : myHome.name }) : setEdit(true))}>
               <i><IcHome /></i><b>내 집</b><small>{myHome ? myHome.name : '눌러서 위치 저장'}</small>
             </button>
+            <button type="button" onClick={() => setMates(true)}>
+              <i><IcMates /></i><b>동료 집</b><small>동료 태워 주기</small>
+            </button>
           </div>
           {myHome && <div className="nav-edit"><button type="button" onClick={() => setEdit(true)}>내 집 위치 바꾸기</button></div>}
-          {others.length > 0 && <><h4>태워 줄 동료 <small>(누른 순서대로 집에 들러요)</small></h4><div className="nav-chips">{others.map((p) => { const n = riders.indexOf(p.id); return <button key={p.id} type="button" className={n >= 0 ? 'on' : ''} onClick={() => toggleRider(p.id)}>{n >= 0 && <em>{n + 1}</em>}{p.name}<small>{homeOf(p).lat != null ? '저장한 위치' : homeOf(p).name}</small></button> })}</div>
-            {riders.length > 0 && <p className="nav-foot">{riders.map((id) => profiles[id]?.name).join(' → ')} 집에 들른 뒤 위에서 고른 곳(회사·내 집)으로 가요. {app === 'google' ? '구글지도는 경유지로 한 번에 안내해요.' : app === 'naver' ? '네이버지도는 위치를 저장한 집만 경유지로 한 번에, 아니면 한 곳씩 이어서 안내해요.' : '이 앱은 한 곳씩 안내하고, 큐엠톡으로 돌아오면 다음 곳을 이어서 안내해요.'}</p>}</>}
         </>}
         {!edit && foot}
       </div>
