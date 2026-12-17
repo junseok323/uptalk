@@ -906,8 +906,10 @@ function Cal({ events, cats, feeds, profiles, me, isManager, calSel, setCalSel, 
           {list.length ? list.map((e) => {
             const c = catOf(e)
             const mine = e.created_by === me.id
+            // 오늘 내가 등록했거나 참석하는 일정은 회색으로 천천히 깜빡인다 (시작 1시간 지나면 멈춤, PC 와 같음)
+            const hot = S === T && (mine || (e.attendees || []).includes(me.id)) && (!e.time || e.date !== T || e.time.slice(0, 5) >= new Date(Date.now() - 3600e3).toTimeString().slice(0, 5))
             return (
-              <div className="li" key={e.id} onClick={() => mine && setDialog({ type: 'event', ev: e })}>
+              <div className={`li ${hot ? 'hot' : ''}`} key={e.id} onClick={() => mine && setDialog({ type: 'event', ev: e })}>
                 <i style={{ background: colorOf(e) }} />
                 <div className="lib">
                   <b>{e.title}</b>

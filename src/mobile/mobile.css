@@ -386,3 +386,4 @@ html.kb-open .mob{--sb:0px}
 .mdock button{position:relative;flex:none;padding:0;border:0;background:none;width:40px;height:40px;display:block}
 .mdock button .av,.mdock button .rav{display:grid;place-items:center;width:40px!important;height:40px!important;font-size:16px}
 .mdock .cnt{position:absolute;top:-6px;right:-8px;display:block;box-sizing:border-box;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#e5484d;color:#fff;font-size:11px;font-weight:800;line-height:16px;text-align:center;border:2px solid var(--bg)}
+.mob .dayl .li.hot{animation:qmHot 2.4s ease-in-out infinite;border-radius:var(--r2)}
