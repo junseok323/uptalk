@@ -281,7 +281,7 @@
 .mob.wide .msplit{flex:1;min-height:0;display:flex}
 .mob.wide .mleft{width:min(42%,440px);flex:none;display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line)}
 .mob.wide .mright{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;position:relative}
-.mob.wide .mroom,.mob.wide .mpick{flex:1;min-height:0;display:flex;flex-direction:column}
+.mob.wide .mroom,.mob.wide .mpick,.mob.wide .mcalside{flex:1;min-height:0;display:flex;flex-direction:column}
 .mob.wide .mright{--sb:0px}
 .mob.wide .row-room.act{background:var(--hov)}
 .mob.wide .mpick{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--mute);font-size:15px}

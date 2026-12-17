@@ -232,7 +232,7 @@ export default function Mobile(p) {
     screen = (
       <div className="msplit">
         <div className="mleft"><RoomList {...p} last={last} onOpen={openRoom} only={only} setOnly={setOnly} onDm={async (id) => { await p.actions.openDm(id); setTab('chat'); setInRoom(true) }} active={inRoom ? roomId : null} /></div>
-        <div className="mright">{inRoom && roomScreen ? <div className="mroom" key={room.id}>{roomScreen}</div> : <div className="mpick"><img src={mark} alt="" /><p>왼쪽에서 대화방을 골라 주세요</p></div>}</div>
+        <div className="mright">{inRoom && roomScreen ? <div className="mroom" key={room.id}>{roomScreen}</div> : <div className="mcalside"><Cal {...p} events={p.calEvents || p.events} /></div>}</div>
       </div>
     )
   } else if (tab === 'chat' && inRoom && roomScreen) {
