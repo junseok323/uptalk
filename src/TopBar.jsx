@@ -33,6 +33,18 @@ export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, 
     else setUp('적용하는 중…')
   }
 
+  // 새 버전이 나왔는지 5분마다 확인해서, 있으면 [업데이트] 버튼을 노랗게 켠다 (쓰는 중이면 자동 적용이 미뤄지므로)
+  const [latest, setLatest] = useState('')
+  useEffect(() => {
+    if (!desktop || !version) return
+    const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false }
+    const check = () => fetch('https://api.github.com/repos/junseok323/uptalk/releases/latest', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null)).then((j) => { const v = j?.tag_name?.replace(/^v/, ''); setLatest(v && newer(v, version) ? v : '') }).catch(() => {})
+    const t0 = setTimeout(check, 20000)
+    const t = setInterval(check, 5 * 60000)
+    return () => { clearTimeout(t0); clearInterval(t) }
+  }, [version])
+
   const shortcut = async () => say((await desktop.createShortcut()).message)
 
   // 요청은 "업데이트 요구사항" 전체방에 "[업데이트 요청] ..." 메시지로 남긴다 (없으면 방을 만든다)
@@ -55,8 +67,8 @@ export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, 
       <span className="tb-brand">큐엠톡{version && ` v${version}`}</span>
       {toast && <span className="tb-toast" role="status">{toast}</span>}
       <span className="sp" />
-      <button className="tb" onClick={updateNow} disabled={!!up} title="지금 바로 최신 버전으로 바꿔요">
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3v4h-4" /></svg>{up || '업데이트'}
+      <button className={`tb ${latest && !up ? 'tb-new' : ''}`} onClick={updateNow} disabled={!!up} title={latest ? `새 버전 v${latest}이 나왔어요. 누르면 바로 바뀌어요` : '지금 바로 최신 버전으로 바꿔요'}>
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3v4h-4" /></svg>{up || (latest ? `새 버전 v${latest} 받기` : '업데이트')}
       </button>
       <button className="tb" onClick={() => setAsking(true)}><SparkIcon />업데이트 요청하기</button>
       {desktop?.createShortcut && <button className="tb" onClick={shortcut}><DesktopIcon />바탕화면 바로가기</button>}
