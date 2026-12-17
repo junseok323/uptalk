@@ -239,7 +239,7 @@ export default function Mobile(p) {
   } else if (tab === 'chat' && inRoom && roomScreen) {
     screen = roomScreen
   } else if (tab === 'chat') {
-    screen = <RoomList {...p} last={last} onOpen={openRoom} only={only} setOnly={setOnly} onDm={async (id) => { await p.actions.openDm(id); setTab('chat'); setInRoom(true) }} />
+    screen = <RoomList {...p} quick last={last} onOpen={openRoom} only={only} setOnly={setOnly} onDm={async (id) => { await p.actions.openDm(id); setTab('chat'); setInRoom(true) }} />
   } else if (tab === 'cal') {
     screen = <Cal {...p} events={p.calEvents || p.events} />
   } else if (tab === 'tasks') {
@@ -327,7 +327,7 @@ function RoomIcon({ r, me, members, profiles, online }) {
 
 const GROUPS = [['notice', '공지'], ['team', '팀'], ['room', '채팅방'], ['dm', '1:1 대화']]
 
-function RoomList({ me, rooms: allRooms, members, unread, profiles, last, roomName, onOpen, setDialog, isManager, online, active, only, setOnly, onDm }) {
+function RoomList({ me, rooms: allRooms, members, unread, profiles, last, roomName, onOpen, setDialog, isManager, online, active, only, setOnly, onDm, quick }) {
   const { pin, mute, togglePin, toggleMute } = useRoomPrefs()
   const [opt, setOpt] = useState(null) // 길게 누른 방
   const press = useRef(null)
@@ -341,6 +341,7 @@ function RoomList({ me, rooms: allRooms, members, unread, profiles, last, roomNa
         <button className="ib" aria-label="1:1 대화 시작" onClick={() => setDialog({ type: 'dm' })}><UserIcon /></button>
         <button className="ib" aria-label="채팅방 만들기" onClick={() => setDialog({ type: 'room', roomType: 'project' })}><PlusIcon /></button>
       </Top>
+      {quick && <QuickBar />}
       <TipTicker tips={MOBILE_TIPS} />
       <div className="rfil">
         <button className={only ? '' : 'on'} onClick={() => setOnly(false)}>전체</button>
