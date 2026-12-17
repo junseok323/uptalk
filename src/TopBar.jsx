@@ -44,6 +44,28 @@ export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, 
     const t = setInterval(check, 5 * 60000)
     return () => { clearTimeout(t0); clearInterval(t) }
   }, [version])
+  // 새 버전이 있으면, 다른 창을 보다가(20초 이상) 큐엠톡으로 돌아오는 순간 바로 적용한다.
+  // 쓰던 글이 있거나 창(대화상자)이 열려 있으면 건드리지 않는다
+  const latestRef = useRef('')
+  latestRef.current = latest
+  useEffect(() => {
+    if (!desktop?.updateNow) return
+    let awaySince = document.hasFocus() ? 0 : Date.now()
+    const away = () => { if (!awaySince) awaySince = Date.now() }
+    const back = () => {
+      if (document.visibilityState !== 'visible') return away()
+      const was = awaySince; awaySince = 0
+      if (!latestRef.current || !was || Date.now() - was < 20000) return
+      if (document.querySelector('dialog[open]')) return
+      if ([...document.querySelectorAll('textarea, input[type=text]')].some((el) => el.value.trim())) return
+      setUp('새 버전으로 바꾸는 중…')
+      desktop.updateNow().catch(() => setUp(''))
+    }
+    window.addEventListener('blur', away)
+    window.addEventListener('focus', back)
+    document.addEventListener('visibilitychange', back)
+    return () => { window.removeEventListener('blur', away); window.removeEventListener('focus', back); document.removeEventListener('visibilitychange', back) }
+  }, [])
 
   const shortcut = async () => say((await desktop.createShortcut()).message)
 
