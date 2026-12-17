@@ -4,6 +4,16 @@ import { deptOf } from '../config.js'
 import { openUrl } from '../platform.js'
 import { supabase } from '../supabase.js'
 
+// 길게 눌러 연 창: 손을 뗄 때 생기는 클릭이 창 안 버튼(예: 문자 보내기)을 누르지 않게 처음 0.6초는 클릭을 막는다
+export function GuardSheet({ className = 'sheet-bg', onClose, children }) {
+  const [t0] = useState(() => Date.now())
+  return (
+    <div className={className} onClickCapture={(e) => { if (Date.now() - t0 < 600) { e.stopPropagation(); e.preventDefault() } }} onClick={onClose}>
+      {children}
+    </div>
+  )
+}
+
 // 프로필 사각형을 길게 누르면 그 사람 카드 (전화·문자·1:1 대화)
 export const openPerson = (id) => window.dispatchEvent(new CustomEvent('qm-person', { detail: id }))
 export const personPress = (id) => ({
@@ -41,7 +51,7 @@ export function PersonSheet({ me, profiles, onlineSet, onDm }) {
   const tel = phoneOf(p)
   const close = () => setId(null)
   return (
-    <div className="sheet-bg" onClick={close}>
+    <GuardSheet key={id} onClose={close}>
       <div className="sheet mperson" onClick={(e) => e.stopPropagation()}>
         <div className="sh-h"><Avatar p={p} online={onlineSet?.has(p.id)} /><b>{p.name}</b><small>{deptOf(p)?.name}</small></div>
         <p className="ph">{tel || '번호 없음'}{!tel && <small>{p.id === me.id ? '더보기 > 내 전화번호에서 넣을 수 있어요' : '본인이 더보기 > 내 전화번호에서 넣을 수 있어요'}</small>}</p>
@@ -52,7 +62,7 @@ export function PersonSheet({ me, profiles, onlineSet, onDm }) {
         {p.id !== me.id && onDm && <button onClick={() => { onDm(p.id); close() }}>1:1 대화</button>}
         <button onClick={close}>닫기</button>
       </div>
-    </div>
+    </GuardSheet>
   )
 }
 

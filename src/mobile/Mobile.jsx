@@ -23,7 +23,7 @@ import { shrinkImage, getLocation, locBody, parseLoc, startRecording } from './m
 import { ShareSheet } from './share.jsx'
 import TipTicker, { MOBILE_TIPS } from '../Tips.jsx'
 import { HIDE } from '../Chat.jsx'
-import { PersonSheet, PhoneSheet, personPress, phoneOf } from './person.jsx'
+import { PersonSheet, PhoneSheet, personPress, phoneOf, openPerson, GuardSheet } from './person.jsx'
 import { parsePoll, PollCard, PollSheet, ReadersSheet, SchedSheet, addSched, delSched, useSchedList, useScheduler, schedLabel, useRoomPrefs } from './extras.jsx'
 import { parseWhen } from './parsewhen.js'
 import { dutyOn } from '../duty.js'
@@ -279,7 +279,7 @@ function Top({ title, sub, children, onBack }) {
 function RoomIcon({ r, me, members, profiles, online }) {
   if (r.type === 'dm') {
     const other = (members[r.id] || []).find((m) => m.user_id !== me.id)
-    return <span className="rav dm" {...(other ? personPress(other.user_id) : {})}><Avatar p={profiles[other?.user_id]} online={online?.has(other?.user_id)} /></span>
+    return <span className="rav dm"><Avatar p={profiles[other?.user_id]} online={online?.has(other?.user_id)} /></span>
   }
   if (r.type === 'notice') return <span className="rav notice"><MegaIcon /></span>
   return <span className={`rav ${teamOf(r) ? 'team' : r.type}`}>{r.name[0]}</span>
@@ -338,8 +338,11 @@ function RoomList({ me, rooms: allRooms, members, unread, profiles, last, roomNa
                 )
               })}
               {fresh.map((x) => (
-                <button key={x.id} className="row-room fresh" onClick={() => onDm(x.id)}>
-                  <span className="rav dm" {...personPress(x.id)}><Avatar p={x} online={online?.has(x.id)} /></span>
+                <button key={x.id} className="row-room fresh" onClick={() => onDm(x.id)}
+                  onTouchStart={() => { press.current = setTimeout(() => { navigator.vibrate?.(15); openPerson(x.id) }, 500) }}
+                  onTouchEnd={() => clearTimeout(press.current)} onTouchMove={() => clearTimeout(press.current)}
+                  onContextMenu={(e) => { e.preventDefault(); clearTimeout(press.current); openPerson(x.id) }}>
+                  <span className="rav dm"><Avatar p={x} online={online?.has(x.id)} /></span>
                   <span className="rt"><b>{x.name}</b><small>{deptOf(x)?.name} · 눌러서 대화 시작</small></span>
                 </button>
               ))}
@@ -348,14 +351,22 @@ function RoomList({ me, rooms: allRooms, members, unread, profiles, last, roomNa
         })}
       </div>
       {opt && (
-        <div className="sheet-bg" onClick={() => setOpt(null)}>
+        <GuardSheet key={opt.id} onClose={() => setOpt(null)}>
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
             <h3 className="sh-t">{roomName(opt)}</h3>
+            {opt.type === 'dm' && (() => {
+              const o = profiles[(members[opt.id] || []).find((m) => m.user_id !== me.id)?.user_id]
+              const tel = phoneOf(o)
+              return tel
+                ? <><button className="call" onClick={() => { openUrl('tel:' + tel.replace(/[^\d+]/g, '')); setOpt(null) }}>전화 걸기 · {tel}</button>
+                    <button onClick={() => { openUrl('sms:' + tel.replace(/[^\d+]/g, '')); setOpt(null) }}>문자 보내기</button></>
+                : o && <p className="muted pad" style={{ margin: 0 }}>{o.name}님 번호 없음</p>
+            })()}
             <button onClick={() => { togglePin(opt.id); setOpt(null) }}>{pin.has(opt.id) ? '고정 풀기' : '위로 고정'}</button>
             <button onClick={() => { toggleMute(opt.id); setOpt(null) }}>{mute.has(opt.id) ? '알림 켜기' : '알림 끄기 (나를 부르면 알림)'}</button>
             <button onClick={() => setOpt(null)}>닫기</button>
           </div>
-        </div>
+        </GuardSheet>
       )}
     </>
   )
@@ -733,7 +744,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
       )}
 
       {menu && (
-        <div className="sheet-bg" onClick={() => setMenu(null)}>
+        <GuardSheet key={menu.id} onClose={() => setMenu(null)}>
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
             <div className="sh-rx">{REACTS.map((e) => <button key={e} onClick={() => { actions.react(menu.id, e); setMenu(null) }}>{e}</button>)}</div>
             {canPost && <button onClick={() => { setReply(menu); setMenu(null); ta.current?.focus() }}>답장</button>}
@@ -755,7 +766,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
             {(menu.user_id === me.id || canManage) && <button className="danger" onClick={() => { if (confirm('모두의 화면에서 지울까요?')) { actions.delMsg(menu.id); setMenu(null) } }}>모두에게서 삭제</button>}
             <button onClick={() => setMenu(null)}>닫기</button>
           </div>
-        </div>
+        </GuardSheet>
       )}
       {editing && (
         <div className="sheet-bg" onClick={() => setEditing(null)}>
