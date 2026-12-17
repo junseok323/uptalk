@@ -6,21 +6,51 @@ import { COLORS, today } from './util.js'
 
 export const PALETTE = ['#ffc000', '#e67e22', '#d93a7a', '#c0392b', '#8a5cf6', '#2f6fed', '#16a3b8', '#0f9d76', '#6ab04c', '#8d8d8d', '#3a3a3a']
 
+// 메시지 글에서 일정 초안 만들기: '오늘·내일·모레', '12/24', '12월 24일', '금요일', '오후 2시 30분', '14:00' 정도를 알아본다
+export function draftFromText(text, base = new Date()) {
+  const t = (text || '').replace(/\s+/g, ' ').trim()
+  const d = new Date(base.getFullYear(), base.getMonth(), base.getDate())
+  let m
+  if (/모레/.test(t)) d.setDate(d.getDate() + 2)
+  else if (/내일/.test(t)) d.setDate(d.getDate() + 1)
+  else if ((m = t.match(/(\d{1,2})\s*[/.월]\s*(\d{1,2})\s*일?/))) {
+    d.setMonth(+m[1] - 1, +m[2])
+    if (d < new Date(base.getFullYear(), base.getMonth(), base.getDate())) d.setFullYear(d.getFullYear() + 1)
+  } else if ((m = t.match(/(다음\s*주\s*)?([월화수목금토일])요일/))) {
+    const want = '일월화수목금토'.indexOf(m[2])
+    if (m[1]) d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7) + (want + 6) % 7) // 다음 주 월요일부터 센다
+    else d.setDate(d.getDate() + (want - d.getDay() + 7) % 7)
+  }
+  let time = null
+  if ((m = t.match(/(\d{1,2}):(\d{2})/))) time = [+m[1], +m[2]]
+  else if ((m = t.match(/(오전|오후|아침|저녁|밤)?\s*(\d{1,2})\s*시\s*(반|(\d{1,2})\s*분)?/))) {
+    let h = +m[2]
+    if (/오후|저녁|밤/.test(m[1] || '') && h < 12) h += 12
+    else if (!m[1] && h >= 1 && h <= 6) h += 12 // '3시' 는 보통 오후
+    time = [h, m[3] === '반' ? 30 : +(m[4] || 0)]
+  }
+  const pad = (n) => String(n).padStart(2, '0')
+  const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  const first = (text || '').trim().split('\n')[0].replace(/https?:\/\/\S+/g, '').trim() || (text || '').trim()
+  const title = first.slice(0, 60)
+  return { title, date, time: time && time[0] < 24 ? `${pad(time[0])}:${pad(Math.round(time[1] / 5) * 5 % 60)}` : null, memo: (text || '').trim() !== title ? (text || '').trim() : '' }
+}
+
 // 일정 등록·수정. cats 가 null 이면 서버에 분류 표가 아직 없는 상태 → 기본 색 목록을 쓴다
-// draft: 새 일정의 미리 채울 값 (메시지로 일정 등록, AI 일정 등)
 export function EventDialog({ me, ev, draft, date, endDate, cats, rooms, roomId, roomName, profiles, onClose, onSave, onNewCat }) {
-  const base = ev || draft || {}
+  const base = ev || {}
+  const dr = (!ev && draft) || {}
   const [f, setF] = useState({
-    title: base.title || '',
+    title: base.title || dr.title || '',
     category_id: base.category_id || cats?.[0]?.id || '',
     color: base.color || COLORS[0][0],
-    date: base.date || date || today(),
-    end_date: base.end_date || base.date || endDate || date || today(),
-    allDay: ev || draft ? !base.time : !!(endDate && endDate > date), // 날짜를 끌어서 고른 기간 일정은 종일로 시작
-    time: base.time || '10:00',
-    end_time: base.end_time || '11:00',
+    date: base.date || dr.date || date || today(),
+    end_date: base.end_date || base.date || endDate || dr.date || date || today(),
+    allDay: ev ? !base.time : draft ? !dr.time : !!(endDate && endDate > date), // 날짜를 끌어서 고른 기간 일정은 종일로 시작
+    time: base.time || dr.time || '10:00',
+    end_time: base.end_time || (dr.time ? `${String(Math.min(23, +dr.time.slice(0, 2) + 1)).padStart(2, '0')}${dr.time.slice(2)}` : '11:00'),
     location: base.location || '',
-    memo: base.memo || '',
+    memo: base.memo || dr.memo || '',
     attendees: base.attendees || []
   })
   const [share, setShare] = useState(ev ? '' : roomId || '')

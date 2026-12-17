@@ -330,3 +330,17 @@
 .msched span{color:var(--mute);flex:none}
 .msched button{flex:none;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:none;color:inherit;font-size:12px}
 .row-room .ic{font-size:12px;margin-left:5px}
+/* 다른 앱에서 공유받기 */
+.sheet.mshare{max-height:86vh;display:flex;flex-direction:column;padding-bottom:var(--sb)}
+.mshare .sh-t{padding:16px 20px 8px;font-size:16px}
+.mshare .shf{display:flex;gap:6px;overflow-x:auto;padding:0 16px 8px}
+.mshare .shf img{width:72px;height:72px;object-fit:cover;border-radius:10px;flex:none}
+.mshare .shf .fi{flex:none;max-width:200px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mshare .shf .fi small{display:block;color:var(--mute)}
+.mshare textarea,.mshare .shq{margin:0 16px 8px;padding:9px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:15px;resize:none}
+.mshare .shr{flex:1;overflow-y:auto;min-height:120px;border-top:1px solid var(--line)}
+.mshare .shr button{display:flex;align-items:center;gap:8px;width:100%;padding:14px 20px;text-align:left;border-radius:0}
+.mshare .shr .nm{flex:1;font-size:15px}
+.mshare .shr small{color:var(--mute)}
+.mshare .cl{text-align:center !important;border-top:1px solid var(--line)}
+.mshare .err-s{color:#e5534b;padding:0 20px 6px;font-size:13px}

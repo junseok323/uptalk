@@ -6,10 +6,107 @@ import { deptOf } from './config.js'
 import { uploadFile, sizeText } from './files.js'
 import { CaptureDialog, useVoice, Lightbox } from './Media.jsx'
 import { desktop } from './util.js'
+import { draftFromText } from './EventDialog.jsx'
+import { Modal } from './Dialogs.jsx'
+import TimePicker, { timeText } from './TimePicker.jsx'
+import { useSched, addSched, cancelSched } from './sched.js'
 
+const ClockIcon = () => <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10" cy="10" r="7" /><path d="M10 6v4l3 2" /></svg>
 const TYPE_LABEL = { notice: '공지방', open: '전체 대화방', project: '프로젝트·현장', dm: '1:1 대화' }
 const REACTS = ['👍', '❤️', '😂', '😮', '🙏', '✅']
 const EMOJIS = ['😀', '😂', '😊', '😍', '🤔', '😅', '😭', '😡', '👍', '👏', '🙏', '💪', '🔥', '🎉', '✅', '❌', '⚠️', '📌', '📎', '📅', '☕', '🚗', '🏗️', '📏']
+
+// ── 투표 (폰과 같은 형식) ── 본문 첫 줄 '📊 투표: 질문', 다음 줄부터 '- 항목'. 표는 반응 1️⃣~8️⃣, 한 사람 한 표
+export const VOTE = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣']
+export const POLL_HEAD = '📊 투표:'
+export function parsePoll(body) {
+  if (!body?.startsWith(POLL_HEAD)) return null
+  const [head, ...rest] = body.split('\n')
+  const options = rest.filter((l) => l.startsWith('- ')).map((l) => l.slice(2).trim()).filter(Boolean).slice(0, 8)
+  return options.length >= 2 ? { q: head.slice(POLL_HEAD.length).trim(), options } : null
+}
+export const pollBody = (q, options) => `${POLL_HEAD} ${q.trim()}\n` + options.map((o) => `- ${o.trim()}`).join('\n')
+// 내 표를 바꾼다: 다른 번호에 찍은 표는 지우고 새 번호를 찍는다 (같은 번호를 또 누르면 취소)
+export function castVote(mid, emoji, rx, meId, onReact) {
+  const mine = (rx || []).filter((r) => r.user_id === meId && VOTE.includes(r.emoji)).map((r) => r.emoji)
+  mine.filter((e) => e !== emoji).forEach((e) => onReact(mid, e))
+  onReact(mid, emoji)
+}
+export function Poll({ poll, mid, rx, me, profiles, onReact }) {
+  const votes = VOTE.slice(0, poll.options.length).map((e) => (rx || []).filter((r) => r.emoji === e).map((r) => r.user_id))
+  const total = new Set(votes.flat()).size
+  const max = Math.max(1, ...votes.map((v) => v.length))
+  return (
+    <div className="poll">
+      <div className="pq"><span className="ptag">투표</span>{poll.q}</div>
+      {poll.options.map((o, i) => {
+        const mine = votes[i].includes(me.id)
+        return (
+          <button key={i} type="button" className={`popt ${mine ? 'on' : ''}`} onClick={() => castVote(mid, VOTE[i], rx, me.id, onReact)}
+            title={votes[i].map((u) => profiles[u]?.name).filter(Boolean).join(', ') || '아직 아무도 안 골랐어요'}>
+            <i style={{ width: `${(votes[i].length / max) * 100}%` }} />
+            <span className="pchk">{mine ? '✓' : ''}</span><span className="pt">{o}</span><b>{votes[i].length}</b>
+          </button>
+        )
+      })}
+      <small className="muted">{total}명 참여 · 누르면 고르고, 다시 누르면 취소돼요</small>
+    </div>
+  )
+}
+
+function PollDialog({ onClose, onSend }) {
+  const [q, setQ] = useState('')
+  const [opts, setOpts] = useState(['', ''])
+  return (
+    <Modal title="투표 만들기" ok="투표 올리기" onClose={onClose} onSubmit={() => {
+      const o = opts.map((x) => x.trim()).filter(Boolean)
+      if (!q.trim() || o.length < 2) return false
+      onSend(pollBody(q, o))
+    }}>
+      <label>질문<input id="poll-q" className="f" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="예) 회식 날짜 언제가 좋아요?" required maxLength={100} /></label>
+      <div className="popts">
+        {opts.map((o, i) => (
+          <div key={i} className="poptrow">
+            <input id={`poll-o${i}`} className="f" value={o} placeholder={`항목 ${i + 1}`} maxLength={60}
+              onChange={(e) => setOpts(opts.map((x, j) => (j === i ? e.target.value.replace(/\n/g, ' ') : x)))} />
+            {opts.length > 2 && <button type="button" className="ib xs" aria-label="항목 빼기" onClick={() => setOpts(opts.filter((_, j) => j !== i))}>×</button>}
+          </div>
+        ))}
+        {opts.length < 8 && <button type="button" className="link" onClick={() => setOpts([...opts, ''])}>+ 항목 추가</button>}
+      </div>
+    </Modal>
+  )
+}
+
+// 예약 메시지: 날짜·시간을 고르면 그때 보낸다 (이 PC 의 큐엠톡이 켜져 있어야 함)
+function SchedDialog({ text, onClose, onSave }) {
+  const soon = new Date(Date.now() + 60 * 60000)
+  const pad = (n) => String(n).padStart(2, '0')
+  const [body, setBody] = useState(text)
+  const [date, setDate] = useState(`${soon.getFullYear()}-${pad(soon.getMonth() + 1)}-${pad(soon.getDate())}`)
+  const [time, setTime] = useState(`${pad(soon.getHours())}:${pad(Math.ceil(soon.getMinutes() / 5) * 5 % 60)}`)
+  const [err, setErr] = useState('')
+  return (
+    <Modal title="예약 메시지" ok="예약하기" onClose={onClose} onSubmit={() => {
+      const at = new Date(`${date}T${time}:00`)
+      if (!body.trim()) { setErr('보낼 내용을 적어 주세요.'); return false }
+      if (!(at > new Date())) { setErr('지금보다 뒤의 시간을 골라 주세요.'); return false }
+      onSave(body.trim(), at)
+    }}>
+      <label>내용<textarea id="sched-body" className="f" rows={3} value={body} onChange={(e) => setBody(e.target.value)} autoFocus /></label>
+      <div className="row">
+        <label>날짜<input id="sched-date" type="date" className="f" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+        <label>시간<TimePicker id="sched-time" value={time} onChange={setTime} clearable={false} /></label>
+      </div>
+      {err && <p className="note">{err}</p>}
+      <p className="muted small" style={{ margin: 0 }}>그 시간에 이 컴퓨터의 큐엠톡이 켜져 있어야 보내져요. 꺼져 있었다면 다음에 켤 때 바로 보내요.</p>
+    </Modal>
+  )
+}
+const whenText = (iso) => {
+  const d = new Date(iso)
+  return `${d.getMonth() + 1}/${d.getDate()} ${timeText(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`)}`
+}
 
 // 본문 안의 링크와 @멘션을 표시
 function Body({ text, names, myName }) {
@@ -35,6 +132,10 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
   const [readers, setReaders] = useState(null) // 읽음 현황을 펼친 메시지 id
   const [cap, setCap] = useState(null) // 캡처한 화면 dataURL
   const [lb, setLb] = useState(null) // 크게 보는 사진 번호
+  const [pollOpen, setPollOpen] = useState(false)
+  const [schedOpen, setSchedOpen] = useState(false)
+  const [schedList, setSchedList] = useState(false) // 예약 목록 펼침
+  const scheds = useSched(room.id).filter((x) => !x.user_id || x.user_id === me.id)
   const box = useRef(null)
   const ta = useRef(null)
   const fileIn = useRef(null)
@@ -183,7 +284,8 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
             const mine = m.user_id === me.id
             const n = unreadBy(m)
             const rx = reactions[m.id] || []
-            const grouped = REACTS.concat([...new Set(rx.map((r) => r.emoji))].filter((e) => !REACTS.includes(e)))
+            const poll = parsePoll(m.body)
+            const grouped = REACTS.concat([...new Set(rx.map((r) => r.emoji))].filter((e) => !REACTS.includes(e) && !(poll && VOTE.includes(e))))
               .map((e) => ({ e, who: rx.filter((r) => r.emoji === e).map((r) => r.user_id) })).filter((g) => g.who.length)
             const isImg = m.file_url && m.file_type?.startsWith('image/')
             const mentioned = myName && m.body?.includes('@' + myName)
@@ -216,7 +318,8 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
                         {canPost && <button className="ib xs" aria-label="답장" title="답장" onClick={() => { setReply(m); ta.current?.focus() }}><ReplyIcon /></button>}
                         <button className="ib xs" aria-label="반응" title="반응" onClick={() => setPicker(picker === m.id ? null : m.id)}><SmileIcon /></button>
                         {m.body && <button className="ib xs" aria-label="복사" title="복사" onClick={() => navigator.clipboard.writeText(m.body).then(() => flash('복사했어요.'), () => {})}><CopyIcon /></button>}
-                        {mine && m.body && <button className="ib xs" aria-label="수정" title="수정" onClick={() => setEditing({ id: m.id, text: m.body })}><EditIcon /></button>}
+                        {m.body && !poll && <button className="ib xs" aria-label="일정으로 등록" title="이 메시지로 일정 등록" onClick={() => onEvent(draftFromText(m.body, new Date(m.created_at)))}><CalIcon /></button>}
+                        {mine && m.body && !poll && <button className="ib xs" aria-label="수정" title="수정" onClick={() => setEditing({ id: m.id, text: m.body })}><EditIcon /></button>}
                         {canManage && <button className="ib xs" aria-label="상단 고정" title="상단 고정" onClick={() => onPin(m.id)}><PinIcon /></button>}
                         {mine && <button className="ib xs" aria-label="삭제" title="삭제" onClick={() => onDelete(m.id)}><TrashIcon /></button>}
                         {picker === m.id && (
@@ -239,7 +342,8 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
                       <a className="loc" href={m.body.match(/https:\/\/map\.kakao\.com\S+/)[0]} target="_blank" rel="noreferrer">
                         <span className="pin">📍</span><span><b>위치 공유</b><small>카카오맵에서 열기</small></span>
                       </a>
-                    ) : m.body && <p><Body text={m.body} names={names} myName={myName} /></p>}
+                    ) : poll ? <Poll poll={poll} mid={m.id} rx={rx} me={me} profiles={profiles} onReact={onReact} />
+                      : m.body && <p><Body text={m.body} names={names} myName={myName} /></p>}
                     {isImg && <button type="button" className="img" onClick={() => setLb(photos.findIndex((x) => x.id === m.id))} title="크게 보기"><img src={m.file_url} alt={m.file_name} loading="lazy" /></button>}
                     {m.file_url && m.file_type?.startsWith('audio/') && <div className="voice"><span>음성 메시지</span><audio controls preload="metadata" src={m.file_url} /></div>}
                     {m.file_url && !isImg && !m.file_type?.startsWith('audio/') && (
@@ -276,6 +380,17 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
       <div className="comp">
         {note && <p className="cnote">{note}</p>}
         {upload && <p className="cnote">"{upload}" 올리는 중…</p>}
+        {scheds.length > 0 && (
+          <div className="scheds">
+            <button type="button" className="schedhead" onClick={() => setSchedList(!schedList)}>
+              <ClockIcon /> 예약 메시지 {scheds.length}건 · 다음 {whenText(scheds.map((x) => x.at).sort()[0])} <span className="muted">{schedList ? '접기' : '보기'}</span>
+            </button>
+            {schedList && scheds.slice().sort((a, b) => a.at.localeCompare(b.at)).map((x) => (
+              <div key={x.id} className="schedrow"><time>{whenText(x.at)}</time><span>{x.body}</span>
+                <button type="button" className="link" onClick={() => cancelSched(x.id)}>취소</button></div>
+            ))}
+          </div>
+        )}
         {reply && (
           <div className="replybar"><ReplyIcon /><span><b>{profiles[reply.user_id]?.name}</b>에게 답장: {snippet(reply)}</span>
             <button className="ib xs" aria-label="답장 취소" onClick={() => setReply(null)}>×</button></div>
@@ -297,7 +412,11 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
               <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="7.5" y="2.5" width="5" height="9" rx="2.5" /><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v3" /></svg>
             </button>
             {voice.recording && <span className="recinfo">녹음 중 {Math.floor(voice.sec / 60)}:{String(voice.sec % 60).padStart(2, '0')} <button type="button" className="link" onClick={() => voice.stop(false)}>취소</button></span>}
-            <button type="button" className="ib" aria-label="일정 등록" title="일정 등록" onClick={onEvent}><CalIcon /></button>
+            <button type="button" className="ib" aria-label="일정 등록" title="일정 등록" onClick={() => onEvent()}><CalIcon /></button>
+            <button type="button" className="ib" aria-label="투표" title="투표 만들기" onClick={() => setPollOpen(true)}>
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 16V9M10 16V4M16 16v-5M2.5 16.5h15" /></svg>
+            </button>
+            <button type="button" className="ib" aria-label="예약 메시지" title="예약 메시지 (정한 시간에 보내기)" onClick={() => setSchedOpen(true)}><ClockIcon /></button>
             <span className="epwrap" onClick={(e) => e.stopPropagation()}>
               <button type="button" className="ib" aria-label="이모지" title="이모지" onClick={() => setPicker(picker === 'emoji' ? null : 'emoji')}><SmileIcon /></button>
               {picker === 'emoji' && <span className="epick">{EMOJIS.map((em) => <button type="button" key={em} onClick={() => insertEmoji(em)}>{em}</button>)}</span>}
@@ -317,6 +436,9 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
         ) : <p className="locked">공지방은 경영지원부와 방을 만든 사람만 글을 쓸 수 있어요.</p>}
       </div>
       {cap && <CaptureDialog src={cap} onClose={() => setCap(null)} onSend={(f) => sendFiles([f])} />}
+      {pollOpen && <PollDialog onClose={() => setPollOpen(false)} onSend={(body) => onSend({ body })} />}
+      {schedOpen && <SchedDialog text={text} onClose={() => setSchedOpen(false)}
+        onSave={(body, at) => { addSched(me.id, room.id, body, at); if (body === text.trim()) { setText(''); if (ta.current) ta.current.style.height = '' } flash(`${whenText(at.toISOString())}에 보내도록 예약했어요.`) }} />}
       {lb !== null && lb >= 0 && <Lightbox items={photos} index={lb} onClose={() => setLb(null)} />}
     </section>
   )
