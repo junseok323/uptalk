@@ -892,3 +892,6 @@ dialog.taskask::backdrop{background:#000a;backdrop-filter:blur(2px)}
 .topbar a.tb-meas{text-decoration:none;color:var(--acc);font-weight:600}
 .topbar a.tb-meas:hover{color:var(--acc);filter:brightness(1.1)}
 .topbar a{-webkit-app-region:no-drag}
+/* 흐르는 줄의 전체 공지: 빨간 표시, 누르면 공지방 */
+.tipbar>b.nt{background:#d93025;color:#fff}
+.tipwin.link{cursor:pointer}
