@@ -21,6 +21,8 @@ import AdminDialog from './AdminDialog.jsx'
 import { EventDialog, CategoryDialog } from './EventDialog.jsx'
 import GcalDialog from './GcalDialog.jsx'
 import { useGcal } from './gcal.js'
+import { useTaskLogs } from './tasklog.js'
+import { TaskLogDialog } from './TaskLog.jsx'
 import NoticeBoard, { ACK, pendingNotices, parseNotice, noticeTime, NoticePopup, repeatText } from './Notice.jsx'
 import { useTaskAlarms, AlarmBar, AcceptBar, TaskAsk, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
 import { parseTask, dueLabel, withState } from './taskmeta.js'
@@ -592,6 +594,7 @@ function Workspace({ me }) {
   useEventReminders(events, me.id) // 일정 하루 전·3시간 전 알림 (관련자 모두)
   const [duties, loadDuties] = useDuties(me.id) // 커피·재활용 등 당번
   const biz = useBiz(me.id, fail) // 업체(공용)·큐엠 발주 현황
+  const tl = useTaskLogs(me, tasks, profiles, fail) // 업무 진행 기록(태그·메모 이력)
   usePhotoReceiver(me, notify) // '사진 받는 PC'로 켠 PC: 현장 사진을 Synology Drive 폴더로
   useDutyAlarms(duties, me.id) // 당번인 날 9시·13시·17시 "치워 주세요" 알림
   // 구글 캘린더에서 가져온 일정 (읽기 전용)을 캘린더 화면에만 겹쳐 보인다
@@ -625,6 +628,7 @@ function Workspace({ me }) {
         onNewCat={() => setDialog({ type: 'cat', back: dialog })} biz={biz} />}
       {dialog?.type === 'vendors' && <VendorDialog me={me} isManager={isManager} biz={biz} onClose={() => setDialog(dialog.back || null)} />}
       {dialog?.type === 'order2' && <OrderForm me={me} profiles={profiles} biz={biz} order={dialog.order} onClose={close} />}
+      {dialog?.type === 'tasklog' && <TaskLogDialog me={me} task={tasks.find((x) => x.id === dialog.task.id) || dialog.task} profiles={profiles} tl={tl} onClose={close} />}
       {dialog?.type === 'cat' && <CategoryDialog cat={dialog.cat} onClose={() => setDialog(dialog.back || null)}
         onSave={(c) => saveCat(dialog.cat?.id, c)}
         onDelete={dialog.cat ? () => { delCat(dialog.cat.id); setDialog(null) } : null} />}
@@ -653,7 +657,7 @@ function Workspace({ me }) {
           calSel={calSel} setCalSel={setCalSel} dialog={dialog} setDialog={setDialog} error={error} setError={setError}
           isManager={isManager} isAdmin={isAdmin} canPost={canPost} canManage={canManage} memberCount={memberCount} roomMembers={roomMembers}
           panel={panel} setPanel={setPanel} panelProps={panelProps} online={online} onlineDev={onlineDev} cats={cats}
-          calEvents={calEvents} feeds={gcal.feeds} duties={duties} biz={biz}
+          calEvents={calEvents} feeds={gcal.feeds} duties={duties} biz={biz} tl={tl}
           reactions={reactions}
           noticeBoard={(r, back) => (
             <NoticeBoard key={r.id} me={me} room={r} title={roomName(r)} msgs={msgs[r.id]} profiles={profiles}
@@ -714,6 +718,7 @@ function Workspace({ me }) {
           onNewCat={() => setDialog({ type: 'cat', back: dialog })} biz={biz} />}
       {dialog?.type === 'vendors' && <VendorDialog me={me} isManager={isManager} biz={biz} onClose={() => setDialog(dialog.back || null)} />}
       {dialog?.type === 'order2' && <OrderForm me={me} profiles={profiles} biz={biz} order={dialog.order} onClose={close} />}
+      {dialog?.type === 'tasklog' && <TaskLogDialog me={me} task={tasks.find((x) => x.id === dialog.task.id) || dialog.task} profiles={profiles} tl={tl} onClose={close} />}
         {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
       </div>
     )
@@ -744,6 +749,7 @@ function Workspace({ me }) {
         onCall={(uid, group) => setDialog({ type: 'call', to: uid, group })}
         onPopout={desktop?.popout}
         duties={duties} onDuty={() => setDialog({ type: 'duty' })}
+        tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })}
       />
       <div className="scrim" onClick={() => setMenuOpen(false)} />
       <main>
@@ -785,7 +791,7 @@ function Workspace({ me }) {
               <div><h1>내 업무 관리</h1><p>진행 중인 업무와 달별 완료 기록</p></div>
               <button className="btn sp" onClick={() => setDialog({ type: 'task', assignee: me.id })}>업무 추가</button>
             </header>
-            <div className="pagebody"><TaskBook me={me} tasks={tasks} profiles={profiles} onTask={taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={delTask} /></div>
+            <div className="pagebody"><TaskBook me={me} tasks={tasks} profiles={profiles} onTask={taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={delTask} tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })} /></div>
           </>
         )}
         {view === 'orders' && (

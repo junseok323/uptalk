@@ -20,3 +20,6 @@ drop policy if exists "edit trip" on public.trips;
 create policy "edit trip" on public.trips for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 drop policy if exists "del trip" on public.trips;
 create policy "del trip" on public.trips for delete to authenticated using (user_id = auth.uid() or public.is_manager());
+-- 빠져 있던 권한: 이게 없으면 표가 있어도 앱에서 "permission denied for table trips" 가 난다
+grant select, insert, update, delete on public.trips to authenticated;
+notify pgrst, 'reload schema';
