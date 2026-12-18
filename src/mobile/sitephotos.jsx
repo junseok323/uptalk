@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { PHOTO_KINDS, sendSitePhoto, photoName, useMyPhotos } from '../photos.js'
 import { saveToGallery } from '../platform.js'
+import { CameraIcon } from '../Icons.jsx'
 
 let seq = 0
 export default function SitePhotos({ me, profiles }) {
@@ -53,7 +54,7 @@ export default function SitePhotos({ me, profiles }) {
       <input ref={input} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { shot(e.target.files?.[0]); e.target.value = '' }} />
       <div className="sp-btns">
         {Object.entries(PHOTO_KINDS).map(([k, v]) => (
-          <button key={k} className={`sp-btn ${k}`} disabled={ready === false} onClick={() => take(k)}>📷 {v.label}</button>
+          <button key={k} className={`sp-btn ${k}`} disabled={ready === false} onClick={() => take(k)}><CameraIcon />{v.label}</button>
         ))}
       </div>
       {ready === false && <p className="sp-note bad">서버 준비(SQL 실행)가 끝나면 쓸 수 있어요.</p>}

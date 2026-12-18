@@ -1,6 +1,7 @@
 // PC: '현장 사진 받는 PC' 켜기·폴더 바꾸기. 켜 둔 PC가 휴대폰에서 찍은 재하시험·계측기기 사진을 날짜 폴더에 넣는다
 import { useEffect, useState } from 'react'
 import { Modal } from './Dialogs.jsx'
+import { CameraIcon } from './Icons.jsx'
 import { desktop } from './util.js'
 import { supabase } from './supabase.js'
 import { PHOTO_KINDS, recvConf, setRecvConf, canReceive } from './photos.js'
@@ -21,7 +22,7 @@ export function PhotoRecvButton({ isManager }) {
   return (
     <>
       <button className={`tb ${conf?.on ? 'on' : ''}`} onClick={() => setOpen(true)} title="휴대폰에서 찍은 현장 사진을 이 PC 폴더로 받아요">
-        📷 사진 받기 {conf?.on ? (wait ? `· 대기 ${wait}` : '켜짐') : '꺼짐'}
+        <CameraIcon />사진 받기 {conf?.on ? (wait ? `· 대기 ${wait}` : '켜짐') : '꺼짐'}
       </button>
       {open && <PhotoRecvDialog onClose={() => setOpen(false)} />}
     </>
