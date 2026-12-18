@@ -151,21 +151,29 @@ function Workspace({ me }) {
     const { data, error } = await supabase.from('messages').select('*')
       .eq('room_id', rid).order('created_at', { ascending: false }).limit(300)
     fail(error)
-    if (data) setMsgs((m) => ({ ...m, [rid]: data.reverse() }))
-    // 이모지 반응 (003 이전 서버면 조용히 건너뜀)
+    // 이모지 반응(공지 [읽음] 포함)을 먼저 다 받은 뒤 글과 함께 넣는다.
+    // 글만 먼저 들어가면 읽은 공지도 잠깐 '안 읽음'으로 보여 확인 창이 다시 떴다 (업데이트·재시작 때마다)
     const ids = (data || []).map((x) => x.id)
+    const t0 = Date.now() // 불러오는 사이에 누른 반응(투표 등)은 지우지 않는다
+    let rx = null
     if (ids.length) {
-      const t0 = Date.now() // 불러오는 사이에 누른 반응(투표 등)은 지우지 않는다
-      const r = await supabase.from('message_reactions').select('message_id,user_id,emoji').in('message_id', ids)
-      if (r.data) setReactions((all) => {
-        const n = { ...all }
-        const fresh = ids.flatMap((id) => (all[id] || []).filter((x) => x._t > t0))
-        for (const id of ids) delete n[id]
-        for (const x of r.data) (n[x.message_id] ||= []).push(x)
-        for (const x of fresh) if (!n[x.message_id]?.some((y) => y.user_id === x.user_id && y.emoji === x.emoji)) (n[x.message_id] ||= []).push(x)
-        return n
-      })
+      rx = []
+      for (let from = 0; ; from += 1000) { // 한 번에 1000줄까지만 오므로 나눠 받는다
+        const r = await supabase.from('message_reactions').select('message_id,user_id,emoji').in('message_id', ids).order('message_id').range(from, from + 999)
+        if (r.error) { rx = rx.length ? rx : null; break } // 003 이전 서버면 조용히 건너뜀
+        rx.push(...(r.data || []))
+        if ((r.data || []).length < 1000) break
+      }
     }
+    if (data) setMsgs((m) => ({ ...m, [rid]: data.reverse() }))
+    if (rx) setReactions((all) => {
+      const n = { ...all }
+      const fresh = ids.flatMap((id) => (all[id] || []).filter((x) => x._t > t0))
+      for (const id of ids) delete n[id]
+      for (const x of rx) (n[x.message_id] ||= []).push(x)
+      for (const x of fresh) if (!n[x.message_id]?.some((y) => y.user_id === x.user_id && y.emoji === x.emoji)) (n[x.message_id] ||= []).push(x)
+      return n
+    })
   }, [])
 
   // 서버의 읽음 시각 기준으로 안 읽음 수를 다시 가져온다 (여러 번 불려도 0.6초에 한 번)
@@ -568,9 +576,14 @@ function Workspace({ me }) {
   ackRef.current = ackNotice
   useEffect(() => desktop?.onNoticeAck?.((key) => ackRef.current(key)), [])
   const pendingKey = pending.map((m) => m._key).join(',')
+  const shownNotices = useRef(new Set())
   useEffect(() => {
     if (!desktop?.showNotice) return
+    // 이미 읽음 처리된(다른 기기에서 눌렀거나 늦게 확인된) 공지 창은 닫는다
+    const now = new Set(pending.map((m) => m._key))
+    for (const k of shownNotices.current) if (!now.has(k)) { desktop.closeNotice?.(k); shownNotices.current.delete(k) }
     for (const m of pending.slice(0, 3)) {
+      shownNotices.current.add(m._key)
       const n = parseNotice(m)
       desktop.showNotice({ id: m._key, roomId: m.room_id, title: n.title, body: n.body, important: n.important, author: profiles[m.user_id]?.name || '', at: n.repeat ? `${noticeTime(m.created_at)} · ${repeatText(n.repeat)}` : noticeTime(m.created_at) })
     }
