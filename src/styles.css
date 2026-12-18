@@ -401,7 +401,9 @@ header .sp,.btn.sp{flex:none}
 .tpcol button{padding:6px 10px;text-align:center;font-size:13.5px}
 .tpcol button:hover{background:var(--hov)}
 .tpcol button.on{background:var(--acc);color:var(--on-acc);font-weight:600}
-.tpclear{grid-column:1/-1;padding:6px;border-top:1px solid var(--line);color:var(--mute);font-size:12.5px}
+.tpfoot{grid-column:1/-1;display:flex;border-top:1px solid var(--line)}
+.tpclear{flex:1;padding:8px 6px;color:var(--mute);font-size:12.5px}
+.tpok{flex:1;padding:8px 6px;background:var(--acc);color:var(--on-acc);font-weight:700;font-size:13.5px}
 
 /* ── 공지 게시판 ── */
 .boardlist{flex:1;overflow:auto;padding:16px 20px;display:grid;gap:12px;align-content:start}
