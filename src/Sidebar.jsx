@@ -243,7 +243,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
             onClick={(e) => { e.stopPropagation(); setMenu({ id: p.id, x: e.clientX, y: e.clientY }) }}
             onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenu({ id: p.id, x: e.clientX, y: e.clientY }) }}
             title={`${p.name}${p.id === me.id ? ' (나)' : ''} · ${deptOf(p)?.name || ''} · 누르거나 오른쪽 클릭: 부르기, 업무 지시, 1:1 대화`}>
-            <Avatar p={p} small online /><span className="nm">{p.name}</span>
+            <i className="odot" style={{ background: deptOf(p)?.color || p.color || '#888' }} /><span className="nm">{p.name}</span>{(() => { const d = onlineDev?.[p.id]; return d && <i className={`dv ${d.has('m') && !d.has('pc') ? 'm' : ''}`} title={d.has('m') && d.has('pc') ? 'PC·모바일' : d.has('m') ? '모바일' : 'PC'}>{d.has('pc') && d.has('m') ? 'PM' : d.has('m') ? 'M' : 'P'}</i> })()}
           </button>
         ))}
       </div>}

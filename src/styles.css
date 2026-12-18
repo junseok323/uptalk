@@ -1030,3 +1030,20 @@ body.splitting iframe{pointer-events:none}
 .morepick button{display:flex;align-items:center;gap:10px;padding:9px 12px;text-align:left;font-size:14px;border-radius:6px;white-space:nowrap}
 .morepick button:hover{background:var(--hov)}
 .box .ib.on{color:var(--acc)}
+/* 꿀팁·공지 줄: 여러 글이 이어서 흐른다 */
+.tipwin .train{display:inline-flex;white-space:nowrap;animation:tiploop linear infinite;will-change:transform}
+.tipwin .train em{font-style:normal;font-weight:500;padding:0 22px 0 0;margin-right:22px;border-right:1px solid var(--line)}
+.tipwin .train em.link{cursor:pointer}
+.tipwin .train em.link:hover{text-decoration:underline}
+.tipbar:hover .tipwin .train{animation-play-state:paused}
+@keyframes tiploop{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.online.compact{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.ochip{justify-content:flex-start;min-width:0}
+.ochip .dv{font-style:normal;font-size:9.5px;font-weight:800;color:var(--mute);margin-left:auto;padding-left:2px;letter-spacing:-.3px}
+.ochip .dv.m{color:var(--acc)}
+.ochip{gap:5px;padding:3px 7px;font-size:12px}
+.ochip .odot{flex:none;width:7px;height:7px;border-radius:50%}
+.online.compact{gap:3px;padding:2px 4px 8px}
+.ochip{gap:3px;padding:3px 5px;font-size:12px}
+.ochip .dv{padding-left:0}
+.ochip .nm{min-width:0}
