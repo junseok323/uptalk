@@ -477,3 +477,9 @@ html.kb-open .mob{--sb:0px}
 .sp-btn{display:flex;align-items:center;justify-content:center;gap:8px}
 .sp-btn svg{width:22px;height:22px;flex:none}
 .sp-btn.load{background:var(--card);color:var(--ink);border-color:var(--line)}
+
+/* 사진 크게 보기: 좌우 넘기기 */
+.mviewer .vnav{position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:44px;height:64px;border:0;background:rgba(0,0,0,.35);color:#fff;font-size:34px;line-height:1;border-radius:10px}
+.mviewer .vnav.l{left:6px}
+.mviewer .vnav.r{right:6px}
+.mviewer .vcount{font-style:normal;color:#999;margin-left:6px}
