@@ -1062,3 +1062,4 @@ body.splitting iframe{pointer-events:none}
 .sendst.bad{color:#e5534b;font-weight:600}
 .sendst button{font:inherit;font-weight:600;border:1px solid currentColor;background:transparent;color:inherit;padding:1px 8px;border-radius:10px;cursor:pointer}
 .bw > .sendst{align-self:flex-end;margin:2px 4px 0}
+.lightbox{touch-action:pan-y pinch-zoom}
