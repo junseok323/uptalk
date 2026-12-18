@@ -6,6 +6,7 @@ import { GuardSheet } from './person.jsx'
 import { IcGauge, IcNav, IcHome, IcOffice, IcMates } from './icons.jsx'
 import { today, ds, addDays } from '../util.js'
 import { supabase } from '../supabase.js'
+import { isPerson } from '../config.js'
 
 // 캘린더 위 바로가기 줄: 계측프로그램 · 현장가기 · 복귀하기
 // 길안내는 폰에 깔린 내비 앱으로 넘긴다 (T맵, 카카오맵, 네이버지도, 구글지도). 고른 앱은 qm-nav 에 저장
@@ -170,7 +171,7 @@ function NavInner({ mode, events, me, profiles, onClose }) {
   const recent = load('qm-nav-recent', [])
   const upc = upcoming(events)
   const myHome = homeOf(profiles[me?.id])
-  const others = Object.values(profiles).filter((p) => p.id !== me?.id && p.name).sort((a, b) => (homeOf(a) ? 0 : 1) - (homeOf(b) ? 0 : 1) || (a.name || '').localeCompare(b.name || '', 'ko'))
+  const others = Object.values(profiles).filter((p) => p.id !== me?.id && isPerson(p)).sort((a, b) => (homeOf(a) ? 0 : 1) - (homeOf(b) ? 0 : 1) || (a.name || '').localeCompare(b.name || '', 'ko'))
   const start = (dest) => { go(app, dest, mode); onClose() }
   const home = (p) => { const h = homeOf(p); return { ...h, name: h.lat != null ? `${p.name} 집` : h.name } }
   const backTo = (dest) => { go(app, dest, 'back', riders.map((id) => home(profiles[id])), riders); onClose() }

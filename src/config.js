@@ -6,6 +6,8 @@ export const DEPTS = [
   { name: '품질관리팀', color: '#b5b5b5', ink: '#141414' }
 ]
 export const deptOf = (p) => DEPTS.find((d) => d.color === p?.color)
+// 사람 직원만 (테스트·시스템 계정처럼 이름에 한글이 없는 계정은 목록에서 뺀다)
+export const isPerson = (p) => !!p?.name && /[가-힣]/.test(p.name)
 
 // 이메일 대신 이름으로 로그인: 이름을 내부용 주소로 바꿔서 Supabase 에 넘긴다 (메일은 보내지 않음)
 export const nameToEmail = (name) => {

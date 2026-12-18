@@ -5,7 +5,7 @@ import { REQUEST_ROOM } from './TopBar.jsx'
 import Avatar from './Avatar.jsx'
 import { today } from './util.js'
 import { parseTask, urgency, dueLabel } from './taskmeta.js'
-import { deptOf } from './config.js'
+import { deptOf, isPerson } from './config.js'
 import { AdminTag } from './AdminDialog.jsx'
 import { useEffect, useState } from 'react'
 import mark from './qm-mark-white.png'
@@ -46,7 +46,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
     .sort((a, b) => a.done - b.done || (parseTask(a).dueAt ?? Infinity) - (parseTask(b).dueAt ?? Infinity)) // 기한 지난 것부터
   const myProfile = profiles[me.id]
 
-  const onlineList = Object.values(profiles).filter((p) => online.has(p.id) && deptOf(p))
+  const onlineList = Object.values(profiles).filter((p) => online.has(p.id) && deptOf(p) && isPerson(p))
     .sort((a, b) => (a.id === me.id) - (b.id === me.id) || a.name.localeCompare(b.name, 'ko'))
   // 방 고정(맨 위로)·알림 끄기. 방 이름을 오른쪽 클릭해서 바꾼다
   const { pins, mutes } = useRoomPrefs()
@@ -83,7 +83,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
   const dmWith = {}
   for (const r of dmRooms) { const o = otherOf(r); if (o && !dmWith[o]) dmWith[o] = r }
   const score = (r) => { const x = r && dmScore[r.id]; return x ? x.n + (Date.now() - new Date(x.last) < 3 * 86400000 ? 20 : 0) : 0 }
-  const dmPeople = Object.values(profiles).filter((p) => p.id !== me.id && deptOf(p))
+  const dmPeople = Object.values(profiles).filter((p) => p.id !== me.id && deptOf(p) && isPerson(p))
     .sort((a, b) => pins.has(dmWith[b.id]?.id) - pins.has(dmWith[a.id]?.id) || (unread[dmWith[b.id]?.id] || 0) - (unread[dmWith[a.id]?.id] || 0) || score(dmWith[b.id]) - score(dmWith[a.id]) || !!dmWith[b.id] - !!dmWith[a.id] || a.name.localeCompare(b.name, 'ko'))
 
   const RoomBtn = ({ r, icon }) => {

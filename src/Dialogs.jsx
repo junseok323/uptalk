@@ -2,7 +2,7 @@ import TimePicker, { timeText } from './TimePicker.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { COLORS, today } from './util.js'
 import { END_HOUR, buildTitle, parseTask, rebuildTitle } from './taskmeta.js'
-import { DEPTS } from './config.js'
+import { DEPTS, isPerson } from './config.js'
 import PeoplePicker from './PeoplePicker.jsx'
 
 export function Modal({ title, onClose, onSubmit, children, ok = '등록', wide = false, hideCancel = false }) {
@@ -70,7 +70,7 @@ export function TaskDialog({ me, profiles, assignee: preset, task, onClose, onSa
   // 마감 시각 (기본 오후 6시). 6시가 아니면 제목 끝 ⏱ 줄에 시각을 저장한다
   const [time, setTime] = useState(pt?.dueAt && !pt.urgent ? hhmm(pt.dueAt) : `${END_HOUR}:00`)
   const [assignee, setAssignee] = useState(preset || me.id)
-  const people = Object.values(profiles).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
+  const people = Object.values(profiles).filter(isPerson).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
   const inDept = (d) => people.filter((p) => p.color === d.color)
   const pickKind = (k, n) => { setKind(k); if (n) setDue(plusDays(n)) }
   const other = assignee !== me.id
@@ -147,7 +147,7 @@ export function OrderDialog({ me, profiles, onClose, onSave }) {
   const [memo, setMemo] = useState('')
   const [assignee, setAssignee] = useState('')
   const [due, setDue] = useState(plusDays(3))
-  const people = Object.values(profiles).filter((p) => DEPTS.some((d) => d.color === p.color)).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
+  const people = Object.values(profiles).filter((p) => isPerson(p) && DEPTS.some((d) => d.color === p.color)).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
   const inDept = (d) => people.filter((p) => p.color === d.color)
   return (
     <Modal title="발주 등록" ok="담당자에게 보내기" onClose={onClose} onSubmit={() => {
