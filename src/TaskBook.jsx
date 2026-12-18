@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { parseTask, urgency, dueLabel } from './taskmeta.js'
 import { byMonth } from './biz.js'
 import { TagChip } from './TaskLog.jsx'
+import { TaskFiles } from './Attach.jsx'
 
 const sortOpen = (a, b) => (parseTask(a).dueAt?.getTime() ?? Infinity) - (parseTask(b).dueAt?.getTime() ?? Infinity)
 const doneAt = (t) => parseTask(t).completedAt || (t.due ? new Date(t.due) : t.created_at ? new Date(t.created_at) : null)
@@ -29,6 +30,7 @@ export default function TaskBook({ me, tasks, profiles, onTask, onEdit, onDel, s
       <div key={t.id} className={`bk ${t.done ? 'done' : ''} ${lv || ''}`}>
         <div className="bt">{pt.urgent && !t.done && <em className="urg">긴급</em>}{!t.done && <TagChip log={tl?.tagOf(t.id)} onClick={() => onLog?.(t)} />}{pt.title}</div>
         {pt.memo && <small className="desc">{pt.memo}</small>}
+        <TaskFiles files={t.files} />
         <small className={lv && !t.done ? 'late' : ''}>
           {st} · {who}{kind === 'done'
             ? pt.completedAt && ` · 완료 ${pt.completedAt.getMonth() + 1}/${pt.completedAt.getDate()}`

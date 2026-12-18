@@ -22,6 +22,7 @@ import { EventDialog, CategoryDialog, CategoryManager } from './EventDialog.jsx'
 import GcalDialog from './GcalDialog.jsx'
 import { useGcal } from './gcal.js'
 import { useTaskLogs } from './tasklog.js'
+import { uploadFile } from './files.js'
 import SplitView, { useSplitOn } from './SplitView.jsx'
 import { REQUEST_ROOM } from './TopBar.jsx'
 import { TaskLogDialog } from './TaskLog.jsx'
@@ -525,7 +526,21 @@ function Workspace({ me }) {
   }
   const delCat = async (id) => { fail((await supabase.from('event_categories').delete().eq('id', id)).error); loadCats() }
   const delEvent = async (id) => { fail((await supabase.from('events').delete().eq('id', id)).error); loadEvents() }
-  const addTask = async (t) => { fail((await supabase.from('tasks').insert({ ...t, created_by: me.id })).error); loadTasks() }
+  // 업무 첨부(사진·캡처·파일): 올린 뒤 tasks.files 에 [{url,name,type,size}] 로 둔다 (015_task_files.sql)
+  const withFiles = async ({ _files = [], _kept, ...t }) => {
+    if (!_files.length && _kept === undefined) return t
+    const up = []
+    for (const f of _files) { try { const m = await uploadFile(f, me.id); up.push({ url: m.file_url, name: m.file_name, type: m.file_type, size: m.file_size }) } catch (e) { fail(e) } }
+    const all = [...(_kept || []), ...up]
+    return all.length || _kept?.length === 0 ? { ...t, files: all.length ? all : null } : t
+  }
+  const noFilesCol = (e) => e && (e.code === 'PGRST204' || e.code === '42703') && /files/.test(e.message || '')
+  const addTask = async (t0) => {
+    const t = await withFiles(t0)
+    let r = await supabase.from('tasks').insert({ ...t, created_by: me.id })
+    if (noFilesCol(r.error)) { const { files, ...rest } = t; r = await supabase.from('tasks').insert({ ...rest, created_by: me.id }); setError('업무는 보냈지만 사진은 못 붙였어요. 서버 설정(SQL)이 아직이에요.') }
+    fail(r.error); loadTasks()
+  }
   // 업무 상태: accept(수락) → done(완료, 확인 창) / undo(되돌리기) / check(지시자 확인) / rework(보완 요청)
   const saveTask = async (t, patch, done = t.done) => {
     const title = withState(t, patch)
@@ -542,7 +557,12 @@ function Workspace({ me }) {
     if (kind === 'check') return saveTask(t, { k: true })
     if (kind === 'rework') return setDialog({ type: 'confirm', title: '보완 요청', text: `"${name}" 업무를 다시 담당자에게 돌려보낼까요?`, ok: '보완 요청', run: () => saveTask(t, { c: null, k: false, f: true }, false) })
   }
-  const updateTask = async (id, f) => { fail((await supabase.from('tasks').update(f).eq('id', id)).error); loadTasks() }
+  const updateTask = async (id, f0) => {
+    const f = await withFiles(f0)
+    let r = await supabase.from('tasks').update(f).eq('id', id)
+    if (noFilesCol(r.error)) { const { files, ...rest } = f; r = await supabase.from('tasks').update(rest).eq('id', id); setError('사진은 못 붙였어요. 서버 설정(SQL)이 아직이에요.') }
+    fail(r.error); loadTasks()
+  }
   const delTask = async (id) => { fail((await supabase.from('tasks').delete().eq('id', id)).error); loadTasks() }
 
   const room = rooms.find((r) => r.id === roomId)
