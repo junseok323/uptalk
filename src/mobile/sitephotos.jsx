@@ -1,0 +1,99 @@
+// 업무 탭 맨 위: [재하시험 사진] [계측기기 사진]. 찍으면 갤러리 저장 + 서버로 보내고, PC 폴더에 들어갔는지까지 보여 준다
+import { useEffect, useRef, useState } from 'react'
+import { PHOTO_KINDS, sendSitePhoto, photoName, useMyPhotos } from '../photos.js'
+import { saveToGallery } from '../platform.js'
+
+let seq = 0
+export default function SitePhotos({ me, profiles }) {
+  const [queue, setQueue] = useState([]) // 이번에 찍은 것: {id, kind, file, at, src, state:'up'|'fail'|'sent', error, gallery, row}
+  const [rows, reload, ready] = useMyPhotos(me, true)
+  const [open, setOpen] = useState(false)
+  const input = useRef(null)
+  const kindRef = useRef('load')
+  const who = profiles?.[me.id]?.name || ''
+  const patch = (id, f) => setQueue((q) => q.map((x) => (x.id === id ? { ...x, ...f } : x)))
+  const send = async (it) => {
+    patch(it.id, { state: 'up', error: '' })
+    try {
+      const row = await sendSitePhoto(it.kind, it.file, me, who, it.at)
+      patch(it.id, { state: 'sent', row })
+      reload()
+    } catch (e) {
+      patch(it.id, { state: 'fail', error: e?.message || String(e) })
+      navigator.vibrate?.([80, 60, 80])
+    }
+  }
+  const shot = async (file) => {
+    if (!file) return
+    const kind = kindRef.current, at = new Date()
+    const it = { id: ++seq, kind, file, at, src: URL.createObjectURL(file), state: 'up', gallery: null }
+    setQueue((q) => [it, ...q])
+    setOpen(true)
+    saveToGallery(file, PHOTO_KINDS[kind].album, photoName(kind, who, at)).then((g) => patch(it.id, { gallery: g }))
+    send(it)
+  }
+  useEffect(() => () => queue.forEach((x) => URL.revokeObjectURL(x.src)), []) // eslint-disable-line
+  const take = (k) => { kindRef.current = k; input.current?.click() }
+  const fails = queue.filter((x) => x.state === 'fail')
+  const rowOf = (it) => (it.row && rows.find((r) => r.id === it.row.id)) || it.row
+  // 서버에 있는 오늘 사진 중 이번 실행에서 찍지 않은 것도 상태를 보여 준다
+  const mine = new Set(queue.map((x) => x.row?.id).filter(Boolean))
+  const today = new Date().toDateString()
+  const older = rows.filter((r) => !mine.has(r.id) && new Date(r.shot_at).toDateString() === today)
+  const waitPc = [...queue.map(rowOf).filter(Boolean), ...older].filter((r) => !r.saved_at).length
+  const st = (r, it) => {
+    if (it?.state === 'up') return <span className="sp-st up">보내는 중…</span>
+    if (it?.state === 'fail') return <span className="sp-st bad">못 보냈어요</span>
+    if (r?.saved_at) return <span className="sp-st ok">PC 폴더에 저장됨 ✓</span>
+    if (r?.error) return <span className="sp-st bad">PC 저장 실패: {r.error}</span>
+    return <span className="sp-st wait">서버 도착 · PC 저장 기다리는 중</span>
+  }
+  return (
+    <div className="sitephotos">
+      <input ref={input} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { shot(e.target.files?.[0]); e.target.value = '' }} />
+      <div className="sp-btns">
+        {Object.entries(PHOTO_KINDS).map(([k, v]) => (
+          <button key={k} className={`sp-btn ${k}`} disabled={ready === false} onClick={() => take(k)}>📷 {v.label}</button>
+        ))}
+      </div>
+      {ready === false && <p className="sp-note bad">서버 준비(SQL 실행)가 끝나면 쓸 수 있어요.</p>}
+      {fails.length > 0 && (
+        <div className="sp-alert" role="alert">
+          <b>사진 {fails.length}장을 못 보냈어요.</b> 갤러리에는 저장돼 있어요.
+          <button onClick={() => fails.forEach(send)}>다시 보내기</button>
+        </div>
+      )}
+      {(queue.length > 0 || older.length > 0) && (
+        <button className="sp-sum" onClick={() => setOpen((x) => !x)}>
+          오늘 찍은 사진 {queue.length + older.length}장{waitPc > 0 ? ` · PC 저장 대기 ${waitPc}장` : ' · 모두 PC에 저장됨 ✓'} <span>{open ? '접기' : '보기'}</span>
+        </button>
+      )}
+      {open && (
+        <div className="sp-list">
+          {queue.map((it) => {
+            const r = rowOf(it)
+            return (
+              <div key={'q' + it.id} className="sp-item">
+                <img src={it.src} alt="" />
+                <span>
+                  <b>{PHOTO_KINDS[it.kind].short}</b> {it.at.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}
+                  {st(r, it)}
+                  {it.error && <small className="bad">{it.error}</small>}
+                  {it.gallery && !it.gallery.ok && <small className="warn">갤러리 저장 안 됨: {it.gallery.error}</small>}
+                  {it.gallery?.ok && <small>갤러리 저장됨</small>}
+                </span>
+                {it.state === 'fail' && <button className="ta pri" onClick={() => send(it)}>다시 보내기</button>}
+              </div>
+            )
+          })}
+          {older.map((r) => (
+            <div key={'r' + r.id} className="sp-item">
+              <img src={r.url} alt="" loading="lazy" />
+              <span><b>{PHOTO_KINDS[r.kind]?.short}</b> {new Date(r.shot_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}{st(r)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
