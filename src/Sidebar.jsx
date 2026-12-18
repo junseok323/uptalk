@@ -70,7 +70,9 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
   rooms = [...rooms].sort((a, b) => pins.has(b.id) - pins.has(a.id))
   const notice = rooms.filter((r) => r.type === 'notice')
   const teams = rooms.filter((r) => teamOf(r))
-  const project = rooms.filter((r) => (r.type === 'project' || r.type === 'open') && !teamOf(r) && r.name !== REQUEST_ROOM) // 업데이트 요청은 맨 위 버튼으로만
+  // 전체 대화방(open)은 공지 바로 아래에 둔다
+  const openRooms = rooms.filter((r) => r.type === 'open' && !teamOf(r) && r.name !== REQUEST_ROOM)
+  const project = rooms.filter((r) => r.type === 'project' && !teamOf(r)) // 업데이트 요청은 맨 위 버튼으로만
   const dmRooms = rooms.filter((r) => r.type === 'dm')
   // 1:1 대화: 가입한 직원 모두를 보여 주고, 자주(최근에 많이) 대화한 사람부터 놓는다
   const dmKey = dmRooms.map((r) => r.id).join(',')
@@ -199,8 +201,9 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
         {!dutyFold && !duties.length && <p className="empty">⋯ 를 눌러 당번을 정해 보세요</p>}
       </>}
 
-      <h2><FoldH k="notice" n={unreadIn(notice)}>공지</FoldH> {isManager && <button onClick={() => onNewRoom('notice')} aria-label="공지방 만들기">+</button>}</h2>
+      <h2><FoldH k="notice" n={unreadIn([...notice, ...openRooms])}>공지</FoldH> {isManager && <button onClick={() => onNewRoom('notice')} aria-label="공지방 만들기">+</button>}</h2>
       {shown('notice', notice).map((r) => <RoomBtn key={r.id} r={r} icon={<MegaIcon />} />)}
+      {shown('notice', openRooms).map((r) => <RoomBtn key={r.id} r={r} icon={<HashIcon />} />)}
       {!notice.length && !folds.has('notice') && <p className="empty">공지방이 없어요</p>}
 
       <h2><FoldH k="team" n={unreadIn(teams)}>팀</FoldH> <button onClick={() => onNewRoom('team')} aria-label="팀 채팅방 만들기">+</button></h2>

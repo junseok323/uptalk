@@ -1,12 +1,13 @@
 // 공지방: 채팅이 아니라 공지 게시판. 공지 = 공지방의 메시지 (본문 첫 줄 = 제목, "[중요] " 로 시작하면 중요 공지)
 // 읽음 확인 = message_reactions 의 '✔' (사람마다 한 번). 새 공지는 [읽음]을 누를 때까지 화면 위에 떠 있다.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Avatar from './Avatar.jsx'
 import { MegaIcon, ClipIcon, TrashIcon } from './Icons.jsx'
-import { fmt, hm, ds } from './util.js'
+import { fmt, hm, ds, desktop } from './util.js'
 import { deptOf } from './config.js'
 import { uploadFile, sizeText } from './files.js'
 import { Thumb } from './Photo.jsx'
+import { CaptureDialog } from './Media.jsx'
 
 export const ACK = '✔'
 export const NOTICE_SINCE = '2026-12-16T08:00:00Z' // 이 기능 이전의 채팅식 글은 확인 창을 띄우지 않는다
@@ -74,6 +75,22 @@ export default function NoticeBoard({ me, room, title, msgs, profiles, members, 
   const [open, setOpen] = useState(null) // 확인 현황을 펼친 공지 id
   const [note, setNote] = useState('')
   const fileIn = useRef(null)
+  const [cap, setCap] = useState(null) // PC 화면 캡처 원본 (자르기 창)
+  const [drop, setDrop] = useState(false)
+  // 캡처·사진 붙여넣기(Ctrl+V)와 끌어다 놓기: 공지 첨부로
+  const named = (x) => {
+    if (!x) return null
+    if (x.name && x.name !== 'image.png') return x
+    const d = new Date(), p = (n) => String(n).padStart(2, '0')
+    return new File([x], `캡처-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${(x.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: x.type || 'image/png' })
+  }
+  const onPaste = (e) => { const x = [...(e.clipboardData?.files || [])][0]; if (x) { e.preventDefault(); setFile(named(x)) } }
+  const capture = async () => {
+    const url = await desktop?.captureScreen?.()
+    if (url) setCap(url); else flash('화면을 캡처하지 못했어요.')
+  }
+  const preview = useMemo(() => (file && file.type?.startsWith('image/') ? URL.createObjectURL(file) : null), [file])
+  useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview])
   const flash = (x) => { setNote(x); setTimeout(() => setNote(''), 2500) }
 
   const staff = members.filter((x) => deptOf(profiles[x.user_id]))
@@ -114,14 +131,20 @@ export default function NoticeBoard({ me, room, title, msgs, profiles, members, 
         </div>
       </header>
       {note && <div className="toast" role="status">{note}</div>}
+      {cap && <CaptureDialog src={cap} onClose={() => setCap(null)} onSend={(x) => { setFile(named(x)); setCap(null) }} />}
       <div className="boardlist">
         {writing && (
-          <div className="ncard compose">
-            <input className="f" autoFocus maxLength={80} placeholder="공지 제목" value={t} onChange={(e) => setT(e.target.value)} />
-            <textarea className="f" rows={6} maxLength={3000} placeholder="공지 내용" value={b} onChange={(e) => setB(e.target.value)} />
+          <div className={`ncard compose ${drop ? 'drop' : ''}`} onDragOver={(e) => { e.preventDefault(); setDrop(true) }} onDragLeave={() => setDrop(false)}
+            onDrop={(e) => { e.preventDefault(); setDrop(false); const x = e.dataTransfer.files?.[0]; if (x) setFile(named(x)) }}>
+            <input className="f" autoFocus maxLength={80} placeholder="공지 제목" value={t} onChange={(e) => setT(e.target.value)} onPaste={onPaste} />
+            <textarea className="f" rows={6} maxLength={3000} placeholder={desktop ? '공지 내용 (캡처한 화면은 Ctrl+V로 붙여 넣거나 끌어다 놓으면 같이 올라가요)' : '공지 내용 (사진·캡처는 클립 버튼이나 길게 눌러 붙여넣기)'} value={b} onChange={(e) => setB(e.target.value)} onPaste={onPaste} />
+            {preview && <div className="nprev"><img src={preview} alt="" /><button type="button" className="link" onClick={() => setFile(null)}>사진 빼기</button></div>}
             <div className="nrow">
               <label className="inline"><input type="checkbox" checked={imp} onChange={(e) => setImp(e.target.checked)} /> 중요 공지</label>
-              <button className="ib" type="button" onClick={() => fileIn.current?.click()} title="파일 첨부"><ClipIcon /></button>
+              <button className="ib" type="button" onClick={() => fileIn.current?.click()} title="사진·파일 첨부"><ClipIcon /></button>
+              {desktop?.captureScreen && <button className="ib" type="button" onClick={capture} title="화면 캡처해서 넣기">
+                <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3 7V4h3M14 4h3v3M17 13v3h-3M6 16H3v-3M8 10h4M10 8v4" /></svg>
+              </button>}
               {file && <span className="muted small">{file.name} ({sizeText(file.size)}) <button className="link" onClick={() => setFile(null)}>빼기</button></span>}
               <input ref={fileIn} type="file" hidden onChange={(e) => { setFile(e.target.files?.[0] || null); e.target.value = '' }} />
               <span className="sp" style={{ flex: 1 }} />

@@ -362,7 +362,8 @@ function RoomList({ me, msgs, rooms: allRooms, members, unread, profiles, last, 
   const nUnread = allRooms.filter((r) => unread[r.id] > 0).length
   const rooms = only ? allRooms.filter((r) => unread[r.id] > 0) : allRooms
   const recent = (r) => last[r.id]?.created_at || r.created_at
-  const groupOf = (r) => (r.type === 'notice' ? 'notice' : r.type === 'dm' ? 'dm' : teamOf(r) ? 'team' : 'room')
+  // 전체 대화방(open)은 공지 바로 아래 (업데이트 요구사항 방은 채팅방에 그대로)
+  const groupOf = (r) => (r.type === 'notice' || (r.type === 'open' && !teamOf(r) && r.name !== REQUEST_ROOM) ? 'notice' : r.type === 'dm' ? 'dm' : teamOf(r) ? 'team' : 'room')
   return (
     <>
       <Top title="채팅">
@@ -394,7 +395,7 @@ function RoomList({ me, msgs, rooms: allRooms, members, unread, profiles, last, 
         {GROUPS.map(([g, label]) => {
           const all = rooms.filter((r) => groupOf(r) === g)
           const folded = folds.has(g)
-          const list = all.filter((r) => !folded || unread[r.id] > 0).sort((a, b) => (pin.has(b.id) - pin.has(a.id)) || recent(b).localeCompare(recent(a)))
+          const list = all.filter((r) => !folded || unread[r.id] > 0).sort((a, b) => ((a.type === 'open') - (b.type === 'open')) || (pin.has(b.id) - pin.has(a.id)) || recent(b).localeCompare(recent(a)))
           // 1:1 대화: 아직 방이 없는 가입자(부서 있는 사람)도 아래에 보여 주고, 누르면 방을 만든다 (PC 와 같음)
           const withRoom = new Set(allRooms.filter((r) => r.type === 'dm').flatMap((r) => (members[r.id] || []).map((m) => m.user_id)))
           const fresh = g === 'dm' && !only && !folded && onDm ? Object.values(profiles).filter((x) => x.id !== me.id && deptOf(x) && isPerson(x) && !withRoom.has(x.id)).sort((a, b) => a.name.localeCompare(b.name, 'ko')) : []
