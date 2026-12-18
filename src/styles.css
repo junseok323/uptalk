@@ -953,3 +953,10 @@ dialog.taskask::backdrop{background:#000a;backdrop-filter:blur(2px)}
 .e .evd{font-size:10.5px;font-weight:700;margin-right:3px;opacity:.85}
 .e .evd::after{content:'·';margin-left:3px}
 small.evv{color:var(--acc-ink,var(--acc))}
+/* 맨 위 막대 안에서 여는 창(사진 받기·업데이트 요청 등): 창 끌기 영역이 클릭을 먹지 않게 */
+.topbar dialog,.topbar dialog *{-webkit-app-region:no-drag}
+.topbar dialog{user-select:text}
+.ncard.compose.drop{box-shadow:inset 0 0 0 2px var(--acc);background:color-mix(in srgb,var(--acc) 6%,var(--card))}
+.nprev{display:flex;align-items:flex-end;gap:10px}
+.nprev img{max-width:220px;max-height:140px;border:1px solid var(--line);border-radius:6px;object-fit:contain;background:#fff}
+.recvmode{display:grid;gap:6px}

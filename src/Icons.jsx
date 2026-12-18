@@ -12,6 +12,7 @@ export const SunIcon = () => <svg {...P}><circle cx="10" cy="10" r="3.5" /><path
 export const MoonIcon = () => <svg {...P}><path d="M16 12.5A6.5 6.5 0 017.5 4a6.5 6.5 0 108.5 8.5z" /></svg>
 export const SendIcon = () => <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10l14-7-5 14-2-6z" fill="currentColor" /></svg>
 export const DesktopIcon = () => <svg {...P}><rect x="2.5" y="3.5" width="15" height="10" /><path d="M7 17h6M10 13.5V17" /></svg>
+export const CameraIcon = () => <svg {...P}><path d="M3 6.5h3l1.5-2h5L14 6.5h3v9.5H3z" /><circle cx="10" cy="11" r="3" /></svg>
 export const SparkIcon = () => <svg {...P}><path d="M10 2v4M10 14v4M2 10h4M14 10h4M4.5 4.5l2.5 2.5M13 13l2.5 2.5M4.5 15.5L7 13M13 7l2.5-2.5" /></svg>
 export const ClipIcon = () => <svg {...P}><path d="M14 9l-5.5 5.5a3 3 0 01-4.2-4.2L10 4.5a2 2 0 012.8 2.8L7.5 12.6a1 1 0 01-1.4-1.4L11 6.3" /></svg>
 export const SmileIcon = () => <svg {...P}><circle cx="10" cy="10" r="7" /><path d="M7 12c1.5 1.5 4.5 1.5 6 0M7.5 8h0M12.5 8h0" strokeLinecap="round" strokeWidth="2.2" /></svg>

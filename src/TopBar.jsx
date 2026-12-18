@@ -99,7 +99,7 @@ export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, 
       <a className="tb tb-meas" href={MEAS_URL} target="_blank" rel="noreferrer" title="회사 계측 프로그램을 브라우저로 열어요">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><path d="M3 15l4-5 3 3 4-6 3 4" /><path d="M3 3v14h14" /></svg>계측프로그램 열기
       </a>
-      <PhotoRecvButton isManager={isManager} />
+      <PhotoRecvButton isManager={isManager} me={me} />
       <button className="tb" onClick={() => setAsking(true)}><SparkIcon />업데이트 요청하기</button>
       {desktop?.createShortcut && <button className="tb" onClick={shortcut}><DesktopIcon />바탕화면 바로가기</button>}
       <WindowButton />
