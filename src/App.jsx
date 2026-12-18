@@ -22,6 +22,8 @@ import { EventDialog, CategoryDialog, CategoryManager } from './EventDialog.jsx'
 import GcalDialog from './GcalDialog.jsx'
 import { useGcal } from './gcal.js'
 import { useTaskLogs } from './tasklog.js'
+import SplitView from './SplitView.jsx'
+import { REQUEST_ROOM } from './TopBar.jsx'
 import { TaskLogDialog } from './TaskLog.jsx'
 import NoticeBoard, { ACK, pendingNotices, parseNotice, noticeTime, NoticePopup, repeatText } from './Notice.jsx'
 import { useTaskAlarms, AlarmBar, AcceptBar, TaskAsk, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
@@ -80,7 +82,14 @@ function Workspace({ me }) {
   useEffect(() => { setVersion(UI_VERSION) }, [])
 
   const live = useRef({})
-  live.current = { view, roomId, profiles, rooms, msgs, tasks }
+  // PC 2분할: 왼쪽은 늘 전체 채팅방, 오른쪽은 고른 방. 켜기/끄기·나눈 크기는 기억한다. 좁은 창(1000px 미만)에서는 나누지 않는다
+  const [split, setSplit] = useState(() => localStorage.getItem('qm-split') !== '0')
+  const toggleSplit = () => setSplit((x) => { localStorage.setItem('qm-split', x ? '0' : '1'); return !x })
+  const [wide, setWide] = useState(() => window.matchMedia?.('(min-width: 1000px)').matches ?? true)
+  useEffect(() => { const q = window.matchMedia?.('(min-width: 1000px)'); if (!q) return; const h = () => setWide(q.matches); q.addEventListener('change', h); return () => q.removeEventListener('change', h) }, [])
+  const allRoom = rooms.find((r) => r.type === 'open' && !teamOf(r) && r.name !== REQUEST_ROOM)
+  const splitId = !mobile && !SOLO && split && wide && view === 'chat' && allRoom && roomId && roomId !== allRoom.id && rooms.find((r) => r.id === roomId)?.type !== 'notice' ? allRoom.id : null
+  live.current = { view, roomId, profiles, rooms, msgs, tasks, splitId }
   const fail = (e) => { if (e) setError(e.message || String(e)) }
 
   const myProfile = profiles[me.id]
@@ -215,7 +224,7 @@ function Workspace({ me }) {
         })
         if (m.user_id === me.id) return
         const { view, roomId, profiles, rooms } = live.current
-        const looking = view === 'chat' && roomId === m.room_id && onScreen()
+        const looking = view === 'chat' && (roomId === m.room_id || live.current.splitId === m.room_id) && onScreen()
         if (looking) { markRead(m.room_id); return }
         setUnread((u) => ({ ...u, [m.room_id]: (u[m.room_id] || 0) + 1 }))
         setLastFrom((x) => ({ ...x, [m.room_id]: m.user_id }))
@@ -341,6 +350,7 @@ function Workspace({ me }) {
   }, [loadMsgs, loadRooms, loadUnread])
 
   useEffect(() => { if (roomId && !msgs[roomId]) loadMsgs(roomId) }, [roomId, msgs, loadMsgs])
+  useEffect(() => { if (splitId && !msgs[splitId]) loadMsgs(splitId) }, [splitId, msgs, loadMsgs])
 
   // 접속 중인 사람 (Realtime Presence, 휴대폰 앱과 같은 채널)
   useEffect(() => {
@@ -385,12 +395,12 @@ function Workspace({ me }) {
 
   // 보고 있는 방은 읽음 처리
   useEffect(() => {
-    const check = () => { if (view === 'chat' && roomId && onScreen()) markRead(roomId) }
+    const check = () => { if (view === 'chat' && roomId && onScreen()) { markRead(roomId); if (splitId) markRead(splitId) } }
     check()
     window.addEventListener('focus', check)
     document.addEventListener('visibilitychange', check)
     return () => { window.removeEventListener('focus', check); document.removeEventListener('visibilitychange', check) }
-  }, [view, roomId, markRead])
+  }, [view, roomId, splitId, markRead])
 
   const totalUnread = Object.entries(unread).filter(([k]) => rooms.some((r) => r.id === k)).reduce((a, [, b]) => a + b, 0)
   useEffect(() => { desktop?.badge(totalUnread) }, [totalUnread])
@@ -425,7 +435,8 @@ function Workspace({ me }) {
     return () => clearInterval(i)
   }, [me.id, mobile])
   const roomPrefs = useRoomPrefs()
-  const send = async (fields) => fail((await supabase.from('messages').insert({ room_id: roomId, user_id: me.id, ...fields })).error)
+  const sendTo = async (rid, fields) => fail((await supabase.from('messages').insert({ room_id: rid, user_id: me.id, ...fields })).error)
+  const send = (fields) => sendTo(roomId, fields)
   const editMsg = async (id, body) => fail((await supabase.from('messages').update({ body, edited_at: new Date().toISOString() }).eq('id', id)).error)
   const react = async (mid, emoji) => {
     const has = (reactions[mid] || []).some((x) => x.user_id === me.id && x.emoji === emoji)
@@ -497,7 +508,8 @@ function Workspace({ me }) {
     setPanel(false); setRoomId(null); loadRooms()
   }
   const editRoom = async (f) => { fail((await supabase.from('rooms').update(f).eq('id', roomId)).error); loadRooms() }
-  const pin = async (msgId) => { fail((await supabase.from('rooms').update({ pinned_message_id: msgId }).eq('id', roomId)).error); loadRooms() }
+  const pinIn = async (rid, msgId) => { fail((await supabase.from('rooms').update({ pinned_message_id: msgId }).eq('id', rid)).error); loadRooms() }
+  const pin = (msgId) => pinIn(roomId, msgId)
 
   const addEvent = async (ev, shareRoom) => {
     const { data, error } = await supabase.from('events').insert({ ...ev, created_by: me.id }).select().single()
@@ -763,6 +775,20 @@ function Workspace({ me }) {
               onDelete={(id) => setDialog({ type: 'confirm', title: '공지 삭제', text: '이 공지를 지울까요?', ok: '삭제', run: () => delMsg(id) })}
               onAck={ackNotice} onNudge={(to, m) => calls.nudge(to, room.id, roomName(room), parseNotice(m).title)} />
           ) : (
+          <SplitView splitId={splitId} left={splitId && (
+            <Chat
+              key={'split-' + allRoom.id}
+              me={me} room={allRoom} title={roomName(allRoom)} msgs={msgs[allRoom.id]} profiles={profiles} events={events}
+              members={members[allRoom.id] || []} memberCount={Object.values(profiles).filter(deptOf).length} canPost canManage={isManager}
+              onMenu={() => setMenuOpen(true)} onPanel={() => setRoomId(allRoom.id)}
+              onSend={(f) => sendTo(allRoom.id, f)} onEdit={editMsg} onDelete={delMsg} onPin={(id) => pinIn(allRoom.id, id)} onReact={react} reactions={reactions} isManager={isManager}
+              onEvent={(draft) => setDialog({ type: 'event', draft })}
+              onOpenEvent={(d) => { setCalSel(d); setView('cal') }}
+              onNudge={(to, m) => calls.nudge(to, allRoom.id, roomName(allRoom), m.body || m.file_name || '')}
+              onPopout={desktop?.popout ? () => desktop.popout(allRoom.id) : null}
+              onSplit={toggleSplit} split
+            />
+          )}>
           <Chat
             key={room.id}
             me={me} room={room} title={roomName(room)} msgs={msgs[roomId]} profiles={profiles} events={events}
@@ -773,7 +799,9 @@ function Workspace({ me }) {
             onOpenEvent={(d) => { setCalSel(d); setView('cal') }}
             onNudge={(to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '')}
             onPopout={desktop?.popout ? () => desktop.popout(room.id) : null}
+            onSplit={allRoom && wide && room.id !== allRoom.id ? toggleSplit : null} split={!!splitId}
           />
+          </SplitView>
         ))}
         {view === 'chat' && !room && (
           <div className="center muted">
