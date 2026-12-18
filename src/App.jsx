@@ -26,7 +26,7 @@ import { uploadFile } from './files.js'
 import SplitView, { useSplitOn } from './SplitView.jsx'
 import { REQUEST_ROOM } from './TopBar.jsx'
 import { TaskLogDialog } from './TaskLog.jsx'
-import NoticeBoard, { ACK, pendingNotices, parseNotice, noticeTime, NoticePopup, repeatText } from './Notice.jsx'
+import NoticeBoard, { ACK, pendingNotices, rememberAck, ackedHere, parseNotice, noticeTime, NoticePopup, repeatText } from './Notice.jsx'
 import { useTaskAlarms, AlarmBar, AcceptBar, TaskAsk, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
 import { parseTask, dueLabel, withState, rebuildTitle, END_HOUR } from './taskmeta.js'
 import { isMuted, toggleRoomPref, useRoomPrefs } from './roomprefs.js'
@@ -181,7 +181,8 @@ function Workspace({ me }) {
     if (ids.length) {
       rx = []
       for (let from = 0; ; from += 1000) { // 한 번에 1000줄까지만 오므로 나눠 받는다
-        const r = await supabase.from('message_reactions').select('message_id,user_id,emoji').in('message_id', ids).order('message_id').range(from, from + 999)
+        // 나눠 받을 때 순서가 확실해야 줄이 빠지거나 겹치지 않는다 (message_id 만으로 정렬하면 페이지 사이에서 읽음 기록이 빠졌다)
+        const r = await supabase.from('message_reactions').select('message_id,user_id,emoji').in('message_id', ids).order('message_id').order('user_id').order('emoji').range(from, from + 999)
         if (r.error) { rx = rx.length ? rx : null; break } // 003 이전 서버면 조용히 건너뜀
         rx.push(...(r.data || []))
         if ((r.data || []).length < 1000) break
@@ -637,13 +638,31 @@ function Workspace({ me }) {
     const id = Number(sid) || sid
     desktop?.closeNotice?.(key)
     const emoji = ACK + occ
+    rememberAck(`${id}|${occ}`) // 서버 저장이 늦거나 실패해도 이 기기에서는 다시 안 뜬다
     if ((reactions[id] || []).some((x) => x.user_id === me.id && x.emoji === emoji)) return
-    setReactions((all) => ({ ...all, [id]: [...(all[id] || []), { message_id: id, user_id: me.id, emoji }] }))
-    fail((await supabase.from('message_reactions').insert({ message_id: id, user_id: me.id, emoji })).error)
+    setReactions((all) => ({ ...all, [id]: [...(all[id] || []), { message_id: id, user_id: me.id, emoji, _t: Date.now() }] }))
+    const { error } = await supabase.from('message_reactions').upsert({ message_id: id, user_id: me.id, emoji }, { onConflict: 'message_id,user_id,emoji', ignoreDuplicates: true })
+    fail(error)
   }
   const ackRef = useRef(ackNotice)
   ackRef.current = ackNotice
   useEffect(() => desktop?.onNoticeAck?.((key) => ackRef.current(key)), [])
+  // 이 기기에서 읽음을 눌렀는데 서버에 기록이 없으면(저장 실패 등) 다시 저장해서 다른 기기에서도 안 뜨게 한다
+  const resynced = useRef(new Set())
+  useEffect(() => {
+    if (SOLO) return
+    const here = ackedHere()
+    for (const r of rooms) {
+      if (r.type !== 'notice' || !msgs[r.id]) continue
+      for (const m of msgs[r.id]) for (const k of here) {
+        if (!k.startsWith(m.id + '|') || resynced.current.has(k)) continue
+        const emoji = ACK + k.slice(String(m.id).length + 1)
+        if ((reactions[m.id] || []).some((x) => x.user_id === me.id && x.emoji === emoji)) continue
+        resynced.current.add(k)
+        supabase.from('message_reactions').upsert({ message_id: m.id, user_id: me.id, emoji }, { onConflict: 'message_id,user_id,emoji', ignoreDuplicates: true }).then(() => {})
+      }
+    }
+  }, [rooms, msgs, reactions, me.id])
   const pendingKey = pending.map((m) => m._key).join(',')
   const shownNotices = useRef(new Set())
   useEffect(() => {

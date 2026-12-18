@@ -44,11 +44,25 @@ export function currentOcc(m, now = new Date()) {
   return occ
 }
 export const ackEmoji = (occ) => ACK + (occ || '')
+// 이 기기에서 [읽음]을 누른 공지 회차("메시지id|회차")를 따로 기억한다.
+// 서버의 읽음 기록을 늦게·덜 받아와도(업데이트로 새로 켜질 때 등) 이미 읽은 공지는 다시 띄우지 않는다
+const ACKED = 'qm-acked-notices'
+export function ackedHere() {
+  try { return new Set(JSON.parse(localStorage.getItem(ACKED) || '[]')) } catch { return new Set() }
+}
+export function rememberAck(key) {
+  try {
+    const all = [...ackedHere()].filter((k) => k !== key)
+    all.push(String(key))
+    localStorage.setItem(ACKED, JSON.stringify(all.slice(-500)))
+  } catch { /* 저장 못 해도 서버 기록으로 동작 */ }
+}
 export const noticeTime = (iso) => `${fmt(ds(new Date(iso)))} ${hm(iso)}`
 
 // 내가 아직 [읽음]을 안 누른 공지 회차 (내가 쓴 것 제외). 각 항목에 _key = "id|회차"
 export function pendingNotices(rooms, msgs, reactions, meId, now = new Date()) {
   const out = []
+  const here = ackedHere()
   for (const r of rooms) {
     if (r.type !== 'notice') continue
     for (const m of msgs[r.id] || []) {
@@ -56,6 +70,7 @@ export function pendingNotices(rooms, msgs, reactions, meId, now = new Date()) {
       const occ = currentOcc(m, now)
       if (occ === null) continue
       if ((reactions[m.id] || []).some((x) => x.user_id === meId && x.emoji === ackEmoji(occ))) continue
+      if (here.has(`${m.id}|${occ}`)) continue
       out.push({ ...m, _occ: occ, _key: `${m.id}|${occ}` })
     }
   }
