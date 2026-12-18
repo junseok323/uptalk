@@ -122,7 +122,19 @@ function Body({ text, names, myName }) {
   })
 }
 
-export default function Chat({ me, room, title, msgs, profiles, events, members, memberCount, canPost, canManage, reactions, onMenu, onPanel, onSend, onEdit, onDelete, onPin, onReact, onEvent, onOpenEvent, onNudge, onPopout, isManager, onSplit, split }) {
+// 내가 보낸 글의 전송 상태: 보내는 중 / 전송 실패 [다시 보내기] [지우기]
+export function SendState({ m, actions }) {
+  if (m._pending) return <span className="sendst">보내는 중…</span>
+  if (!m._failed) return null
+  return (
+    <span className="sendst bad">전송 실패
+      <button onClick={() => actions.resend?.(m)}>다시 보내기</button>
+      <button onClick={() => actions.dropFailed?.(m)}>지우기</button>
+    </span>
+  )
+}
+
+export default function Chat({ me, room, title, msgs, profiles, events, members, memberCount, canPost, canManage, reactions, onMenu, onPanel, onSend, onEdit, onDelete, onPin, onReact, onEvent, onOpenEvent, onNudge, onPopout, isManager, onSplit, split, onResend, onDrop }) {
   const [text, setText] = useState('')
   const [q, setQ] = useState('')
   const [searching, setSearching] = useState(false)
@@ -314,7 +326,7 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
                       <b>{p?.name ?? '알 수 없음'}</b>{deptOf(p) && <span className="dp">{deptOf(p).name}</span>}
                       <time>{q ? `${fmt(dk)} ` : ''}{hm(m.created_at)}</time>
                       {m.edited_at && <span className="dp">(수정됨)</span>}
-                      {n > 0 && <button className="rd" title={`${n}명이 아직 안 읽음 · 눌러서 누가 안 읽었는지 보기`} onClick={(e) => { e.stopPropagation(); setReaders(readers === m.id ? null : m.id) }}>{n}</button>}
+                      {n > 0 && !m._pending && !m._failed && <button className="rd" title={`${n}명이 아직 안 읽음 · 눌러서 누가 안 읽었는지 보기`} onClick={(e) => { e.stopPropagation(); setReaders(readers === m.id ? null : m.id) }}>{n}</button>}
                       {readers === m.id && (
                         <div className="readers" onClick={(e) => e.stopPropagation()}>
                           <div className="rh">안 읽음 {unreadList(m).length}명</div>
@@ -326,7 +338,8 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
                           {onNudge && <button className="btn" onClick={() => { onNudge(unreadList(m), m); setReaders(null); flash('안 읽은 사람들에게 다시 알렸어요.') }}>안 읽은 {unreadList(m).length}명에게 다시 알리기</button>}
                         </div>
                       )}
-                      <span className="tools" onClick={(e) => e.stopPropagation()}>
+                      <SendState m={m} actions={{ resend: onResend, dropFailed: onDrop }} />
+                      {!m._pending && !m._failed && <span className="tools" onClick={(e) => e.stopPropagation()}>
                         {canPost && <button className="ib xs" aria-label="답장" title="답장" onClick={() => { setReply(m); ta.current?.focus() }}><ReplyIcon /></button>}
                         <button className="ib xs" aria-label="반응" title="반응" onClick={() => setPicker(picker === m.id ? null : m.id)}><SmileIcon /></button>
                         {m.body && <button className="ib xs" aria-label="복사" title="복사" onClick={() => navigator.clipboard.writeText(m.body).then(() => flash('복사했어요.'), () => {})}><CopyIcon /></button>}
@@ -337,7 +350,7 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
                         {picker === m.id && (
                           <span className="rpick">{REACTS.map((e) => <button key={e} onClick={() => { onReact(m.id, e); setPicker(null) }}>{e}</button>)}</span>
                         )}
-                      </span>
+                      </span>}
                     </div>
                     {m.reply_to && (
                       <button className="quote" onClick={() => jump(m.reply_to)}>

@@ -66,7 +66,7 @@ export function pendingNotices(rooms, msgs, reactions, meId, now = new Date()) {
   for (const r of rooms) {
     if (r.type !== 'notice') continue
     for (const m of msgs[r.id] || []) {
-      if (m.user_id === meId || m.created_at < NOTICE_SINCE) continue
+      if (m._c || m._pending || m.user_id === meId || m.created_at < NOTICE_SINCE) continue // _c: 기기에 저장해 둔 글(읽음 기록을 아직 안 받음)
       const occ = currentOcc(m, now)
       if (occ === null) continue
       if ((reactions[m.id] || []).some((x) => x.user_id === meId && x.emoji === ackEmoji(occ))) continue

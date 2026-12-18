@@ -1056,3 +1056,9 @@ body.splitting iframe{pointer-events:none}
 .flowask b{font-size:13.5px}
 .flowacts,.flowbtns{display:flex;flex-wrap:wrap;gap:6px}
 .flowform{display:grid;gap:6px}
+
+/* 내가 보낸 글의 전송 상태 */
+.sendst{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted,#8a8d93);margin-left:6px}
+.sendst.bad{color:#e5534b;font-weight:600}
+.sendst button{font:inherit;font-weight:600;border:1px solid currentColor;background:transparent;color:inherit;padding:1px 8px;border-radius:10px;cursor:pointer}
+.bw > .sendst{align-self:flex-end;margin:2px 4px 0}
