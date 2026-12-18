@@ -1,5 +1,6 @@
 // 화면 위쪽에 '프로그램 꿀팁'이 한 줄씩 흘러간다. × 를 누르면 앱을 다시 켤 때까지 숨김 (더보기 › 꿀팁 다시 보기로 바로 켤 수 있다)
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { parseNotice } from './Notice.jsx'
 
 export const MOBILE_TIPS = [
   '대화방에서 프로필을 길게 누르면 바로 전화를 걸 수 있어요~',
@@ -28,14 +29,37 @@ const KEY = 'qm-tips-hide'
 try { localStorage.removeItem(KEY) } catch {} // 예전 7일 숨김은 지운다
 let hidden = false // 이번 실행에서만 숨김
 export const showTips = () => { hidden = false; window.dispatchEvent(new Event('qm-tips-show')) }
-export default function TipTicker({ tips }) {
-  const [i, setI] = useState(() => Math.floor(Math.random() * tips.length))
+// 전체 공지도 같은 줄에 흐른다: 최근 14일 안의 공지(최신 5개)를 꿀팁 사이사이에 끼운다
+export function recentNotices(rooms, msgs, onOpen) {
+  const since = Date.now() - 14 * 864e5
+  const out = []
+  for (const r of rooms || []) {
+    if (r.type !== 'notice') continue
+    for (const m of msgs?.[r.id] || []) {
+      if (new Date(m.created_at).getTime() < since) continue
+      const n = parseNotice(m)
+      out.push({ id: m.id, at: m.created_at, text: (n.important ? '[중요] ' : '') + n.title + (n.body ? ` · ${n.body.replace(/\s+/g, ' ').slice(0, 80)}` : ''), onClick: () => onOpen?.(r.id) })
+    }
+  }
+  return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5)
+}
+
+export default function TipTicker({ tips, notices = [] }) {
+  // 공지 → 꿀팁 → 공지 → 꿀팁 … (공지가 없으면 꿀팁만)
+  const items = []
+  const nt = Math.max(tips.length, notices.length)
+  for (let k = 0; k < nt; k++) {
+    if (notices.length) items.push({ ...notices[k % notices.length], notice: true })
+    if (tips[k] != null) items.push({ text: tips[k] })
+  }
+  const [i, setI] = useState(() => (notices.length ? 0 : Math.floor(Math.random() * Math.max(1, tips.length))))
   const [hide, setHide] = useState(() => hidden)
   useEffect(() => { const on = () => setHide(false); window.addEventListener('qm-tips-show', on); return () => window.removeEventListener('qm-tips-show', on) }, [])
   // 화면 폭과 글 길이에 맞춰 늘 같은 느린 속도(초당 40px)로 흐른다. 마우스를 올리면 멈춘다
   const win = useRef(null)
   const [dur, setDur] = useState(20)
-  const t = tips.length ? tips[i % tips.length] : ''
+  const it = items.length ? items[i % items.length] : null
+  const t = it?.text || ''
   useLayoutEffect(() => {
     const w = win.current
     if (!w) return
@@ -43,14 +67,14 @@ export default function TipTicker({ tips }) {
     const dist = (span?.scrollWidth || 0) + 0 // padding-left(창 폭) + 글 폭
     setDur(Math.max(14, dist / 40))
   }, [i, t, hide])
-  if (hide || !tips.length) return null
+  if (hide || !items.length) return null
   return (
     <div className="tipbar" role="note">
-      <b>꿀팁</b>
-      <div className="tipwin" ref={win}>
-        <span key={i} style={{ animationDuration: `${dur}s` }} onAnimationEnd={() => setI((x) => x + 1)}>{t}</span>
+      <b className={it.notice ? 'nt' : ''}>{it.notice ? '공지' : '꿀팁'}</b>
+      <div className={`tipwin ${it.onClick ? 'link' : ''}`} ref={win} onClick={it.onClick}>
+        <span key={i + ':' + t} style={{ animationDuration: `${dur}s` }} onAnimationEnd={() => setI((x) => x + 1)}>{t}</span>
       </div>
-      <button type="button" aria-label="꿀팁 숨기기" onClick={() => { hidden = true; setHide(true) }}>×</button>
+      <button type="button" aria-label="흐르는 글 숨기기" onClick={() => { hidden = true; setHide(true) }}>×</button>
     </div>
   )
 }
