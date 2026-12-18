@@ -11,7 +11,7 @@ import { DevTag } from '../Sidebar.jsx'
 import { parseTask, urgency, dueLabel } from '../taskmeta.js'
 import { useTheme } from '../theme.js'
 import { WD, addDays, ds, fmt, hm, pd, today } from '../util.js'
-import { deptOf, DEPTS } from '../config.js'
+import { deptOf, DEPTS, isPerson } from '../config.js'
 import { AdminTag } from '../AdminDialog.jsx'
 import { HOLIDAYS, holidayOf, dayKind } from '../holidays.js'
 import { IcAlbum, IcCamera, IcFile, IcPlace, IcMic, IcCal, IcPoll, IcClock } from './icons.jsx'
@@ -364,7 +364,7 @@ function RoomList({ me, msgs, rooms: allRooms, members, unread, profiles, last, 
           const list = rooms.filter((r) => groupOf(r) === g).sort((a, b) => (pin.has(b.id) - pin.has(a.id)) || recent(b).localeCompare(recent(a)))
           // 1:1 대화: 아직 방이 없는 가입자(부서 있는 사람)도 아래에 보여 주고, 누르면 방을 만든다 (PC 와 같음)
           const withRoom = new Set(allRooms.filter((r) => r.type === 'dm').flatMap((r) => (members[r.id] || []).map((m) => m.user_id)))
-          const fresh = g === 'dm' && !only && onDm ? Object.values(profiles).filter((x) => x.id !== me.id && deptOf(x) && !withRoom.has(x.id)).sort((a, b) => a.name.localeCompare(b.name, 'ko')) : []
+          const fresh = g === 'dm' && !only && onDm ? Object.values(profiles).filter((x) => x.id !== me.id && deptOf(x) && isPerson(x) && !withRoom.has(x.id)).sort((a, b) => a.name.localeCompare(b.name, 'ko')) : []
           if (!list.length && !fresh.length) return null
           return (
             <section key={g}>
@@ -1010,7 +1010,7 @@ function Tasks({ me, tasks, profiles, actions, setDialog }) {
             <div className="pl">
               {!pick && <button onClick={() => { setPick(null); setDialog({ type: 'task', assignee: me.id }) }}><Avatar p={profiles[me.id]} /><b>나</b><small>내 할 일로 추가</small></button>}
               {DEPTS.map((d) => {
-                const ps = Object.values(profiles).filter((x) => x.id !== me.id && deptOf(x)?.name === d.name && (!pick || x.name.includes(pick))).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
+                const ps = Object.values(profiles).filter((x) => x.id !== me.id && isPerson(x) && deptOf(x)?.name === d.name && (!pick || x.name.includes(pick))).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
                 return ps.length > 0 && <div key={d.name}><h4>{d.name}</h4>
                   {ps.map((x) => <button key={x.id} onClick={() => { setPick(null); setDialog({ type: 'task', assignee: x.id }) }}><Avatar p={x} /><b>{x.name}</b><small>{d.name}</small></button>)}
                 </div>
@@ -1053,7 +1053,7 @@ function More({ me, profiles, rooms, isAdmin, isManager, update, theme, toggleTh
   const [webNotif, setWebNotif] = useState(webNotifyState)
   const installUrl = isIOSApp ? IOS_URL : isWebApp ? WEB_URL : APK_URL
   const my = profiles[me.id]
-  const people = Object.values(profiles).filter((x) => x.id !== me.id && online?.has(x.id) && deptOf(x)).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
+  const people = Object.values(profiles).filter((x) => x.id !== me.id && online?.has(x.id) && deptOf(x) && isPerson(x)).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
   const check = async () => {
     if (isIOSApp) return setChecking('앱스토어에서 자동으로 업데이트돼요')
     setChecking('확인 중…')
