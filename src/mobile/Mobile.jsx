@@ -314,7 +314,7 @@ export default function Mobile(p) {
       )}
       {panel && inRoom && panelProps && <div className="mpanel"><RoomPanel {...panelProps} /></div>}
       <NavSheet me={me} profiles={p.profiles} events={p.calEvents || p.events} />
-      <PersonSheet me={me} profiles={p.profiles} onlineSet={p.online} onDm={async (id) => { await p.actions.openDm(id); setTab('chat'); setInRoom(true) }} />
+      <PersonSheet me={me} profiles={p.profiles} onCall={(id) => setDialog({ type: 'call', to: id })} onlineSet={p.online} onDm={async (id) => { await p.actions.openDm(id); setTab('chat'); setInRoom(true) }} />
     </div>
   )
 }
@@ -415,6 +415,10 @@ function RoomList({ me, msgs, rooms: allRooms, members, unread, profiles, last, 
                 ? <><button className="call" onClick={() => { openUrl('tel:' + tel.replace(/[^\d+]/g, '')); setOpt(null) }}>전화 걸기 · {tel}</button>
                     <button onClick={() => { openUrl('sms:' + tel.replace(/[^\d+]/g, '')); setOpt(null) }}>문자 보내기</button></>
                 : o && <p className="muted pad" style={{ margin: 0 }}>{o.name}님 번호 없음</p>
+            })()}
+            {opt.type === 'dm' && (() => {
+              const o = (members[opt.id] || []).find((m) => m.user_id !== me.id)?.user_id
+              return o && <button onClick={() => { setDialog({ type: 'call', to: o }); setOpt(null) }}>부르기 (사장실·회의실로 오라고 알리기)</button>
             })()}
             <button onClick={() => { togglePin(opt.id); setOpt(null) }}>{pin.has(opt.id) ? '고정 풀기' : '위로 고정'}</button>
             <button onClick={() => { toggleMute(opt.id); setOpt(null) }}>{mute.has(opt.id) ? '알림 켜기' : '알림 끄기 (나를 부르면 알림)'}</button>

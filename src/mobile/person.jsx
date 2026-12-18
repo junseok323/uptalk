@@ -39,7 +39,7 @@ export async function savePhone(id, phone) {
   return ''
 }
 
-export function PersonSheet({ me, profiles, onlineSet, onDm }) {
+export function PersonSheet({ me, profiles, onlineSet, onDm, onCall }) {
   const [id, setId] = useState(null)
   useEffect(() => {
     const h = (e) => setId(e.detail)
@@ -59,6 +59,7 @@ export function PersonSheet({ me, profiles, onlineSet, onDm }) {
           <button className="call" onClick={() => { openUrl('tel:' + digits(tel)); close() }}>전화 걸기</button>
           <button onClick={() => { openUrl('sms:' + digits(tel)); close() }}>문자 보내기</button>
         </>}
+        {p.id !== me.id && onCall && <button onClick={() => { onCall(p.id); close() }}>부르기 (사장실·회의실로 오라고 알리기)</button>}
         {p.id !== me.id && onDm && <button onClick={() => { onDm(p.id); close() }}>1:1 대화</button>}
         <button onClick={close}>닫기</button>
       </div>
