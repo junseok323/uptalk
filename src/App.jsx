@@ -30,6 +30,7 @@ import { useEventReminders } from './reminders.js'
 import { useDuties, useDutyAlarms } from './duty.js'
 import DutyDialog from './DutyDialog.jsx'
 import { useBiz } from './biz.js'
+import { usePhotoReceiver } from './photos.js'
 import { VendorDialog, OrderForm, OrderBook } from './Biz.jsx'
 import TaskBook from './TaskBook.jsx'
 
@@ -578,6 +579,7 @@ function Workspace({ me }) {
   useEventReminders(events, me.id) // 일정 하루 전·3시간 전 알림 (관련자 모두)
   const [duties, loadDuties] = useDuties(me.id) // 커피·재활용 등 당번
   const biz = useBiz(me.id, fail) // 업체(공용)·큐엠 발주 현황
+  usePhotoReceiver(me, notify) // '사진 받는 PC'로 켠 PC: 현장 사진을 Synology Drive 폴더로
   useDutyAlarms(duties, me.id) // 당번인 날 9시·13시·17시 "치워 주세요" 알림
   // 구글 캘린더에서 가져온 일정 (읽기 전용)을 캘린더 화면에만 겹쳐 보인다
   const gcal = useGcal(me)
