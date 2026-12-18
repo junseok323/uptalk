@@ -228,20 +228,6 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
       {shown('dm', dmRooms).filter((r) => !dmPeople.some((p) => dmWith[p.id] === r)).map((r) => <RoomBtn key={r.id} r={r} icon={<UserIcon />} />)}
       {!dmPeople.length && !dmRooms.length && !folds.has('dm') && <p className="empty">+ 를 눌러 대화를 시작하세요</p>}
 
-      <h2><FoldH k="online">접속 중 {onlineList.length}명</FoldH></h2>
-      {!folds.has('online') && <div className="online">
-        {onlineList.map((p) => (
-          <button key={p.id} className="nav person"
-            onClick={(e) => { e.stopPropagation(); setMenu({ id: p.id, x: e.clientX, y: e.clientY }) }}
-            onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenu({ id: p.id, x: e.clientX, y: e.clientY }) }}
-            title="누르거나 오른쪽 클릭: 부르기, 업무 지시, 1:1 대화">
-            <Avatar p={p} small online /><span className="nm">{p.name}{p.id === me.id ? ' (나)' : ''}</span><small>{deptOf(p)?.name}</small><DevTag d={onlineDev?.[p.id]} me={p.id === me.id} />
-            {p.id !== me.id && <span className="callbtn" role="button" tabIndex={0} title={`${p.name}님 부르기`}
-              onClick={(e) => { e.stopPropagation(); onCall(p.id) }}>부르기</span>}
-          </button>
-        ))}
-      </div>}
-
       <h2><FoldH k="mine" n={mine.length}>내 업무</FoldH> <span className="h2b">{onOrder && <button className="ord" onClick={onOrder} title="발주 등록: 현장·품목·수량을 적고 담당자에게 업무로 줘요">발주</button>}<button onClick={onAddTask} aria-label="업무 추가">+</button></span></h2>
       {folds.has('mine') ? null : mine.length ? mine.map((t) => <Task key={t.id} t={t} who={t.created_by !== me.id ? `${profiles[t.created_by]?.name ?? ''} 지시` : ''} />)
         : <p className="empty">맡은 업무가 없어요</p>}
@@ -250,8 +236,20 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
         {!folds.has('given') && given.map((t) => <Task key={t.id} t={t} gave who={`담당 ${profiles[t.assignee]?.name ?? ''}`} />)}
       </>}
 
+      <h2><FoldH k="online">접속 중 {onlineList.length}명</FoldH></h2>
+      {!folds.has('online') && <div className="online compact">
+        {onlineList.map((p) => (
+          <button key={p.id} className={`ochip ${p.id === me.id ? 'me' : ''}`}
+            onClick={(e) => { e.stopPropagation(); setMenu({ id: p.id, x: e.clientX, y: e.clientY }) }}
+            onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenu({ id: p.id, x: e.clientX, y: e.clientY }) }}
+            title={`${p.name}${p.id === me.id ? ' (나)' : ''} · ${deptOf(p)?.name || ''} · 누르거나 오른쪽 클릭: 부르기, 업무 지시, 1:1 대화`}>
+            <Avatar p={p} small online /><span className="nm">{p.name}</span>
+          </button>
+        ))}
+      </div>}
+
       {menu && (
-        <div className="ctx" role="menu" style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 150) }} onClick={(e) => e.stopPropagation()}>
+        <div className="ctx" role="menu" style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 200) }} onClick={(e) => e.stopPropagation()}>
           <div className="ctxh">{profiles[menu.id]?.name}{menu.id === me.id ? ' (나)' : ''}</div>
           {menu.id !== me.id && <button role="menuitem" onClick={() => { onCall(menu.id); setMenu(null) }}>부르기</button>}
           <button role="menuitem" onClick={() => { onAssign(menu.id); setMenu(null) }}>{menu.id === me.id ? '내 업무 추가' : '업무 지시하기'}</button>
