@@ -22,7 +22,7 @@ import { EventDialog, CategoryDialog, CategoryManager } from './EventDialog.jsx'
 import GcalDialog from './GcalDialog.jsx'
 import { useGcal } from './gcal.js'
 import { useTaskLogs } from './tasklog.js'
-import SplitView from './SplitView.jsx'
+import SplitView, { useSplitOn } from './SplitView.jsx'
 import { REQUEST_ROOM } from './TopBar.jsx'
 import { TaskLogDialog } from './TaskLog.jsx'
 import NoticeBoard, { ACK, pendingNotices, parseNotice, noticeTime, NoticePopup, repeatText } from './Notice.jsx'
@@ -83,8 +83,7 @@ function Workspace({ me }) {
 
   const live = useRef({})
   // PC 2분할: 왼쪽은 늘 전체 채팅방, 오른쪽은 고른 방. 켜기/끄기·나눈 크기는 기억한다. 좁은 창(1000px 미만)에서는 나누지 않는다
-  const [split, setSplit] = useState(() => localStorage.getItem('qm-split') !== '0')
-  const toggleSplit = () => setSplit((x) => { localStorage.setItem('qm-split', x ? '0' : '1'); return !x })
+  const [split, toggleSplit] = useSplitOn()
   const [wide, setWide] = useState(() => window.matchMedia?.('(min-width: 1000px)').matches ?? true)
   useEffect(() => { const q = window.matchMedia?.('(min-width: 1000px)'); if (!q) return; const h = () => setWide(q.matches); q.addEventListener('change', h); return () => q.removeEventListener('change', h) }, [])
   const allRoom = rooms.find((r) => r.type === 'open' && !teamOf(r) && r.name !== REQUEST_ROOM)

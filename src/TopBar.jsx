@@ -5,6 +5,7 @@ import { useTheme } from './theme.js'
 import { Modal } from './Dialogs.jsx'
 import { SunIcon, MoonIcon, DesktopIcon, SparkIcon } from './Icons.jsx'
 import { PhotoRecvButton } from './PhotoRecv.jsx'
+import { SplitButton } from './SplitView.jsx'
 
 export const REQUEST_ROOM = '업데이트 요구사항'
 // 회사 계측 프로그램 (시놀로지)
@@ -103,6 +104,7 @@ export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, 
       <button className="tb" onClick={() => setAsking(true)}><SparkIcon />업데이트 요청하기</button>
       {desktop?.createShortcut && <button className="tb" onClick={shortcut}><DesktopIcon />바탕화면 바로가기</button>}
       <WindowButton />
+      <SplitButton />
       <button className="tb" onClick={toggleTheme} title="화면 모드 바꾸기 (회색 → 밝게 → 어둡게)">
         {theme === 'light' ? <SunIcon /> : <MoonIcon />}{{ gray: '회색', light: '밝게', dark: '어둡게' }[theme]}
       </button>
