@@ -38,7 +38,7 @@ export function recentNotices(rooms, msgs, onOpen) {
     for (const m of msgs?.[r.id] || []) {
       if (new Date(m.created_at).getTime() < since) continue
       const n = parseNotice(m)
-      out.push({ id: m.id, at: m.created_at, text: (n.important ? '[중요] ' : '') + n.title + (n.body ? ` · ${n.body.replace(/\s+/g, ' ').slice(0, 80)}` : ''), onClick: () => onOpen?.(r.id) })
+      out.push({ id: m.id, at: m.created_at, text: (n.important ? '[중요] ' : '') + (m.body?.trim() ? n.title + (n.body ? ` · ${n.body.replace(/\s+/g, ' ').slice(0, 80)}` : '') : m.file_type?.startsWith('image/') ? '📷 사진 공지가 올라왔어요 · 눌러서 보기' : m.file_name ? `📎 ${m.file_name}` : '새 공지가 올라왔어요'), onClick: () => onOpen?.(r.id) })
     }
   }
   return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5)
