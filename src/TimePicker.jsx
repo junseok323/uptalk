@@ -1,4 +1,4 @@
-// 시간 고르기: 오전/오후 · 시 · 분 세 가지를 다 고르면 저절로 닫힌다 (분은 5분 단위)
+// 시간 고르기: 오전/오후 · 시 · 분 세 가지를 다 고르면 저절로 닫힌다 (분은 5분 단위). [확인]으로 바로 닫을 수도 있다
 import { useEffect, useRef, useState } from 'react'
 
 const HOURS = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
@@ -45,7 +45,10 @@ export default function TimePicker({ id, value, onChange, placeholder = '시간 
           <div className="tpcol">{['오전', '오후'].map((a) => <button type="button" key={a} className={cur.ap === a && value ? 'on' : ''} onClick={() => pick('ap', a)}>{a}</button>)}</div>
           <div className="tpcol">{HOURS.map((h) => <button type="button" key={h} className={cur.h === h && value ? 'on' : ''} onClick={() => pick('h', h)}>{h}시</button>)}</div>
           <div className="tpcol">{MINS.map((m) => <button type="button" key={m} className={cur.m === m && value ? 'on' : ''} onClick={() => pick('m', m)}>{String(m).padStart(2, '0')}분</button>)}</div>
-          {clearable && value && <button type="button" className="tpclear" onClick={() => { onChange({ target: { value: '' } }); setOpen(false) }}>시간 지우기</button>}
+          <div className="tpfoot">
+            {clearable && value && <button type="button" className="tpclear" onClick={() => { onChange({ target: { value: '' } }); setOpen(false) }}>시간 지우기</button>}
+            <button type="button" className="tpok" onClick={() => { if (!value) onChange({ target: { value: join(cur) } }); setOpen(false) }}>확인</button>
+          </div>
         </div>
       )}
     </span>

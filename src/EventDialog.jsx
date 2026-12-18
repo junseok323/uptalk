@@ -84,7 +84,7 @@ export function EventDialog({ me, ev, draft, date, endDate, cats, rooms, roomId,
           <span className="lbl">업무 분류</span>
           <div className="chips">
             {cats.map((c) => (
-              <button type="button" key={c.id} className={`chip ${f.category_id === c.id ? 'on' : ''}`} onClick={() => setF({ ...f, category_id: c.id })}>
+              <button type="button" key={c.id} className={`chip ${f.category_id === c.id ? 'on' : ''}`} onClick={() => setF({ ...f, category_id: c.id, ...(/야간/.test(c.name) ? { allDay: false, time: '01:00', end_time: '04:00' } : {}) })}>
                 <i style={{ background: c.color }} />{c.name}
               </button>
             ))}
