@@ -474,3 +474,6 @@ html.kb-open .mob{--sb:0px}
 .sp-item .warn{color:#b26a00}
 .mob .tbook,.mob .obook,.mob .sitephotos{display:block;width:100%;flex:none}
 .mob .tbook .seg button{flex:1}
+.sp-btn{display:flex;align-items:center;justify-content:center;gap:8px}
+.sp-btn svg{width:22px;height:22px;flex:none}
+.sp-btn.load{background:var(--card);color:var(--ink);border-color:var(--line)}
