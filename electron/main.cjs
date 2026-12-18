@@ -111,10 +111,11 @@ function createWindow() {
   })
 }
 
-// ---------- 절전 막기: 큐엠톡이 켜져 있는 동안 PC가 절전(슬립)에 들어가지 않게 한다 (화면 꺼짐은 그대로) ----------
+// ---------- 절전 막기 (선택): 켜면 큐엠톡이 켜져 있는 동안 PC가 절전에 들어가지 않는다. 기본은 꺼짐 ----------
+// 큐엠톡 자체는 최소화·숨김 상태에서도 멈추지 않는다 (webPreferences.backgroundThrottling: false)
 const powerFile = () => path.join(app.getPath('userData'), 'power.json')
-let noSleep = true
-try { noSleep = JSON.parse(fs.readFileSync(powerFile(), 'utf8')).noSleep !== false } catch {}
+let noSleep = false
+try { const p = JSON.parse(fs.readFileSync(powerFile(), 'utf8')); noSleep = p.chosen === true && p.noSleep === true } catch {}
 let sleepBlock = null
 function applyNoSleep() {
   const { powerSaveBlocker } = require('electron')
@@ -123,7 +124,7 @@ function applyNoSleep() {
 }
 function setNoSleep(v) {
   noSleep = !!v
-  try { fs.writeFileSync(powerFile(), JSON.stringify({ noSleep })) } catch {}
+  try { fs.writeFileSync(powerFile(), JSON.stringify({ noSleep, chosen: true })) } catch {}
   applyNoSleep()
   if (tray) createTrayMenu()
 }
@@ -152,7 +153,7 @@ function createTrayMenu() {
 const SHELL_API = 2
 // 프로그램(electron/ 폴더) 자체를 바꿀 때만 올린다. 이 숫자가 올라간 릴리스만 설치 파일로 업데이트하고,
 // 나머지는 화면만 바꿔서 창이 닫히지 않는다.
-const SHELL_BUILD = 17
+const SHELL_BUILD = 18
 const UI_BASE = 'https://github.com/junseok323/uptalk/releases/latest/download/'
 const uiDir = () => path.join(app.getPath('userData'), 'ui')
 const newer = (a, b) => {
