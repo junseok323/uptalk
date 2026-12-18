@@ -8,6 +8,7 @@ import { parseTask, urgency, dueLabel } from './taskmeta.js'
 import { deptOf, isPerson } from './config.js'
 import { AdminTag } from './AdminDialog.jsx'
 import { TagChip } from './TaskLog.jsx'
+import { TaskFiles } from './Attach.jsx'
 import { useEffect, useState } from 'react'
 import mark from './qm-mark-white.png'
 import { useRoomPrefs, toggleRoomPref } from './roomprefs.js'
@@ -140,6 +141,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
         <span className="tbody">
           <span className="tt">{late && <em className="tag-over">기한 지남</em>}{pt.urgent && !t.done && <em className="tag-urgent">긴급</em>}{!t.done && <TagChip log={tl?.tagOf(t.id)} onClick={() => onLog?.(t)} />}{pt.title}</span>
           {pt.memo && <small>{pt.memo}</small>}
+          <TaskFiles files={t.files} />
           <small>{state}{who && <>{who} · </>}<b className="cd">{dueLabel(t, now)}</b></small>
           <span className="tacts">
             {!gave && pt.status === 'wait' && <button className="ta pri" onClick={() => onTask('accept', t)}>수락</button>}

@@ -1,3 +1,4 @@
+import { TaskFiles } from './Attach.jsx'
 // 마감 알림(긴급 업무)과 부르기(○○님이 사장실로 부릅니다)
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase.js'
@@ -303,6 +304,7 @@ export function TaskAsk({ tasks, profiles, onAccept, onReject }) {
       <div className="tk-body">
         <p className="tk-title">{pt.title}</p>
         {pt.memo && <p className="tk-memo">{pt.memo}</p>}
+        <TaskFiles files={t.files} />
         <p className="tk-due">마감 {dueLabel(t)}</p>
       </div>
       {rej === null ? (

@@ -4,6 +4,7 @@ import { COLORS, today } from './util.js'
 import { END_HOUR, buildTitle, parseTask, rebuildTitle } from './taskmeta.js'
 import { DEPTS, isPerson } from './config.js'
 import PeoplePicker from './PeoplePicker.jsx'
+import { AttachBox, dropHandlers } from './Attach.jsx'
 
 export function Modal({ title, onClose, onSubmit, children, ok = '등록', wide = false, hideCancel = false }) {
   const ref = useRef(null)
@@ -70,6 +71,10 @@ export function TaskDialog({ me, profiles, assignee: preset, task, onClose, onSa
   // 마감 시각 (기본 오후 6시). 6시가 아니면 제목 끝 ⏱ 줄에 시각을 저장한다
   const [time, setTime] = useState(pt?.dueAt && !pt.urgent ? hhmm(pt.dueAt) : `${END_HOUR}:00`)
   const [assignee, setAssignee] = useState(preset || me.id)
+  const [files, setFiles] = useState([]) // 새로 붙인 사진·캡처·파일 (저장할 때 올린다)
+  const [kept, setKept] = useState(Array.isArray(task?.files) ? task.files : [])
+  const [over, setOver] = useState(false)
+  const drops = dropHandlers((fs) => setFiles((x) => [...x, ...fs].slice(0, 5 - kept.length)), setOver)
   const people = Object.values(profiles).filter(isPerson).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
   const inDept = (d) => people.filter((p) => p.color === d.color)
   const pickKind = (k, n) => { setKind(k); if (n) setDue(plusDays(n)) }
@@ -77,22 +82,25 @@ export function TaskDialog({ me, profiles, assignee: preset, task, onClose, onSa
   const urgent = kind === 'urgent'
   const save = () => {
     if (!title.trim()) return false
+    const att = files.length || kept.length !== (Array.isArray(task?.files) ? task.files.length : 0) ? { _files: files, _kept: kept } : {}
     const atOf = (d) => (d && time && time !== `${END_HOUR}:00` ? new Date(`${d}T${time}:00`) : null)
     if (task) return onSave(pt.urgent
-      ? { title: rebuildTitle(task, title.trim(), memo.trim(), pt.dueAt, true) }
-      : { title: rebuildTitle(task, title.trim(), memo.trim(), atOf(due), false), due: due || null })
+      ? { title: rebuildTitle(task, title.trim(), memo.trim(), pt.dueAt, true), ...att }
+      : { title: rebuildTitle(task, title.trim(), memo.trim(), atOf(due), false), due: due || null, ...att })
     if (urgent) {
       const at = rushAt(rush)
       const d = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`
-      return onSave({ title: buildTitle(title.trim(), memo.trim(), at, true), due: d, assignee })
+      return onSave({ title: buildTitle(title.trim(), memo.trim(), at, true), due: d, assignee, ...att })
     }
-    return onSave({ title: buildTitle(title.trim(), memo.trim(), atOf(due), false), due: due || null, assignee })
+    return onSave({ title: buildTitle(title.trim(), memo.trim(), atOf(due), false), due: due || null, assignee, ...att })
   }
   return (
     <Modal title={task ? '업무 수정' : other ? `${profiles[assignee]?.name ?? ''}님에게 업무 지시` : '업무 추가 · 지시'} ok={task ? '저장' : other ? (urgent ? '긴급 지시하기' : '지시하기') : '추가'} onClose={onClose}
       onSubmit={save}>
+      <div className={`tdrop ${over ? 'over' : ''}`} {...drops}>
       <label>할 일<input id="task-title" className="f" required autoFocus maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: ○○교 계측 보고서 작성" /></label>
       <label>설명 (선택)<input id="task-memo" className="f" maxLength={40} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="참고 사항" /></label>
+      <AttachBox files={files} setFiles={setFiles} kept={kept} setKept={setKept} />
       {task && (pt.urgent
         ? <p className="muted small" style={{ margin: 0 }}>긴급 업무 · 마감 {hhmm(pt.dueAt)} (마감 시각은 그대로예요)</p>
         : <div className="row">
@@ -134,6 +142,7 @@ export function TaskDialog({ me, profiles, assignee: preset, task, onClose, onSa
       <p className="muted small" style={{ margin: 0 }}>
         {urgent ? `오늘 ${hhmm(rushAt(rush))}까지 · 마감이 다가오면 1시간, 30분, 10분 전에 알려요` : `마감: ${fmtDay(due)} ${timeText(time)} · 하루 전과 2시간 전에 알려요`}
       </p></>}
+      </div>
     </Modal>
   )
 }
