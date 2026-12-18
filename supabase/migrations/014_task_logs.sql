@@ -34,6 +34,9 @@ create table if not exists public.task_logs (
   resolved boolean not null default false,
   created_at timestamptz not null default now()
 );
+-- 업무 흐름: kind = note(기록) | decline(못 함) | extend(기한 연장 요청) | extend_ok | extend_no | question | answer | reassign | cancel
+alter table public.task_logs add column if not exists kind text not null default 'note';
+alter table public.task_logs add column if not exists meta jsonb;
 create index if not exists task_logs_task on public.task_logs (task_id, created_at);
 alter table public.task_logs enable row level security;
 drop policy if exists "read task logs" on public.task_logs;

@@ -13,6 +13,27 @@ export function currentTag(list) {
   return cur
 }
 
+// 업무 흐름 기록 종류
+export const FLOW = {
+  decline: { label: '못 함', color: '#d93025', who: '업무를 못 하게 됐대요' },
+  extend: { label: '연장 요청', color: '#d9822b', who: '기한 연장을 요청했어요' },
+  extend_ok: { label: '연장 승인', color: '#2e9e5b', who: '기한 연장을 승인했어요' },
+  extend_no: { label: '연장 안 됨', color: '#8b8b8b', who: '기한 연장을 거절했어요' },
+  question: { label: '질문', color: '#3b82f6', who: '질문을 남겼어요' },
+  answer: { label: '답변', color: '#2e9e5b', who: '답변을 남겼어요' },
+  reassign: { label: '다시 지시', color: '#8b5cf6', who: '다른 사람에게 다시 지시했어요' },
+  cancel: { label: '취소', color: '#8b8b8b', who: '업무를 취소했어요' }
+}
+// 아직 답을 기다리는 요청 (연장 요청·질문·못 함): 그 뒤에 상대가 답한 기록이 없으면
+export function pendingAsk(list, task) {
+  let ask = null
+  for (const l of list || []) {
+    if (['extend', 'question', 'decline'].includes(l.kind)) ask = l
+    else if (ask && l.user_id !== ask.user_id && ['answer', 'extend_ok', 'extend_no', 'reassign', 'cancel', 'note'].includes(l.kind)) ask = null
+  }
+  return ask && task && !task.done ? ask : null
+}
+
 export function useTaskLogs(me, tasks, profiles, fail = () => {}) {
   const [tags, setTags] = useState([])
   const [logs, setLogs] = useState({}) // task_id -> [log] (오래된 것부터)
@@ -45,8 +66,8 @@ export function useTaskLogs(me, tasks, profiles, fail = () => {}) {
         const t = live.current.tasks.find((x) => x.id === l.task_id)
         if (!t || (t.assignee !== me.id && t.created_by !== me.id)) return
         const who = live.current.profiles[l.user_id]?.name || '동료'
-        const what = l.resolved ? '문제를 해결했어요' : l.tag ? `[${l.tag}] 표시를 달았어요` : '진행 상황을 남겼어요'
-        notify({ title: `${who}님이 업무에 ${what}`, body: `${parseTask(t).title}${l.note ? ` · ${l.note}` : ''}`.slice(0, 140), initial: l.tag && !l.resolved ? '!' : '✓', color: l.tag && !l.resolved ? l.color || '#d93025' : undefined, ink: l.tag && !l.resolved ? '#fff' : undefined, view: 'tasks' })
+        const what = FLOW[l.kind]?.who || (l.resolved ? '문제를 해결했어요' : l.tag ? `[${l.tag}] 표시를 달았어요` : '진행 상황을 남겼어요')
+        notify({ title: `${who}님이 ${FLOW[l.kind] ? '' : '업무에 '}${what}`, body: `${parseTask(t).title}${l.note ? ` · ${l.note}` : ''}`.slice(0, 140), initial: l.tag && !l.resolved ? '!' : '✓', color: l.tag && !l.resolved ? l.color || '#d93025' : undefined, ink: l.tag && !l.resolved ? '#fff' : undefined, view: 'tasks' })
       })
       .subscribe()
     const vis = () => { if (!document.hidden) load() }
@@ -54,8 +75,8 @@ export function useTaskLogs(me, tasks, profiles, fail = () => {}) {
     return () => { supabase.removeChannel(c); document.removeEventListener('visibilitychange', vis) }
   }, [me?.id, load])
 
-  const addLog = async (taskId, { tag = null, note = '', resolved = false }) => {
-    const row = { task_id: taskId, user_id: me.id, tag: tag?.name || null, color: tag?.color || null, note: note.trim() || null, resolved }
+  const addLog = async (taskId, { tag = null, note = '', resolved = false, kind = 'note', meta = null }) => {
+    const row = { task_id: taskId, user_id: me.id, tag: tag?.name || null, color: tag?.color || null, note: note.trim() || null, resolved, kind, meta }
     const r = await supabase.from('task_logs').insert(row).select().single()
     if (r.error) { fail(r.error); return false }
     setLogs((all) => ({ ...all, [taskId]: [...(all[taskId] || []).filter((x) => x.id !== r.data.id), r.data] }))
@@ -66,5 +87,6 @@ export function useTaskLogs(me, tasks, profiles, fail = () => {}) {
   const editTag = async (id, f) => { fail((await supabase.from('task_tags').update(f).eq('id', id)).error); load() }
   const delTag = async (id) => { fail((await supabase.from('task_tags').delete().eq('id', id)).error); load() }
   const tagOf = (taskId) => currentTag(logs[taskId])
-  return { ready, tags, logs, tagOf, addLog, delLog, addTag, editTag, delTag }
+  const askOf = (task) => pendingAsk(logs[task.id], task)
+  return { ready, tags, logs, tagOf, askOf, addLog, delLog, addTag, editTag, delTag }
 }

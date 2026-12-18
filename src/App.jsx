@@ -28,7 +28,7 @@ import { REQUEST_ROOM } from './TopBar.jsx'
 import { TaskLogDialog } from './TaskLog.jsx'
 import NoticeBoard, { ACK, pendingNotices, parseNotice, noticeTime, NoticePopup, repeatText } from './Notice.jsx'
 import { useTaskAlarms, AlarmBar, AcceptBar, TaskAsk, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
-import { parseTask, dueLabel, withState } from './taskmeta.js'
+import { parseTask, dueLabel, withState, rebuildTitle, END_HOUR } from './taskmeta.js'
 import { isMuted, toggleRoomPref, useRoomPrefs } from './roomprefs.js'
 import { flushSched } from './sched.js'
 import { useEventReminders } from './reminders.js'
@@ -303,6 +303,9 @@ function Workspace({ me }) {
             if ((a.status === 'wait' || a.status === 'rejected') && b.status === 'doing') notify({ title: `${name(p.new.assignee)}님이 업무를 수락했어요`, body: b.title, initial: '✓' })
             if (!old.done && p.new.done) notify({ title: `${name(p.new.assignee)}님이 업무를 끝냈어요`, body: `${b.title} · 확인해 주세요`, initial: '✓' })
           }
+          if (p.new.assignee === me.id && old.assignee !== me.id && p.new.created_by !== me.id) {
+            notify({ title: `${name(p.new.created_by)}님이 업무를 다시 지시했어요`, body: b.title, initial: '!', view: 'tasks' })
+          }
           if (p.new.assignee === me.id && p.new.created_by !== me.id && !a.rework && b.rework) {
             notify({ title: `${name(p.new.created_by)}님이 보완을 요청했어요`, body: b.title, initial: '!', color: '#d93025', ink: '#fff' })
           }
@@ -557,6 +560,28 @@ function Workspace({ me }) {
     if (kind === 'check') return saveTask(t, { k: true })
     if (kind === 'rework') return setDialog({ type: 'confirm', title: '보완 요청', text: `"${name}" 업무를 다시 담당자에게 돌려보낼까요?`, ok: '보완 요청', run: () => saveTask(t, { c: null, k: false, f: true }, false) })
   }
+  // 업무 흐름 (상황 기록 창): 못 함·연장 요청·질문 → 연장 승인/거절·답변·다시 지시·취소. 모두 기록(task_logs)에 남고 상대에게 알림
+  const taskFlow = async (kind, t, { note = '', meta = null } = {}) => {
+    const ok = await tl.addLog(t.id, { kind, note, meta })
+    if (!ok) return
+    const pt = parseTask(t)
+    if (kind === 'decline') return saveTask(t, { a: null, r: new Date(), m: note || '못 하게 됐어요' })
+    if (kind === 'cancel') return saveTask(t, { x: true }, true)
+    if (kind === 'extend_ok' && meta?.due) {
+      const at = new Date(meta.due)
+      const p2 = (n) => String(n).padStart(2, '0')
+      const d = `${at.getFullYear()}-${p2(at.getMonth() + 1)}-${p2(at.getDate())}`
+      const plain = at.getHours() === END_HOUR && at.getMinutes() === 0 && !pt.urgent
+      setTasks((all) => all.map((x) => (x.id === t.id ? { ...x, title: rebuildTitle(t, pt.title, pt.memo, plain ? null : at, pt.urgent), due: d } : x)))
+      fail((await supabase.from('tasks').update({ title: rebuildTitle(t, pt.title, pt.memo, plain ? null : at, pt.urgent), due: d }).eq('id', t.id)).error)
+      return
+    }
+    if (kind === 'reassign' && meta?.to) {
+      const title = withState(t, { a: null, c: null, r: null, m: null, f: false, k: false, x: false })
+      fail((await supabase.from('tasks').update({ assignee: meta.to, title, done: false }).eq('id', t.id)).error)
+      loadTasks()
+    }
+  }
   const updateTask = async (id, f0) => {
     const f = await withFiles(f0)
     let r = await supabase.from('tasks').update(f).eq('id', id)
@@ -659,7 +684,7 @@ function Workspace({ me }) {
         onNewCat={() => setDialog({ type: 'cats', back: dialog })} biz={biz} />}
       {dialog?.type === 'vendors' && <VendorDialog me={me} isManager={isManager} biz={biz} onClose={() => setDialog(dialog.back || null)} />}
       {dialog?.type === 'order2' && <OrderForm me={me} profiles={profiles} biz={biz} order={dialog.order} onClose={close} />}
-      {dialog?.type === 'tasklog' && <TaskLogDialog me={me} task={tasks.find((x) => x.id === dialog.task.id) || dialog.task} profiles={profiles} tl={tl} onClose={close} />}
+      {dialog?.type === 'tasklog' && <TaskLogDialog me={me} task={tasks.find((x) => x.id === dialog.task.id) || dialog.task} profiles={profiles} tl={tl} onClose={close} onFlow={taskFlow} />}
       {dialog?.type === 'cats' && <CategoryManager me={me} isManager={isManager} cats={cats} onSave={saveCat} onDelete={delCat} onClose={() => setDialog(dialog.back || null)} />}
       {dialog?.type === 'cat' && <CategoryDialog cat={dialog.cat} onClose={() => setDialog(dialog.back || null)}
         onSave={(c) => saveCat(dialog.cat?.id, c)}
@@ -750,7 +775,7 @@ function Workspace({ me }) {
           onNewCat={() => setDialog({ type: 'cats', back: dialog })} biz={biz} />}
       {dialog?.type === 'vendors' && <VendorDialog me={me} isManager={isManager} biz={biz} onClose={() => setDialog(dialog.back || null)} />}
       {dialog?.type === 'order2' && <OrderForm me={me} profiles={profiles} biz={biz} order={dialog.order} onClose={close} />}
-      {dialog?.type === 'tasklog' && <TaskLogDialog me={me} task={tasks.find((x) => x.id === dialog.task.id) || dialog.task} profiles={profiles} tl={tl} onClose={close} />}
+      {dialog?.type === 'tasklog' && <TaskLogDialog me={me} task={tasks.find((x) => x.id === dialog.task.id) || dialog.task} profiles={profiles} tl={tl} onClose={close} onFlow={taskFlow} />}
         {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
       </div>
     )
