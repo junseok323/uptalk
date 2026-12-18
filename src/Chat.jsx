@@ -420,16 +420,20 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
             {desktop?.captureScreen && <button type="button" className="ib" aria-label="화면 캡처" title="화면 캡처해서 보내기" onClick={capture}>
               <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3 7V4h3M14 4h3v3M17 13v3h-3M6 16H3v-3M8 10h4M10 8v4" /></svg>
             </button>}
-            <button type="button" className={`ib ${voice.recording ? 'rec' : ''}`} aria-label={voice.recording ? '녹음 끝내고 보내기' : '음성 메시지'} title={voice.recording ? '녹음 끝내고 보내기' : '음성 메시지 녹음'}
-              onClick={() => (voice.recording ? voice.stop(true) : voice.start())}>
-              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="7.5" y="2.5" width="5" height="9" rx="2.5" /><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v3" /></svg>
-            </button>
-            {voice.recording && <span className="recinfo">녹음 중 {Math.floor(voice.sec / 60)}:{String(voice.sec % 60).padStart(2, '0')} <button type="button" className="link" onClick={() => voice.stop(false)}>취소</button></span>}
-            <button type="button" className="ib" aria-label="일정 등록" title="일정 등록" onClick={() => onEvent()}><CalIcon /></button>
-            <button type="button" className="ib" aria-label="투표" title="투표 만들기" onClick={() => setPollOpen(true)}>
-              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 16V9M10 16V4M16 16v-5M2.5 16.5h15" /></svg>
-            </button>
-            <button type="button" className="ib" aria-label="예약 메시지" title="예약 메시지 (정한 시간에 보내기)" onClick={() => setSchedOpen(true)}><ClockIcon /></button>
+            <span className="epwrap" onClick={(e) => e.stopPropagation()}>
+              <button type="button" className={`ib ${picker === 'more' ? 'on' : ''} ${voice.recording ? 'rec' : ''}`} aria-label="더보기" title="더보기: 음성 녹음, 일정 등록, 투표, 예약 메시지" onClick={() => setPicker(picker === 'more' ? null : 'more')}>
+                <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2"><path d="M10 4v12M4 10h12" /></svg>
+              </button>
+              {picker === 'more' && <span className="morepick" role="menu">
+                <button type="button" role="menuitem" onClick={() => { setPicker(null); voice.recording ? voice.stop(true) : voice.start() }}>
+                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="7.5" y="2.5" width="5" height="9" rx="2.5" /><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v3" /></svg>{voice.recording ? '녹음 끝내고 보내기' : '음성 메시지 녹음'}</button>
+                <button type="button" role="menuitem" onClick={() => { setPicker(null); onEvent() }}><CalIcon />일정 등록</button>
+                <button type="button" role="menuitem" onClick={() => { setPicker(null); setPollOpen(true) }}>
+                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 16V9M10 16V4M16 16v-5M2.5 16.5h15" /></svg>투표 만들기</button>
+                <button type="button" role="menuitem" onClick={() => { setPicker(null); setSchedOpen(true) }}><ClockIcon />예약 메시지</button>
+              </span>}
+            </span>
+            {voice.recording && <span className="recinfo">녹음 중 {Math.floor(voice.sec / 60)}:{String(voice.sec % 60).padStart(2, '0')} <button type="button" className="link" onClick={() => voice.stop(true)}>보내기</button> <button type="button" className="link" onClick={() => voice.stop(false)}>취소</button></span>}
             <span className="epwrap" onClick={(e) => e.stopPropagation()}>
               <button type="button" className="ib" aria-label="이모지" title="이모지" onClick={() => setPicker(picker === 'emoji' ? null : 'emoji')}><SmileIcon /></button>
               {picker === 'emoji' && <span className="epick">{EMOJIS.map((em) => <button type="button" key={em} onClick={() => insertEmoji(em)}>{em}</button>)}</span>}

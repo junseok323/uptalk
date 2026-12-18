@@ -1025,3 +1025,8 @@ body.splitting iframe{pointer-events:none}
 .ochip .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ochip .av{width:20px;height:20px;font-size:10px;min-width:20px}
 .ochip .av .on{display:none}
+/* 입력칸 [+] 더보기 */
+.morepick{position:absolute;z-index:5;bottom:44px;left:0;display:grid;min-width:190px;background:var(--bg);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:var(--r);padding:4px;animation:qmPop .12s ease-out}
+.morepick button{display:flex;align-items:center;gap:10px;padding:9px 12px;text-align:left;font-size:14px;border-radius:6px;white-space:nowrap}
+.morepick button:hover{background:var(--hov)}
+.box .ib.on{color:var(--acc)}
