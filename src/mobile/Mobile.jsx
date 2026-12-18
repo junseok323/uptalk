@@ -344,6 +344,9 @@ function RoomList({ me, msgs, rooms: allRooms, members, unread, profiles, last, 
   const { pin, mute, togglePin, toggleMute } = useRoomPrefs()
   const [opt, setOpt] = useState(null) // 길게 누른 방
   const press = useRef(null)
+  // 구역 제목을 눌러 접고 편다 (접어도 안 읽은 방은 보인다). 기억해 둔다
+  const [folds, setFolds] = useState(() => { try { return new Set(JSON.parse(localStorage.getItem('qm-mfolds') || '[]')) } catch { return new Set() } })
+  const toggleFold = (k) => setFolds((x) => { const n = new Set(x); n.has(k) ? n.delete(k) : n.add(k); localStorage.setItem('qm-mfolds', JSON.stringify([...n])); return n })
   const nUnread = allRooms.filter((r) => unread[r.id] > 0).length
   const rooms = only ? allRooms.filter((r) => unread[r.id] > 0) : allRooms
   const recent = (r) => last[r.id]?.created_at || r.created_at
@@ -363,14 +366,17 @@ function RoomList({ me, msgs, rooms: allRooms, members, unread, profiles, last, 
       <div className="scroll">
         {!rooms.length && <p className="empty pad">{only ? '안 읽은 대화가 없어요.' : '채팅방이 없어요. 오른쪽 위 +로 만들어 보세요.'}</p>}
         {GROUPS.map(([g, label]) => {
-          const list = rooms.filter((r) => groupOf(r) === g).sort((a, b) => (pin.has(b.id) - pin.has(a.id)) || recent(b).localeCompare(recent(a)))
+          const all = rooms.filter((r) => groupOf(r) === g)
+          const folded = folds.has(g)
+          const list = all.filter((r) => !folded || unread[r.id] > 0).sort((a, b) => (pin.has(b.id) - pin.has(a.id)) || recent(b).localeCompare(recent(a)))
           // 1:1 대화: 아직 방이 없는 가입자(부서 있는 사람)도 아래에 보여 주고, 누르면 방을 만든다 (PC 와 같음)
           const withRoom = new Set(allRooms.filter((r) => r.type === 'dm').flatMap((r) => (members[r.id] || []).map((m) => m.user_id)))
-          const fresh = g === 'dm' && !only && onDm ? Object.values(profiles).filter((x) => x.id !== me.id && deptOf(x) && isPerson(x) && !withRoom.has(x.id)).sort((a, b) => a.name.localeCompare(b.name, 'ko')) : []
-          if (!list.length && !fresh.length) return null
+          const fresh = g === 'dm' && !only && !folded && onDm ? Object.values(profiles).filter((x) => x.id !== me.id && deptOf(x) && isPerson(x) && !withRoom.has(x.id)).sort((a, b) => a.name.localeCompare(b.name, 'ko')) : []
+          if (!all.length && !fresh.length && !(g === 'dm' && !only && !folded && onDm)) return null
+          const nIn = all.reduce((a, r) => a + (unread[r.id] || 0), 0)
           return (
             <section key={g}>
-              <h2 className="gh">{label}{g === 'notice' && isManager && <button onClick={() => setDialog({ type: 'room', roomType: 'notice' })}>+ 공지방</button>}</h2>
+              <h2 className="gh"><button className="fold" onClick={() => toggleFold(g)} aria-expanded={!folded}><span className={`chev ${folded ? '' : 'open'}`}>›</span>{label}{folded && nIn > 0 && <span className="n fn">{nIn}</span>}{folded && <small className="fh">접힘</small>}</button>{g === 'notice' && isManager && <button onClick={() => setDialog({ type: 'room', roomType: 'notice' })}>+ 공지방</button>}</h2>
               {list.map((r) => {
                 const m = last[r.id]
                 const who = m && r.type !== 'dm' ? profiles[m.user_id]?.name : ''
