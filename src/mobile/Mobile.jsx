@@ -9,6 +9,7 @@ import { uploadMany, sizeText } from '../files.js'
 import { galleries } from '../gallery.js'
 import Gallery from '../Gallery.jsx'
 import { Thumb, FullPhoto } from '../Photo.jsx'
+import { swipeHandlers } from '../Media.jsx'
 import { teamOf } from '../Dialogs.jsx'
 import { DevTag } from '../Sidebar.jsx'
 import { parseTask, urgency, dueLabel } from '../taskmeta.js'
@@ -537,7 +538,6 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
   const photos = (all || []).filter((m) => m.file_url && m.file_type?.startsWith('image/'))
   const vi = viewer ? photos.findIndex((x) => x.id === viewer.id) : -1
   const stepPhoto = (d) => { const n = photos[vi + d]; if (vi >= 0 && n) setViewer(n) }
-  const swipe = useRef(null)
   useEffect(() => {
     if (!viewer) return
     const k = (e) => { if (e.key === 'ArrowLeft') stepPhoto(-1); if (e.key === 'ArrowRight') stepPhoto(1); if (e.key === 'Escape') setViewer(null) }
@@ -847,13 +847,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
       )}
       {viewer && (
         <div className="mviewer" onClick={() => setViewer(null)}
-          onTouchStart={(e) => { const t = e.touches[0]; swipe.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null }}
-          onTouchEnd={(e) => {
-            const s0 = swipe.current; swipe.current = null
-            if (!s0 || zoom) return // 확대 중에는 손가락으로 사진을 움직인다
-            const t = e.changedTouches[0], dx = t.clientX - s0.x, dy = t.clientY - s0.y
-            if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) stepPhoto(dx < 0 ? 1 : -1)
-          }}>
+          {...swipeHandlers(stepPhoto, () => zoom)}>
           {vi > 0 && <button className="vnav l" aria-label="이전 사진" onClick={(e) => { e.stopPropagation(); stepPhoto(-1) }}>‹</button>}
           {vi >= 0 && vi < photos.length - 1 && <button className="vnav r" aria-label="다음 사진" onClick={(e) => { e.stopPropagation(); stepPhoto(1) }}>›</button>}
           <div className={`vimg ${zoom ? 'z' : ''}`} onClick={(e) => { e.stopPropagation(); const t = Date.now(); if (t - tap.current < 300) setZoom((x) => !x); tap.current = t }}>
