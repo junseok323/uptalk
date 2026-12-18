@@ -187,9 +187,13 @@ function Workspace({ me }) {
       .eq('room_id', rid).eq('user_id', me.id)
   }, [me.id])
 
+  // 실시간 연결: 폰이 잠들거나 네트워크가 바뀌면 끊긴 채로 남을 수 있어서, 끊기면 다시 만든다
+  const [rtKey, setRtKey] = useState(0)
+  const rtCh = useRef(null)
   useEffect(() => {
-    loadProfiles(); loadAdmins(); loadRooms().then(loadUnread); loadEvents(); loadTasks(); loadCats()
-    const ch = supabase.channel('uptalk')
+    if (rtKey === 0) { loadProfiles(); loadAdmins(); loadRooms().then(loadUnread); loadEvents(); loadTasks(); loadCats() }
+    let dead = false
+    const ch = rtCh.current = supabase.channel('uptalk' + (rtKey ? '-' + rtKey : ''))
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, ({ new: m }) => {
         setMsgs((all) => {
           if (!all[m.room_id] || all[m.room_id].some((x) => x.id === m.id)) return all
@@ -284,14 +288,43 @@ function Workspace({ me }) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, loadProfiles)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'admins' }, loadAdmins)
       .subscribe((status) => {
+        if (dead) return
         if (status === 'SUBSCRIBED') {
+          // 끊긴 사이에 온 메시지: 보고 있는 방은 다시 받고, 다른 방은 열 때 새로 받게 비운다
           const rid = live.current.roomId
+          setMsgs((m) => (rid && m[rid] ? { [rid]: m[rid] } : {}))
           if (rid) loadMsgs(rid)
           loadRooms().then(loadUnread); loadEvents(); loadTasks()
         }
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          dead = true
+          setTimeout(() => setRtKey((k) => k + 1), 3000)
+        }
       })
-    return () => { supabase.removeChannel(ch) }
-  }, [me.id, loadProfiles, loadAdmins, loadRooms, loadUnread, loadEvents, loadTasks, loadMsgs, markRead, loadCats, syncUnread])
+    return () => { dead = true; supabase.removeChannel(ch) }
+  }, [me.id, rtKey, loadProfiles, loadAdmins, loadRooms, loadUnread, loadEvents, loadTasks, loadMsgs, markRead, loadCats, syncUnread])
+
+  // 앱으로 돌아오면: 연결이 살아 있는지 보고, 끊겼으면 다시 잇는다 (다시 이어지면 위에서 메시지를 새로 받는다)
+  useEffect(() => {
+    let last = Date.now()
+    const back = () => {
+      if (document.visibilityState !== 'visible') return
+      const st = rtCh.current?.state
+      if (st !== 'joined' && st !== 'joining') return setRtKey((k) => k + 1)
+      // 연결은 살아 있어 보여도 오래 떠나 있었으면 보고 있는 방을 한 번 새로 받는다
+      if (Date.now() - last > 60000) {
+        const rid = live.current.roomId
+        setMsgs((m) => (rid && m[rid] ? { [rid]: m[rid] } : {}))
+        if (rid) loadMsgs(rid)
+        loadRooms().then(loadUnread)
+      }
+      last = Date.now()
+    }
+    const away = () => { if (document.visibilityState === 'hidden') last = Date.now() }
+    document.addEventListener('visibilitychange', back); document.addEventListener('visibilitychange', away)
+    window.addEventListener('online', back)
+    return () => { document.removeEventListener('visibilitychange', back); document.removeEventListener('visibilitychange', away); window.removeEventListener('online', back) }
+  }, [loadMsgs, loadRooms, loadUnread])
 
   useEffect(() => { if (roomId && !msgs[roomId]) loadMsgs(roomId) }, [roomId, msgs, loadMsgs])
 

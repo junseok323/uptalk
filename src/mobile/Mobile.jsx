@@ -84,16 +84,24 @@ export default function Mobile(p) {
     if (isNative) SystemBars.setStyle({ style: theme === 'light' ? SystemBarsStyle.Light : SystemBarsStyle.Dark }).catch(() => {})
   }, [theme])
 
-  // 채팅방 목록의 마지막 메시지 미리보기
+  // 채팅방 목록의 마지막 메시지 미리보기 (앱으로 돌아올 때도 다시 받는다: 자는 동안 놓친 메시지)
   useEffect(() => {
-    supabase.from('messages').select('id,room_id,body,event_id,user_id,created_at,file_name,file_type')
+    const get = () => supabase.from('messages').select('id,room_id,body,event_id,user_id,created_at,file_name,file_type')
       .order('created_at', { ascending: false }).limit(400)
       .then(({ data }) => {
         if (!data) return
         const o = {}
         for (const m of data) o[m.room_id] ||= m
-        setLast((l) => ({ ...o, ...l }))
+        setLast((l) => {
+          const n = { ...l }
+          for (const [rid, m] of Object.entries(o)) if (!n[rid] || n[rid].created_at < m.created_at) n[rid] = m
+          return n
+        })
       })
+    get()
+    const vis = () => { if (document.visibilityState === 'visible') get() }
+    document.addEventListener('visibilitychange', vis)
+    return () => document.removeEventListener('visibilitychange', vis)
   }, [])
   useEffect(() => {
     setLast((l) => {
