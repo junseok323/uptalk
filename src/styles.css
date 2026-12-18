@@ -1047,3 +1047,12 @@ body.splitting iframe{pointer-events:none}
 .ochip{gap:3px;padding:3px 5px;font-size:12px}
 .ochip .dv{padding-left:0}
 .ochip .nm{min-width:0}
+.ochip .dv,.ochip .dv.m{color:var(--acc)}
+/* 꿀팁·공지: 글 사이를 넓게 (예전의 절반 정도만 보이게) */
+.tipwin .train em{padding-right:clamp(80px,24vw,460px);margin-right:0;border-right:0}
+/* 업무 흐름 */
+.flowbox{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.flowask{display:grid;gap:4px;padding:8px 10px;border-left:3px solid var(--c);border-radius:6px;background:color-mix(in srgb,var(--c) 12%,transparent);font-size:13px}
+.flowask b{font-size:13.5px}
+.flowacts,.flowbtns{display:flex;flex-wrap:wrap;gap:6px}
+.flowform{display:grid;gap:6px}

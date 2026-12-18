@@ -32,12 +32,12 @@ export function parseTask(t) {
   return {
     title, memo: rest.join(' '), dueAt, urgent: !!(m && m[2]),
     self, acceptedAt, completedAt: dec(st.c), rework: st.f === '1', checked: st.k === '1',
-    rejectedAt: dec(st.r), rejectReason: st.m ? safeDec(st.m) : '',
+    rejectedAt: dec(st.r), rejectReason: st.m ? safeDec(st.m) : '', cancelled: st.x === '1',
     status: t.done ? 'done' : st.r && !acceptedAt ? 'rejected' : acceptedAt ? 'doing' : 'wait'
   }
 }
 
-// 상태 바꾸기: patch = { a: Date|null, c: Date|null, f: bool, k: bool, r: Date|null(거절), m: string|null(거절 사유) }
+// 상태 바꾸기: patch = { a: Date|null, c: Date|null, f: bool, k: bool, r: Date|null(거절), m: string|null(거절 사유), x: bool(지시자가 취소) }
 export function withState(t, patch) {
   const { text, due, st } = split(t.title)
   const n = { ...st }

@@ -8,6 +8,7 @@ import { parseTask, urgency, dueLabel } from './taskmeta.js'
 import { deptOf, isPerson } from './config.js'
 import { AdminTag } from './AdminDialog.jsx'
 import { TagChip } from './TaskLog.jsx'
+import { FLOW } from './tasklog.js'
 import { TaskFiles } from './Attach.jsx'
 import { useEffect, useState } from 'react'
 import mark from './qm-mark-white.png'
@@ -139,7 +140,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
     return (
       <div className={`task ${t.done ? 'done' : ''} ${lv ? 'lv-' + lv : ''}`} onDoubleClick={() => t.created_by === me.id && !t.done && onEditTask?.(t)}>
         <span className="tbody">
-          <span className="tt">{late && <em className="tag-over">기한 지남</em>}{pt.urgent && !t.done && <em className="tag-urgent">긴급</em>}{!t.done && <TagChip log={tl?.tagOf(t.id)} onClick={() => onLog?.(t)} />}{pt.title}</span>
+          <span className="tt">{late && <em className="tag-over">기한 지남</em>}{pt.urgent && !t.done && <em className="tag-urgent">긴급</em>}{!t.done && <TagChip log={tl?.tagOf(t.id)} onClick={() => onLog?.(t)} />}{!t.done && (() => { const q = tl?.askOf?.(t); return q && <TagChip log={{ tag: FLOW[q.kind].label + (q.user_id !== me.id ? ' · 답 필요' : ''), color: FLOW[q.kind].color, note: q.note }} onClick={() => onLog?.(t)} /> })()}{pt.title}</span>
           {pt.memo && <small>{pt.memo}</small>}
           <TaskFiles files={t.files} />
           <small>{state}{who && <>{who} · </>}<b className="cd">{dueLabel(t, now)}</b></small>

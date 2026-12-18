@@ -2,6 +2,8 @@
 import { useState } from 'react'
 import { Modal } from './Dialogs.jsx'
 import { parseTask } from './taskmeta.js'
+import { FLOW } from './tasklog.js'
+import { isPerson } from './config.js'
 
 const TAG_COLORS = ['#e5534b', '#d9822b', '#c9a400', '#2e9e5b', '#3b82f6', '#8b5cf6', '#8b8b8b']
 const when = (s) => { const d = new Date(s); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
@@ -12,7 +14,7 @@ export function TagChip({ log, onClick }) {
   return <em className="ttag" style={{ background: log.color || '#e5534b' }} title={log.note || ''} onClick={onClick}>{log.tag}</em>
 }
 
-export function TaskLogDialog({ me, task, profiles, tl, onClose }) {
+export function TaskLogDialog({ me, task, profiles, tl, onClose, onFlow }) {
   const pt = parseTask(task)
   const list = tl.logs[task.id] || []
   const cur = tl.tagOf(task.id)
@@ -40,6 +42,8 @@ export function TaskLogDialog({ me, task, profiles, tl, onClose }) {
         <small className="muted">담당 {profiles[task.assignee]?.name ?? ''}{task.created_by && task.created_by !== task.assignee ? ` · ${profiles[task.created_by]?.name ?? ''} 지시` : ''}</small>
         {cur ? <span className="tl-cur">지금: <TagChip log={cur} />{cur.note && <small> {cur.note}</small>}</span> : <span className="tl-cur muted small">지금 붙은 태그 없음</span>}
       </div>
+
+      {onFlow && !task.done && <FlowBox me={me} task={task} profiles={profiles} ask={tl.askOf(task)} onFlow={onFlow} />}
 
       {can && !task.done && <div className="tl-form">
         <div className="tl-tags">
@@ -80,18 +84,85 @@ export function TaskLogDialog({ me, task, profiles, tl, onClose }) {
       </div>}
 
       <div className="tl-hist">
-        <h4>이력 {list.length ? `${list.length}건` : ''}</h4>
+        <h4>주고받은 기록 {list.length ? `${list.length}건` : ''}</h4>
         {!list.length && <p className="muted small">아직 기록이 없어요.</p>}
         {[...list].reverse().map((l) => (
           <div key={l.id} className={`tl-row ${l.resolved ? 'ok' : ''}`}>
             <span className="tl-when">{when(l.created_at)}</span>
             <span className="tl-who">{profiles[l.user_id]?.name ?? ''}</span>
-            {l.resolved ? <em className="ttag" style={{ background: '#2e9e5b' }}>해결</em> : l.tag ? <em className="ttag" style={{ background: l.color || '#e5534b' }}>{l.tag}</em> : null}
-            <span className="tl-note">{l.note}</span>
+            {FLOW[l.kind] ? <em className="ttag" style={{ background: FLOW[l.kind].color }}>{FLOW[l.kind].label}</em>
+              : l.resolved ? <em className="ttag" style={{ background: '#2e9e5b' }}>해결</em> : l.tag ? <em className="ttag" style={{ background: l.color || '#e5534b' }}>{l.tag}</em> : null}
+            <span className="tl-note">{l.meta?.due ? `→ ${when(l.meta.due)} ` : ''}{l.meta?.to ? `→ ${profiles[l.meta.to]?.name ?? ''} ` : ''}{l.note}</span>
             {l.user_id === me.id && <button type="button" className="x" aria-label="기록 지우기" title="지우기" onClick={() => tl.delLog(l)}>×</button>}
           </div>
         ))}
       </div>
     </Modal>
+  )
+}
+
+// 업무 흐름: 담당자 = 못 함·기한 연장 요청·질문 / 지시한 사람 = 연장 승인·거절, 답변, 다른 사람에게 다시 지시, 취소
+const pad = (n) => String(n).padStart(2, '0')
+const dstr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+function FlowBox({ me, task, profiles, ask, onFlow }) {
+  const pt = parseTask(task)
+  const mine = task.assignee === me.id, gave = task.created_by === me.id && task.assignee !== me.id
+  const [mode, setMode] = useState(null)
+  const [note, setNote] = useState('')
+  const base = pt.dueAt || new Date()
+  const [d, setD] = useState(dstr(new Date(base.getTime() + 864e5)))
+  const [tm, setTm] = useState(`${pad(base.getHours())}:${pad(base.getMinutes())}`)
+  const [to, setTo] = useState('')
+  const [busy, setBusy] = useState(false)
+  if (!mine && !gave) return null
+  const go = async (kind, data = {}) => { setBusy(true); await onFlow(kind, task, { note, ...data }); setBusy(false); setMode(null); setNote('') }
+  const people = Object.values(profiles).filter((p) => isPerson(p) && p.id !== task.assignee).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
+  const need = { decline: '못 하는 이유', extend: '연장이 필요한 이유', question: '궁금한 점', answer: '답변', extend_no: '연장이 어려운 이유 (선택)', reassign: '넘기는 이유 (선택)', cancel: '취소 이유 (선택)' }
+  const ok = (k) => (['decline', 'extend', 'question', 'answer'].includes(k) ? note.trim() : true) && (k !== 'reassign' || to)
+  const who = (id) => profiles[id]?.name ?? ''
+  return (
+    <div className="flowbox">
+      {ask && <div className="flowask" style={{ '--c': FLOW[ask.kind].color }}>
+        <b>{who(ask.user_id)}님: {FLOW[ask.kind].label}{ask.user_id !== me.id ? ' (답 필요)' : ' (답 기다리는 중)'}</b>
+        <span>{ask.meta?.due ? `새 마감 ${ask.meta.due.slice(5, 10).replace('-', '/')} ${ask.meta.due.slice(11, 16)} · ` : ''}{ask.note}</span>
+        {gave && ask.kind === 'extend' && <span className="flowacts">
+          <button type="button" className="ta pri" disabled={busy} onClick={() => go('extend_ok', { meta: { due: ask.meta?.due } })}>연장 승인</button>
+          <button type="button" className="ta" onClick={() => setMode('extend_no')}>연장 거절</button>
+        </span>}
+        {ask.user_id !== me.id && ask.kind !== 'extend' && <span className="flowacts"><button type="button" className="ta pri" onClick={() => setMode('answer')}>답변하기</button></span>}
+      </div>}
+      {!mode && <div className="flowbtns">
+        {mine && <>
+          <button type="button" className="ta" onClick={() => setMode('extend')}>기한 연장 요청</button>
+          <button type="button" className="ta" onClick={() => setMode('question')}>질문하기</button>
+          <button type="button" className="ta bad" onClick={() => setMode('decline')}>못 하게 됐어요</button>
+        </>}
+        {gave && <>
+          <button type="button" className="ta" onClick={() => setMode('answer')}>답변·추가 지시</button>
+          <button type="button" className="ta" onClick={() => setMode('reassign')}>다른 사람에게 다시 지시</button>
+          <button type="button" className="ta bad" onClick={() => setMode('cancel')}>업무 취소</button>
+        </>}
+      </div>}
+      {mode && <div className="flowform">
+        <b className="small">{FLOW[mode]?.label || '답변'}</b>
+        {mode === 'extend' && <div className="row">
+          <label>새 마감일<input className="f" type="date" value={d} min={dstr(new Date())} onChange={(e) => setD(e.target.value)} /></label>
+          <label>시각<input className="f" type="time" value={tm} onChange={(e) => setTm(e.target.value)} /></label>
+        </div>}
+        {mode === 'reassign' && <label>새 담당자<select className="f" value={to} onChange={(e) => setTo(e.target.value)}>
+          <option value="">고르세요</option>
+          {people.map((p) => <option key={p.id} value={p.id}>{p.id === me.id ? `${p.name} (나)` : p.name}</option>)}
+        </select></label>}
+        <textarea className="f" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={need[mode]} />
+        <div className="tl-acts">
+          <button type="button" className="btn ghost" onClick={() => { setMode(null); setNote('') }}>취소</button>
+          <button type="button" className={`btn ${mode === 'cancel' || mode === 'decline' ? 'danger' : ''}`} disabled={busy || !ok(mode)}
+            onClick={() => go(mode, mode === 'extend' ? { meta: { due: `${d}T${tm}:00` } } : mode === 'reassign' ? { meta: { from: task.assignee, to } } : {})}>
+            {{ decline: '못 한다고 알리기', extend: '연장 요청 보내기', question: '질문 보내기', answer: '보내기', extend_no: '연장 거절', reassign: '다시 지시하기', cancel: '업무 취소하기' }[mode]}
+          </button>
+        </div>
+        <small className="muted">{mine ? `${who(task.created_by)}님에게 알림이 가요.` : mode === 'reassign' ? '새 담당자에게 업무가 가고, 수락부터 다시 시작해요.' : `${who(task.assignee)}님에게 알림이 가요.`}</small>
+      </div>}
+    </div>
   )
 }

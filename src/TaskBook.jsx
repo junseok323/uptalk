@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { parseTask, urgency, dueLabel } from './taskmeta.js'
 import { byMonth } from './biz.js'
 import { TagChip } from './TaskLog.jsx'
+import { FLOW } from './tasklog.js'
 import { TaskFiles } from './Attach.jsx'
 
 const sortOpen = (a, b) => (parseTask(a).dueAt?.getTime() ?? Infinity) - (parseTask(b).dueAt?.getTime() ?? Infinity)
@@ -25,10 +26,10 @@ export default function TaskBook({ me, tasks, profiles, onTask, onEdit, onDel, s
     const lv = urgency(t)
     const who = t.assignee === me.id ? (t.created_by && t.created_by !== me.id ? `${profiles[t.created_by]?.name ?? ''} 지시` : '내 일') : `담당 ${profiles[t.assignee]?.name ?? ''}`
     const st = pt.status === 'rejected' ? <b className="rej">{kind === 'mine' ? '거절함' : '거절'}{pt.rejectReason ? `: ${pt.rejectReason}` : ''}</b>
-      : pt.status === 'wait' ? '수락 대기' : pt.status === 'done' ? (pt.checked ? '확인됨' : '완료') : pt.rework ? '보완 요청' : '진행 중'
+      : pt.status === 'wait' ? '수락 대기' : pt.status === 'done' ? (pt.cancelled ? '취소됨' : pt.checked ? '확인됨' : '완료') : pt.rework ? '보완 요청' : '진행 중'
     return (
       <div key={t.id} className={`bk ${t.done ? 'done' : ''} ${lv || ''}`}>
-        <div className="bt">{pt.urgent && !t.done && <em className="urg">긴급</em>}{!t.done && <TagChip log={tl?.tagOf(t.id)} onClick={() => onLog?.(t)} />}{pt.title}</div>
+        <div className="bt">{pt.urgent && !t.done && <em className="urg">긴급</em>}{!t.done && <TagChip log={tl?.tagOf(t.id)} onClick={() => onLog?.(t)} />}{!t.done && (() => { const q = tl?.askOf?.(t); return q && <TagChip log={{ tag: FLOW[q.kind].label + (q.user_id !== me.id ? ' · 답 필요' : ''), color: FLOW[q.kind].color, note: q.note }} onClick={() => onLog?.(t)} /> })()}{pt.title}</div>
         {pt.memo && <small className="desc">{pt.memo}</small>}
         <TaskFiles files={t.files} />
         <small className={lv && !t.done ? 'late' : ''}>
