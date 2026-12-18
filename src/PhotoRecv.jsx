@@ -38,6 +38,8 @@ function PhotoRecvDialog({ isManager, onClose }) {
   const def = (k) => (c0.on || c0.dirs?.[k] ? c0.dirs?.[k] || PHOTO_KINDS[k].dir : isManager ? PHOTO_KINDS[k].dir : '')
   const [dirs, setDirs] = useState({ load: def('load'), gear: def('gear') })
   useEffect(() => { photoOwn().then((o) => { if (o && recvMode(c0) === 'off') setMode('own') }) }, []) // eslint-disable-line
+  const [recent, setRecent] = useState(null)
+  useEffect(() => { supabase.from('site_photos').select('id,kind,file_name,shot_at,saved_at,saved_path,error').order('shot_at', { ascending: false }).limit(12).then((r) => setRecent(r.data || [])) }, [])
   const pick = async (k) => { const d = await desktop.pickFolder?.(dirs[k] || undefined); if (d) setDirs({ ...dirs, [k]: d }) }
   const save = () => {
     if (mode !== 'off' && (!dirs.load || !dirs.gear)) { setErr('사진을 넣을 폴더 두 곳을 골라 주세요.'); return false }
@@ -62,6 +64,15 @@ function PhotoRecvDialog({ isManager, onClose }) {
             {desktop?.pickFolder && <button type="button" className="btn ghost small" onClick={() => pick(k)}>고르기</button>}</span>
         </label>
       ))}
+      {recent?.length > 0 && <div className="recvlog">
+        <b className="small">최근 사진</b>
+        {recent.map((r) => (
+          <div key={r.id} className="small" title={r.saved_path || r.error || ''}>
+            <span>{PHOTO_KINDS[r.kind]?.short || r.kind}</span> <span className="muted">{r.file_name}</span>{' '}
+            {r.saved_at ? <span style={{ color: '#2e9e5b' }}>저장됨: {r.saved_path}</span> : r.error ? <span style={{ color: '#e5534b' }}>실패: {r.error}</span> : r.saved_path === '@own' ? <span className="muted">개별 저장 대기</span> : <span className="muted">대기 중</span>}
+          </div>
+        ))}
+      </div>}
       {err && <p className="small" style={{ margin: 0, color: '#e5534b' }}>{err}</p>}
     </Modal>
   )

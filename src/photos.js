@@ -74,32 +74,40 @@ export const pendingQuery = (q, mode, uid) => {
 export function usePhotoReceiver(me, notify) {
   const [conf, setConf] = useState(recvConf)
   const busy = useRef(false)
+  const again = useRef(false) // 받는 중에 새 사진이 오면 끝난 뒤 한 번 더 돈다 (예전엔 5분 뒤까지 기다렸다)
   useEffect(() => { const h = () => setConf(recvConf()); window.addEventListener('qm-photo-recv', h); return () => window.removeEventListener('qm-photo-recv', h) }, [])
   const run = useCallback(async () => {
     const mode = recvMode(conf)
-    if (mode === 'off' || !canReceive() || busy.current) return
+    if (mode === 'off' || !canReceive()) return
+    if (busy.current) { again.current = true; return }
     busy.current = true
     try {
-      const r = await pendingQuery(supabase.from('site_photos').select('*'), mode, me.id).order('shot_at').limit(50)
-      for (const p of r.data || []) {
-        const base = conf.dirs?.[p.kind] || (mode === 'all' ? PHOTO_KINDS[p.kind].dir : '')
-        if (!base) continue
-        const dir = `${base}\\${dayFolder(new Date(p.shot_at))}`
-        const res = await desktop.saveFile({ dir, name: p.file_name, url: p.url }).catch((e) => ({ ok: false, error: e?.message || String(e) }))
-        if (res?.ok) await supabase.from('site_photos').update({ saved_at: new Date().toISOString(), saved_path: res.path || dir + '\\' + p.file_name, error: null }).eq('id', p.id)
-        else {
-          await supabase.from('site_photos').update({ error: String(res?.error || '저장 실패').slice(0, 200) }).eq('id', p.id)
-          notify?.({ title: '현장 사진을 폴더에 못 넣었어요', body: `${p.file_name}: ${res?.error || ''}`.slice(0, 120), initial: '!' })
+      do {
+        again.current = false
+        const r = await pendingQuery(supabase.from('site_photos').select('*'), mode, me.id).order('shot_at').limit(200)
+        for (const p of r.data || []) {
+          const base = conf.dirs?.[p.kind] || PHOTO_KINDS[p.kind]?.dir
+          if (!base) continue
+          const dir = `${base.replace(/[\\/]+$/, '')}\\${dayFolder(new Date(p.shot_at))}`
+          const res = await desktop.saveFile({ dir, name: p.file_name, url: p.url }).catch((e) => ({ ok: false, error: e?.message || String(e) }))
+          if (res?.ok) await supabase.from('site_photos').update({ saved_at: new Date().toISOString(), saved_path: res.path || dir + '\\' + p.file_name, error: null }).eq('id', p.id)
+          else {
+            const err = String(res?.error || '저장 실패').slice(0, 200)
+            await supabase.from('site_photos').update({ error: err }).eq('id', p.id)
+            if (p.error !== err) notify?.({ title: '현장 사진을 폴더에 못 넣었어요', body: `${p.file_name}: ${err}`.slice(0, 120), initial: '!' })
+          }
         }
-      }
+      } while (again.current)
     } finally { busy.current = false }
   }, [conf, me.id])
   useEffect(() => {
     if (recvMode(conf) === 'off' || !canReceive()) return
     run()
     const c = supabase.channel('qm-photo-recv').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'site_photos' }, run).subscribe()
-    const t = setInterval(run, 5 * 60000)
-    return () => { supabase.removeChannel(c); clearInterval(t) }
+    const t = setInterval(run, 60000) // 실시간이 끊겨도 1분 안에는 들어온다
+    const vis = () => { if (!document.hidden) run() }
+    document.addEventListener('visibilitychange', vis); window.addEventListener('focus', vis)
+    return () => { supabase.removeChannel(c); clearInterval(t); document.removeEventListener('visibilitychange', vis); window.removeEventListener('focus', vis) }
   }, [conf, run, me.id])
   return conf
 }

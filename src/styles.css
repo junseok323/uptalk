@@ -981,3 +981,4 @@ small.evv{color:var(--acc-ink,var(--acc))}
 .tl-row .tl-who{font-weight:600;white-space:nowrap}
 .tl-row .tl-note{flex:1;white-space:pre-wrap;word-break:break-all}
 .tl-row .x{margin-left:auto}
+.recvlog{display:grid;gap:3px;max-height:180px;overflow:auto;border-top:1px solid var(--line);padding-top:6px;word-break:break-all}
