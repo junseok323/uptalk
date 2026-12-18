@@ -12,7 +12,7 @@ import mark from './qm-mark-white.png'
 import { useRoomPrefs, toggleRoomPref } from './roomprefs.js'
 import { dutyOn } from './duty.js'
 
-export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, isAdmin, onAdmin, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev, duties, onDuty, onEditTask, onOrder, lastFrom = {} }) {
+export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, isAdmin, onAdmin, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev, duties, onDuty, onEditTask, onOrder, lastFrom = {}, myOrders = 0, bizReady = false }) {
   const T = today()
   // 남은 시간 표시가 계속 줄어들도록 30초마다 다시 그린다
   const [now, setNow] = useState(Date.now())
@@ -50,7 +50,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
         .then(({ data }) => setLastSeen((x) => ({ ...x, [rid]: data?.[0]?.user_id || null })))
     }
   }, [needLast, me.id])
-  const mine = tasks.filter((t) => t.assignee === me.id)
+  const mine = tasks.filter((t) => t.assignee === me.id && !t.done) // 끝난 업무는 [내 업무 관리]에서
     .sort((a, b) => a.done - b.done || (parseTask(a).dueAt ?? Infinity) - (parseTask(b).dueAt ?? Infinity))
   const given = tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id && !(t.done && parseTask(t).checked))
     .sort((a, b) => a.done - b.done || (parseTask(a).dueAt ?? Infinity) - (parseTask(b).dueAt ?? Infinity)) // 기한 지난 것부터
@@ -177,6 +177,8 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
         </div>
       )}
       <button className={`nav ${view === 'cal' ? 'on' : ''}`} onClick={() => go('cal')}><CalIcon />캘린더{upcoming > 0 && <span className="n soft">{upcoming}</span>}</button>
+      {bizReady && <button className={`nav ${view === 'orders' ? 'on' : ''}`} onClick={() => go('orders')} title="업체 - 현장 - 발주내용, 담당자·납품날짜"><span className="navic" aria-hidden>📦</span>큐엠 발주 현황{myOrders > 0 && <span className="n">{myOrders}</span>}</button>}
+      <button className={`nav ${view === 'tasks' ? 'on' : ''}`} onClick={() => go('tasks')} title="진행 중·완료 업무를 달별로"><span className="navic" aria-hidden>✅</span>내 업무 관리</button>
 
       {duties && <>
         <h2>
@@ -232,7 +234,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
         ))}
       </div>}
 
-      <h2><FoldH k="mine" n={mine.filter((t) => !t.done).length}>내 업무</FoldH> <span className="h2b">{onOrder && <button className="ord" onClick={onOrder} title="발주 등록: 현장·품목·수량을 적고 담당자에게 업무로 줘요">발주</button>}<button onClick={onAddTask} aria-label="업무 추가">+</button></span></h2>
+      <h2><FoldH k="mine" n={mine.length}>내 업무</FoldH> <span className="h2b">{onOrder && <button className="ord" onClick={onOrder} title="발주 등록: 현장·품목·수량을 적고 담당자에게 업무로 줘요">발주</button>}<button onClick={onAddTask} aria-label="업무 추가">+</button></span></h2>
       {folds.has('mine') ? null : mine.length ? mine.map((t) => <Task key={t.id} t={t} who={t.created_by !== me.id ? `${profiles[t.created_by]?.name ?? ''} 지시` : ''} />)
         : <p className="empty">맡은 업무가 없어요</p>}
       {given.length > 0 && <>

@@ -443,3 +443,15 @@ html.kb-open .mob{--sb:0px}
 .gh .fold .chev.open{transform:rotate(90deg)}
 .gh .fold .fn{background:var(--acc);color:#fff}
 .gh .fold .fh{margin-left:6px;font-weight:400;opacity:.7}
+.mob .tbook,.mob .obook{padding:0 0 90px}
+.mob .tbook .seg,.mob .obook .seg{width:auto;margin:0;padding:0 16px 10px}
+.mob .tblist{padding:0 12px;max-width:none}
+.mob .bk,.mob .oitem{font-size:15px}
+.mob .bk .ta,.mob .oitem .ta{padding:4px 14px;font-size:14px;min-height:34px;border-radius:var(--r)}
+.mob .tacts{flex-wrap:wrap;gap:6px;margin-top:6px}
+.mob .months{padding:0 4px}
+.mob .obar{padding:0 12px 6px}
+.mob .obar .seg{padding:0;width:100%}
+.mob .obar .osp{display:none}
+.mob .olist{padding:0 12px;max-width:none}
+.rav.ord{display:grid;place-items:center;font-size:20px;background:var(--hov)}
