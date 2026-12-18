@@ -44,8 +44,29 @@ export function recentNotices(rooms, msgs, onOpen) {
   return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5)
 }
 
+// 오늘의 꿀팁: 저장소의 tips/tips.json을 매일 아침 새로 바꾼다 (앱 재배포 없이). 못 받으면 위의 기본 꿀팁
+const TIPS_URL = 'https://raw.githubusercontent.com/junseok323/uptalk/main/tips/tips.json'
+const DKEY = 'qm-tips-daily'
+let daily = (() => { try { return JSON.parse(localStorage.getItem(DKEY)) } catch { return null } })()
+let fetching = null
+function useDailyTips(which, fallback) {
+  const [d, setD] = useState(daily)
+  useEffect(() => {
+    if (daily && Date.now() - (daily.fetched || 0) < 3 * 36e5) return
+    fetching ??= fetch(TIPS_URL, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+      if (!j || !Array.isArray(j.mobile) || !Array.isArray(j.pc)) return
+      daily = { ...j, fetched: Date.now() }
+      try { localStorage.setItem(DKEY, JSON.stringify(daily)) } catch {}
+    }).catch(() => {}).finally(() => { fetching = null })
+    fetching.then(() => setD(daily))
+  }, [])
+  const list = d?.[which]?.filter((x) => typeof x === 'string' && x.trim())
+  return list?.length ? list : fallback
+}
+
 // 꿀팁 줄과 공지 줄을 따로 (공지가 있을 때만 공지 줄이 하나 더 생긴다)
-export default function TipTicker({ tips, notices = [] }) {
+export default function TipTicker({ tips: fallback, which, notices = [] }) {
+  const tips = useDailyTips(which, fallback)
   return (
     <>
       {notices.length > 0 && <Ticker kind="nt" label="공지" items={notices} />}
