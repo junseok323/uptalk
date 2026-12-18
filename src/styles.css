@@ -960,3 +960,24 @@ small.evv{color:var(--acc-ink,var(--acc))}
 .nprev{display:flex;align-items:flex-end;gap:10px}
 .nprev img{max-width:220px;max-height:140px;border:1px solid var(--line);border-radius:6px;object-fit:contain;background:#fff}
 .recvmode{display:grid;gap:6px}
+/* 업무 진행 기록 */
+.ttag{display:inline-block;font-style:normal;font-size:11px;font-weight:700;color:#fff;padding:1px 6px;border-radius:4px;margin-right:5px;vertical-align:1px;cursor:pointer;white-space:nowrap}
+.tl-head{display:grid;gap:3px}
+.tl-cur{font-size:13px}
+.tl-form{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.tl-tags{display:flex;flex-wrap:wrap;gap:6px}
+.tl-tag{border:1.5px solid var(--c,var(--line));color:var(--c,var(--ink));background:transparent;border-radius:999px;padding:4px 11px;font-size:13px;font-weight:600;cursor:pointer}
+.tl-tag.on{background:var(--c);color:#fff}
+.tl-tag.manage{--c:var(--mute);border-style:dashed;font-weight:400}
+.tl-manage{display:grid;gap:6px;padding:8px;border:1px dashed var(--line);border-radius:8px}
+.tl-colors{display:inline-flex;gap:4px;align-items:center}
+.tl-colors button{width:18px;height:18px;border-radius:50%;border:2px solid transparent;padding:0;cursor:pointer}
+.tl-colors button.on{border-color:var(--ink)}
+.tl-acts{display:flex;gap:8px;justify-content:flex-end}
+.tl-hist{border-top:1px solid var(--line);padding-top:8px;max-height:280px;overflow:auto}
+.tl-hist h4{margin:0 0 6px;font-size:13px}
+.tl-row{display:flex;align-items:baseline;gap:6px;font-size:13px;padding:5px 0;border-bottom:1px solid var(--line)}
+.tl-row .tl-when{color:var(--mute);font-size:12px;min-width:72px}
+.tl-row .tl-who{font-weight:600;white-space:nowrap}
+.tl-row .tl-note{flex:1;white-space:pre-wrap;word-break:break-all}
+.tl-row .x{margin-left:auto}

@@ -271,7 +271,7 @@ export function TripLog({ me, profiles, isManager, onClose }) {
     if (!all) q = q.eq('user_id', me.id)
     setRows(null)
     q.then(({ data, error }) => {
-      if (error) setErr(/trips/.test(error.message) ? '서버에 출장 일지 표가 아직 없어요. 관리자에게 DB 설정(011_trips)을 부탁해 주세요.' : error.message)
+      if (error) setErr(error.code === '42501' || /permission/.test(error.message) ? '서버에서 출장 일지 권한이 막혀 있어요. 관리자에게 DB 설정(011_trips)을 부탁해 주세요.' : /trips/.test(error.message) ? '서버에 출장 일지 표가 아직 없어요. 관리자에게 DB 설정(011_trips)을 부탁해 주세요.' : error.message)
       else setRows(data)
     })
   }, [all, me.id])

@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { parseTask, urgency, dueLabel } from './taskmeta.js'
 import { byMonth } from './biz.js'
+import { TagChip } from './TaskLog.jsx'
 
 const sortOpen = (a, b) => (parseTask(a).dueAt?.getTime() ?? Infinity) - (parseTask(b).dueAt?.getTime() ?? Infinity)
 const doneAt = (t) => parseTask(t).completedAt || (t.due ? new Date(t.due) : t.created_at ? new Date(t.created_at) : null)
@@ -12,7 +13,7 @@ export const openOf = (tasks, me) => ({
   given: tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id && (!t.done || !parseTask(t).checked)).sort(sortOpen)
 })
 
-export default function TaskBook({ me, tasks, profiles, onTask, onEdit, onDel, seg: seg0 = 'mine', mobile }) {
+export default function TaskBook({ me, tasks, profiles, onTask, onEdit, onDel, seg: seg0 = 'mine', mobile, tl, onLog }) {
   const [seg, setSeg] = useState(seg0)
   const [mon, setMon] = useState(null)
   const { mine, given } = openOf(tasks, me)
@@ -26,7 +27,7 @@ export default function TaskBook({ me, tasks, profiles, onTask, onEdit, onDel, s
       : pt.status === 'wait' ? '수락 대기' : pt.status === 'done' ? (pt.checked ? '확인됨' : '완료') : pt.rework ? '보완 요청' : '진행 중'
     return (
       <div key={t.id} className={`bk ${t.done ? 'done' : ''} ${lv || ''}`}>
-        <div className="bt">{pt.urgent && !t.done && <em className="urg">긴급</em>}{pt.title}</div>
+        <div className="bt">{pt.urgent && !t.done && <em className="urg">긴급</em>}{!t.done && <TagChip log={tl?.tagOf(t.id)} onClick={() => onLog?.(t)} />}{pt.title}</div>
         {pt.memo && <small className="desc">{pt.memo}</small>}
         <small className={lv && !t.done ? 'late' : ''}>
           {st} · {who}{kind === 'done'
@@ -43,6 +44,7 @@ export default function TaskBook({ me, tasks, profiles, onTask, onEdit, onDel, s
             <button className="ta" onClick={() => onTask('rework', t)}>보완 요청</button>
           </>}
           {kind === 'done' && t.assignee === me.id && <button className="ta" onClick={() => onTask('undo', t)}>되돌리기</button>}
+          {tl?.ready && onLog && (!t.done || (tl.logs[t.id] || []).length > 0) && <button className="ta" onClick={() => onLog(t)}>{t.done ? '기록 보기' : '상황 기록'}{(tl.logs[t.id] || []).length ? ` ${(tl.logs[t.id] || []).length}` : ''}</button>}
           {t.created_by === me.id && !t.done && onEdit && <button className="ta" onClick={() => onEdit(t)}>수정</button>}
           {onDel && (t.created_by === me.id || t.assignee === me.id) && <button className="ta" onClick={() => onDel(t.id)}>삭제</button>}
         </span>

@@ -7,12 +7,13 @@ import { today } from './util.js'
 import { parseTask, urgency, dueLabel } from './taskmeta.js'
 import { deptOf, isPerson } from './config.js'
 import { AdminTag } from './AdminDialog.jsx'
+import { TagChip } from './TaskLog.jsx'
 import { useEffect, useState } from 'react'
 import mark from './qm-mark-white.png'
 import { useRoomPrefs, toggleRoomPref } from './roomprefs.js'
 import { dutyOn } from './duty.js'
 
-export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, isAdmin, onAdmin, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev, duties, onDuty, onEditTask, onOrder, lastFrom = {}, myOrders = 0, bizReady = false }) {
+export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, isAdmin, onAdmin, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev, duties, onDuty, onEditTask, onOrder, lastFrom = {}, myOrders = 0, bizReady = false, tl, onLog }) {
   const T = today()
   // 남은 시간 표시가 계속 줄어들도록 30초마다 다시 그린다
   const [now, setNow] = useState(Date.now())
@@ -137,7 +138,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
     return (
       <div className={`task ${t.done ? 'done' : ''} ${lv ? 'lv-' + lv : ''}`} onDoubleClick={() => t.created_by === me.id && !t.done && onEditTask?.(t)}>
         <span className="tbody">
-          <span className="tt">{late && <em className="tag-over">기한 지남</em>}{pt.urgent && !t.done && <em className="tag-urgent">긴급</em>}{pt.title}</span>
+          <span className="tt">{late && <em className="tag-over">기한 지남</em>}{pt.urgent && !t.done && <em className="tag-urgent">긴급</em>}{!t.done && <TagChip log={tl?.tagOf(t.id)} onClick={() => onLog?.(t)} />}{pt.title}</span>
           {pt.memo && <small>{pt.memo}</small>}
           <small>{state}{who && <>{who} · </>}<b className="cd">{dueLabel(t, now)}</b></small>
           <span className="tacts">
@@ -150,6 +151,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
               <button className="ta pri" onClick={() => onTask('check', t)}>확인</button>
               <button className="ta ghost" onClick={() => onTask('rework', t)}>보완 요청</button>
             </>}
+            {tl?.ready && onLog && pt.status !== 'wait' && <button className="ta ghost" title="문제·진행 상황을 태그와 메모로 남겨요" onClick={() => onLog(t)}>상황{(tl.logs[t.id] || []).length ? ` ${(tl.logs[t.id] || []).length}` : ''}</button>}
           </span>
         </span>
         {t.created_by === me.id && !t.done && onEditTask && <button className="x ed" aria-label="업무 수정" title="수정" onClick={() => onEditTask(t)}>✎</button>}
