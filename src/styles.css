@@ -1017,3 +1017,11 @@ body.splitting iframe{pointer-events:none}
 .attf{display:inline-flex;flex-direction:column;justify-content:center;max-width:160px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tfiles{margin:4px 0}
 .tfiles a{display:inline-flex}
+/* 접속 중: 촘촘하게 (이름 칩) */
+.online.compact{display:flex;flex-wrap:wrap;gap:4px;padding:2px 10px 8px}
+.ochip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px 2px 2px;border-radius:999px;background:var(--hov);font-size:12.5px;max-width:100%;cursor:pointer}
+.ochip:hover{background:var(--line)}
+.ochip.me{outline:1px solid var(--acc)}
+.ochip .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ochip .av{width:20px;height:20px;font-size:10px;min-width:20px}
+.ochip .av .on{display:none}
