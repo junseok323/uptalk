@@ -28,6 +28,7 @@ export const PC_TIPS = [
 const KEY = 'qm-tips-hide'
 try { localStorage.removeItem(KEY) } catch {} // 예전 7일 숨김은 지운다
 let hidden = false // 이번 실행에서만 숨김
+let pos = null // 흐르는 순번 (다시 그려져도 이어서)
 export const showTips = () => { hidden = false; window.dispatchEvent(new Event('qm-tips-show')) }
 // 전체 공지도 같은 줄에 흐른다: 최근 14일 안의 공지(최신 5개)를 꿀팁 사이사이에 끼운다
 export function recentNotices(rooms, msgs, onOpen) {
@@ -45,14 +46,16 @@ export function recentNotices(rooms, msgs, onOpen) {
 }
 
 export default function TipTicker({ tips, notices = [] }) {
-  // 공지 → 꿀팁 → 공지 → 꿀팁 … (공지가 없으면 꿀팁만)
+  // 공지 → 꿀팁 → 꿀팁 → 공지 → 꿀팁 → 꿀팁 … (공지가 없으면 꿀팁만)
   const items = []
-  const nt = Math.max(tips.length, notices.length)
-  for (let k = 0; k < nt; k++) {
-    if (notices.length) items.push({ ...notices[k % notices.length], notice: true })
-    if (tips[k] != null) items.push({ text: tips[k] })
+  for (let k = 0, n = 0; k < tips.length; k++) {
+    if (notices.length && k % 2 === 0) items.push({ ...notices[n++ % notices.length], notice: true })
+    items.push({ text: tips[k] })
   }
-  const [i, setI] = useState(() => (notices.length ? 0 : Math.floor(Math.random() * Math.max(1, tips.length))))
+  if (!tips.length) notices.forEach((x) => items.push({ ...x, notice: true }))
+  // 화면을 오가며 줄이 새로 그려져도(대화방 들어갔다 나오기 등) 이어서 흐르게, 순번은 밖에 둔다
+  const [i, setRaw] = useState(() => (pos ??= Math.floor(Math.random() * Math.max(1, items.length))))
+  const setI = (f) => setRaw((x) => (pos = f(x)))
   const [hide, setHide] = useState(() => hidden)
   useEffect(() => { const on = () => setHide(false); window.addEventListener('qm-tips-show', on); return () => window.removeEventListener('qm-tips-show', on) }, [])
   // 화면 폭과 글 길이에 맞춰 늘 같은 느린 속도(초당 40px)로 흐른다. 마우스를 올리면 멈춘다
