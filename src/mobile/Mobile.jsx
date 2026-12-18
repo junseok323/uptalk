@@ -533,6 +533,18 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
   const k = q?.trim()
   const list = k ? (all || []).filter((m) => m.body?.includes(k) || m.file_name?.includes(k) || profiles[m.user_id]?.name?.includes(k)) : all
 
+  // 크게 보기에서 좌우로 넘길 사진들 (이 방의 모든 사진, 오래된 것부터)
+  const photos = (all || []).filter((m) => m.file_url && m.file_type?.startsWith('image/'))
+  const vi = viewer ? photos.findIndex((x) => x.id === viewer.id) : -1
+  const stepPhoto = (d) => { const n = photos[vi + d]; if (vi >= 0 && n) setViewer(n) }
+  const swipe = useRef(null)
+  useEffect(() => {
+    if (!viewer) return
+    const k = (e) => { if (e.key === 'ArrowLeft') stepPhoto(-1); if (e.key === 'ArrowRight') stepPhoto(1); if (e.key === 'Escape') setViewer(null) }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  })
+
   const toEnd = () => { if (box.current) box.current.scrollTop = box.current.scrollHeight }
   useEffect(() => { stick.current = true; toEnd() }, [room.id])
   useEffect(() => { if (stick.current && !k) toEnd() }, [list?.length, k])
@@ -834,12 +846,21 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
         </div>
       )}
       {viewer && (
-        <div className="mviewer" onClick={() => setViewer(null)}>
+        <div className="mviewer" onClick={() => setViewer(null)}
+          onTouchStart={(e) => { const t = e.touches[0]; swipe.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null }}
+          onTouchEnd={(e) => {
+            const s0 = swipe.current; swipe.current = null
+            if (!s0 || zoom) return // 확대 중에는 손가락으로 사진을 움직인다
+            const t = e.changedTouches[0], dx = t.clientX - s0.x, dy = t.clientY - s0.y
+            if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) stepPhoto(dx < 0 ? 1 : -1)
+          }}>
+          {vi > 0 && <button className="vnav l" aria-label="이전 사진" onClick={(e) => { e.stopPropagation(); stepPhoto(-1) }}>‹</button>}
+          {vi >= 0 && vi < photos.length - 1 && <button className="vnav r" aria-label="다음 사진" onClick={(e) => { e.stopPropagation(); stepPhoto(1) }}>›</button>}
           <div className={`vimg ${zoom ? 'z' : ''}`} onClick={(e) => { e.stopPropagation(); const t = Date.now(); if (t - tap.current < 300) setZoom((x) => !x); tap.current = t }}>
-            <FullPhoto url={viewer.file_url} alt={viewer.file_name} />
+            <FullPhoto key={viewer.id} url={viewer.file_url} alt={viewer.file_name} />
           </div>
           <div className="vbar" onClick={(e) => e.stopPropagation()}>
-            <span>{profiles[viewer.user_id]?.name} · {hm(viewer.created_at)}</span>
+            <span>{profiles[viewer.user_id]?.name} · {hm(viewer.created_at)}{photos.length > 1 && vi >= 0 && <em className="vcount"> {vi + 1} / {photos.length}</em>}</span>
             <button onClick={() => openUrl(viewer.file_url)}>저장·공유</button>
             <button onClick={() => setViewer(null)}>닫기</button>
           </div>
