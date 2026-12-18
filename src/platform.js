@@ -38,8 +38,8 @@ export async function checkWebUpdate() {
     return (await r.json()).build > __UI_BUILD__
   } catch { return null }
 }
-// 아이폰 앱 설치 링크 (TestFlight 공개 링크 또는 앱스토어 주소). 정해지면 넣는다. 비어 있으면 아이폰 앱에서 '설치 링크 보내기'를 숨긴다
-export const IOS_URL = ''
+// 아이폰 앱 설치 링크 (TestFlight 공개 링크, 직원 그룹). 앱스토어로 옮기면 바꾼다
+export const IOS_URL = 'https://testflight.apple.com/join/y5tdyzjc'
 export const APK_URL = `https://github.com/${REPO}/releases/download/android/uptalk.apk`
 
 // 카톡처럼 보이는 메시지 알림 (android/.../QmNotifyPlugin.java)
