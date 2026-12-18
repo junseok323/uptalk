@@ -56,6 +56,7 @@ export default function TipTicker({ tips, notices = [] }) {
 
 const posOf = {} // 줄마다 흐르는 순번 (화면을 오가며 다시 그려져도 이어서)
 const hideOf = {} // 줄마다 이번 실행에서 숨김
+const heldOf = {} // 눌러서 본 줄: 돌아오면 5초 멈췄다가 다시 흐른다
 function Ticker({ kind, label, items }) {
   const [i, setRaw] = useState(() => (posOf[kind] ??= kind === 'nt' ? 0 : Math.floor(Math.random() * Math.max(1, items.length))))
   const setI = (f) => setRaw((x) => (posOf[kind] = f(x)))
@@ -64,6 +65,18 @@ function Ticker({ kind, label, items }) {
   // 글 길이에 맞춰 늘 같은 느린 속도(초당 40px)로 흐른다. 마우스를 올리면 멈춘다
   const win = useRef(null)
   const [dur, setDur] = useState(20)
+  const [held, setHeld] = useState(() => !!heldOf[kind])
+  const [round, setRound] = useState(0)
+  useEffect(() => {
+    if (!held) return
+    // 앱이 화면에 다시 보일 때부터 5초를 센다
+    let t
+    const start = () => { clearTimeout(t); if (!document.hidden) t = setTimeout(() => { heldOf[kind] = false; setHeld(false) }, 5000) }
+    start()
+    document.addEventListener('visibilitychange', start)
+    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', start) }
+  }, [held, kind])
+  const open = it_ => () => { heldOf[kind] = true; setRound((r) => r + 1); setHeld(true); it_.onClick() }
   const it = items.length ? items[i % items.length] : null
   const t = it?.text || ''
   useLayoutEffect(() => {
@@ -74,8 +87,8 @@ function Ticker({ kind, label, items }) {
   return (
     <div className={`tipbar ${kind}`} role="note">
       <b className={kind === 'nt' ? 'nt' : ''}>{label}</b>
-      <div className={`tipwin ${it.onClick ? 'link' : ''}`} ref={win} onClick={it.onClick}>
-        <span key={i + ':' + t} style={{ animationDuration: `${dur}s` }} onAnimationEnd={() => setI((x) => x + 1)}>{t}</span>
+      <div className={`tipwin ${it.onClick ? 'link' : ''}`} ref={win} onClick={it.onClick && open(it)}>
+        <span key={i + ':' + t + ':' + round} style={{ animationDuration: `${dur}s`, animationPlayState: held ? 'paused' : undefined }} onAnimationEnd={() => setI((x) => x + 1)}>{t}</span>
       </div>
       <button type="button" aria-label={`${label} 줄 숨기기`} onClick={() => { if (kind === 'tip') hidden = true; else hideOf[kind] = true; setHide(true) }}>×</button>
     </div>
