@@ -29,7 +29,7 @@ import java.nio.charset.StandardCharsets;
 public class QmUpdatePlugin extends Plugin {
 
     /** 이 APK 의 네이티브 기능 단계. 위젯·알림·업데이트 같은 Java 코드가 바뀌면 올린다. */
-    public static final int NATIVE = 12;
+    public static final int NATIVE = 13;
     static final String PREFS = "qm_update";
 
     @PluginMethod

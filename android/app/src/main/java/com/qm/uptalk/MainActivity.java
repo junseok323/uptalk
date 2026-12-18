@@ -41,6 +41,25 @@ public class MainActivity extends BridgeActivity {
             androidx.core.content.ContextCompat.startForegroundService(this, new android.content.Intent(this, KeepAliveService.class));
         } catch (Exception ignored) {}
         if (savedInstanceState == null) QmSharePlugin.handle(this, getIntent());
+        askNoBatteryLimit();
+    }
+
+    /**
+     * 배터리 최적화에서 빼 달라고 한 번 묻는다 ("백그라운드에서 항상 실행 허용").
+     * 이게 켜져 있으면 화면을 끄고 한참 지나면 안드로이드가 앱을 재워서 메시지·사진 연결이 끊긴다.
+     * 거절하면 다시 묻지 않는다 (설정 > 앱 > 큐엠톡 > 배터리 에서 바꿀 수 있다).
+     */
+    private void askNoBatteryLimit() {
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            if (pm == null || pm.isIgnoringBatteryOptimizations(getPackageName())) return;
+            android.content.SharedPreferences up = getSharedPreferences(QmUpdatePlugin.PREFS, 0);
+            if (up.getBoolean("asked_battery", false)) return;
+            up.edit().putBoolean("asked_battery", true).apply();
+            android.content.Intent i = new android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+            i.setData(android.net.Uri.parse("package:" + getPackageName()));
+            startActivity(i);
+        } catch (Exception ignored) {}
     }
 
     @Override
