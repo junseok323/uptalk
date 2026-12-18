@@ -111,16 +111,39 @@ function createWindow() {
   })
 }
 
+// ---------- 절전 막기: 큐엠톡이 켜져 있는 동안 PC가 절전(슬립)에 들어가지 않게 한다 (화면 꺼짐은 그대로) ----------
+const powerFile = () => path.join(app.getPath('userData'), 'power.json')
+let noSleep = true
+try { noSleep = JSON.parse(fs.readFileSync(powerFile(), 'utf8')).noSleep !== false } catch {}
+let sleepBlock = null
+function applyNoSleep() {
+  const { powerSaveBlocker } = require('electron')
+  if (noSleep && (sleepBlock === null || !powerSaveBlocker.isStarted(sleepBlock))) sleepBlock = powerSaveBlocker.start('prevent-app-suspension')
+  if (!noSleep && sleepBlock !== null) { try { powerSaveBlocker.stop(sleepBlock) } catch {} sleepBlock = null }
+}
+function setNoSleep(v) {
+  noSleep = !!v
+  try { fs.writeFileSync(powerFile(), JSON.stringify({ noSleep })) } catch {}
+  applyNoSleep()
+  if (tray) createTrayMenu()
+}
+ipcMain.handle('power:get', () => noSleep)
+ipcMain.handle('power:set', (_e, v) => { setNoSleep(v); return noSleep })
+
 function createTray() {
   tray = new Tray(icon().resize({ width: 16, height: 16 }))
   tray.setToolTip('큐엠톡')
+  createTrayMenu()
+  tray.on('click', showWindow)
+}
+function createTrayMenu() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: '큐엠톡 열기', click: showWindow },
     { label: '업데이트 확인', click: () => checkUpdates(true) },
+    { label: 'PC 절전 막기 (켜져 있는 동안)', type: 'checkbox', checked: noSleep, click: (mi) => setNoSleep(mi.checked) },
     { type: 'separator' },
     { label: '종료', click: () => { quitting = true; app.quit() } }
   ]))
-  tray.on('click', showWindow)
 }
 
 // ---------- 화면 핫 업데이트 (재설치·재시작 없이 화면만 바로 교체) ----------
@@ -129,7 +152,7 @@ function createTray() {
 const SHELL_API = 2
 // 프로그램(electron/ 폴더) 자체를 바꿀 때만 올린다. 이 숫자가 올라간 릴리스만 설치 파일로 업데이트하고,
 // 나머지는 화면만 바꿔서 창이 닫히지 않는다.
-const SHELL_BUILD = 16
+const SHELL_BUILD = 17
 const UI_BASE = 'https://github.com/junseok323/uptalk/releases/latest/download/'
 const uiDir = () => path.join(app.getPath('userData'), 'ui')
 const newer = (a, b) => {
@@ -694,7 +717,7 @@ app.whenReady().then(() => {
     } catch {}
   }
   createWindow()
-  createTray()
+  createTray(); applyNoSleep()
   checkUpdates(); checkUi()
   // 3분마다, 그리고 창을 다시 볼 때마다 새 버전 확인
   setInterval(() => { checkUi(); checkUpdates() }, 3 * 60 * 1000)

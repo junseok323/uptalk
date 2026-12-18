@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('desktop', {
   setWindow: (o) => ipcRenderer.invoke('win:set', o), // { opacity, dim, pin }
   setOverlay: (o) => ipcRenderer.invoke('win:overlay', o),
   popout: (roomId) => ipcRenderer.invoke('win:popout', roomId), // 채팅방을 따로 띄우기
+  getNoSleep: () => ipcRenderer.invoke('power:get'), // PC 절전 막기 켜짐 여부
+  setNoSleep: (v) => ipcRenderer.invoke('power:set', v),
   saveFile: (o) => ipcRenderer.invoke('file:save', o), // { dir, name, url } → { ok, path } | { ok:false, error }
   pickFolder: (defaultPath) => ipcRenderer.invoke('folder:pick', defaultPath), // 고른 폴더 경로 또는 null
   openPhotos: (o) => ipcRenderer.invoke('photo:open', o), // 사진 보기 창 { items:[{url,name,who,at}], index }
