@@ -390,7 +390,7 @@ html.kb-open .mob{--sb:0px}
 .mtask small .rej{color:#d93025;font-weight:700}
 @media (max-width:760px){dialog.taskask{width:calc(100vw - 24px);max-height:calc(100dvh - 48px);overflow:auto}}
 /* 캘린더 위 바로가기 줄 */
-.mquick{display:flex;gap:8px;padding:2px 16px 10px;overflow-x:auto;scrollbar-width:none}
+.mquick{flex:none;display:flex;gap:8px;padding:2px 16px 10px;overflow-x:auto;scrollbar-width:none}
 .mquick button{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 8px;border:1px solid var(--line);border-radius:12px;background:var(--hov);font-size:14px;font-weight:600;white-space:nowrap}
 .mquick button:active{transform:scale(.97)}
 .mquick svg{width:18px;height:18px;color:var(--acc);flex:none}
