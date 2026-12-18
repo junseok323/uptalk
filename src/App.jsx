@@ -26,6 +26,9 @@ import { uploadFile } from './files.js'
 import SplitView, { useSplitOn } from './SplitView.jsx'
 import { REQUEST_ROOM } from './TopBar.jsx'
 import { TaskLogDialog } from './TaskLog.jsx'
+import { useOrderAlarms } from './orderalarm.js'
+import { useLang, syncLangFromAccount, startUiTranslation, stopUiTranslation } from './translate.js'
+import { WeeklyDialog, useWeeklyPrompt } from './Weekly.jsx'
 import NoticeBoard, { ACK, pendingNotices, rememberAck, ackedHere, parseNotice, noticeTime, NoticePopup, repeatText } from './Notice.jsx'
 import { useTaskAlarms, AlarmBar, AcceptBar, TaskAsk, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
 import { parseTask, dueLabel, withState, rebuildTitle, END_HOUR } from './taskmeta.js'
@@ -77,6 +80,10 @@ function cachePut(rid, list) {
 }
 
 function Workspace({ me }) {
+  // 화면 언어: 중국어면 화면 글자를 자동 번역 (translate.js)
+  const lang = useLang()
+  useEffect(() => { syncLangFromAccount(me) }, [me])
+  useEffect(() => { if (lang === 'zh') startUiTranslation(); else stopUiTranslation() }, [lang])
   const [profiles, setProfiles] = useState({})
   const [rooms, setRooms] = useState([])
   const [members, setMembers] = useState({}) // roomId -> [{user_id, role, last_read_at}]
@@ -724,6 +731,9 @@ function Workspace({ me }) {
   useEventReminders(events, me.id) // 일정 하루 전·3시간 전 알림 (관련자 모두)
   const [duties, loadDuties] = useDuties(me.id) // 커피·재활용 등 당번
   const biz = useBiz(me.id, fail) // 업체(공용)·큐엠 발주 현황
+  useOrderAlarms(biz.orders, me.id) // 납품일 하루 전 9시·당일 8시 알림 (담당자)
+  const [weeklyDue, setWeeklyDue] = useWeeklyPrompt(me.id) // 월요일 아침 주간 리포트
+  useEffect(() => { if (weeklyDue && !dialog) { setWeeklyDue(false); setDialog({ type: 'weekly' }) } }, [weeklyDue, dialog]) // eslint-disable-line react-hooks/exhaustive-deps
   const tl = useTaskLogs(me, tasks, profiles, fail) // 업무 진행 기록(태그·메모 이력)
   usePhotoReceiver(me, notify) // '사진 받는 PC'로 켠 PC: 현장 사진을 Synology Drive 폴더로
   useDutyAlarms(duties, me.id) // 당번인 날 9시·13시·17시 "치워 주세요" 알림
@@ -759,6 +769,7 @@ function Workspace({ me }) {
       {dialog?.type === 'vendors' && <VendorDialog me={me} isManager={isManager} biz={biz} onClose={() => setDialog(dialog.back || null)} />}
       {dialog?.type === 'order2' && <OrderForm me={me} profiles={profiles} biz={biz} order={dialog.order} onClose={close} />}
       {dialog?.type === 'tasklog' && <TaskLogDialog me={me} task={tasks.find((x) => x.id === dialog.task.id) || dialog.task} profiles={profiles} tl={tl} onClose={close} onFlow={taskFlow} />}
+      {dialog?.type === 'weekly' && <WeeklyDialog me={me} isManager={isManager} tasks={tasks} profiles={profiles} onClose={close} />}
       {dialog?.type === 'cats' && <CategoryManager me={me} isManager={isManager} cats={cats} onSave={saveCat} onDelete={delCat} onClose={() => setDialog(dialog.back || null)} />}
       {dialog?.type === 'cat' && <CategoryDialog cat={dialog.cat} onClose={() => setDialog(dialog.back || null)}
         onSave={(c) => saveCat(dialog.cat?.id, c)}
@@ -938,7 +949,7 @@ function Workspace({ me }) {
               <div><h1>내 업무 관리</h1><p>진행 중인 업무와 달별 완료 기록</p></div>
               <button className="btn sp" onClick={() => setDialog({ type: 'task', assignee: me.id })}>업무 추가</button>
             </header>
-            <div className="pagebody"><TaskBook me={me} tasks={tasks} profiles={profiles} onTask={taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={delTask} tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })} /></div>
+            <div className="pagebody"><TaskBook onWeekly={() => setDialog({ type: 'weekly' })} me={me} tasks={tasks} profiles={profiles} onTask={taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={delTask} tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })} /></div>
           </>
         )}
         {view === 'orders' && (

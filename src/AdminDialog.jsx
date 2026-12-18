@@ -1,3 +1,4 @@
+import { apiKey, saveApiKey } from './translate.js'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase.js'
 import { Modal } from './Dialogs.jsx'
@@ -74,6 +75,7 @@ export default function AdminDialog({ me, onClose, onChanged }) {
 
   return (
     <Modal title="가입자 관리" ok="닫기" hideCancel wide onClose={onClose} onSubmit={() => true}>
+      <TrKey />
       {err ? <p className="note">{err}</p> : <>
         <input className="f" type="search" placeholder="이름이나 부서로 찾기" value={q} onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} />
@@ -155,5 +157,29 @@ export default function AdminDialog({ me, onClose, onChanged }) {
         {note && <p className="note" role="status">{note}</p>}
       </>}
     </Modal>
+  )
+}
+
+// 구글 번역 API 키 (중국어 자동 번역용). 서버 app_settings 에 저장 (016)
+function TrKey() {
+  const [has, setHas] = useState(null)
+  const [v, setV] = useState('')
+  const [msg, setMsg] = useState('')
+  useEffect(() => { apiKey(true).then((k) => setHas(!!k)) }, [])
+  const save = async () => {
+    const e = await saveApiKey(v)
+    if (e) return setMsg(e.code === '42P01' || /app_settings/.test(e.message) ? '서버에 설정 표가 아직 없어요. 016 SQL 을 먼저 실행해 주세요.' : '저장하지 못했어요: ' + e.message)
+    setV(''); setHas(!!v.trim()); setMsg(v.trim() ? '저장했어요. 이제 번역이 켜져요.' : '키를 지웠어요.')
+  }
+  return (
+    <div className="trkey">
+      <b>중국어 자동 번역 (구글 번역 API 키)</b> <span className="muted small">{has === null ? '' : has ? '· 넣어져 있음' : '· 없음'}</span>
+      <div className="phonerow">
+        <input className="f" type="password" autoComplete="off" placeholder={has ? '바꾸려면 새 키를 붙여넣기' : 'AIza… 로 시작하는 키를 붙여넣기'} value={v} onChange={(e) => setV(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save() } }} />
+        <button type="button" className="btn ghost" onClick={save} disabled={!v.trim() && !has}>{v.trim() ? '저장' : '지우기'}</button>
+      </div>
+      {msg && <p className="muted small" style={{ margin: 0 }}>{msg}</p>}
+    </div>
   )
 }

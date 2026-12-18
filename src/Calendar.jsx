@@ -1,3 +1,4 @@
+import { TodayBoard } from './Today.jsx'
 import { vendorOf } from './biz.js'
 import { useEffect, useMemo, useState } from 'react'
 import { WD, addDays, ds, fmt, pd, today } from './util.js'
@@ -63,6 +64,7 @@ export default function Calendar({ me, events, cats, feeds, onGcal, profiles, is
   return (
     <section className="cal3">
       <div className="cats">
+        <TodayBoard events={events} cats={cats} profiles={profiles} date={S} />
         <button className="btn wide" onClick={() => onAdd(S)}>+ 일정 만들기</button>
         <label className="inline"><input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} /> 내 일정만</label>
         <h4>업무 분류 {cats && <button className="link small" onClick={onNewCat}>관리</button>}</h4>
