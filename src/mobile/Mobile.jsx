@@ -451,7 +451,10 @@ function RoomList({ me, msgs, rooms: allRooms, members, unread, profiles, last, 
             })()}
             {opt.type === 'dm' && (() => {
               const o = (members[opt.id] || []).find((m) => m.user_id !== me.id)?.user_id
-              return o && <button onClick={() => { setDialog({ type: 'call', to: o }); setOpt(null) }}>부르기 (사장실·회의실로 오라고 알리기)</button>
+              return o && <>
+                <button onClick={() => { setDialog({ type: 'call', to: o }); setOpt(null) }}>부르기 (사장실·회의실로 오라고 알리기)</button>
+                <button onClick={() => { setDialog({ type: 'task', assignee: o }); setOpt(null) }}>업무 지시하기</button>
+              </>
             })()}
             {opt.type !== 'dm' && (() => {
               const ids = (members[opt.id] || []).map((m) => m.user_id).filter((id) => id !== me.id && isPerson(profiles[id]))

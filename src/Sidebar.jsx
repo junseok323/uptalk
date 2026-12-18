@@ -221,7 +221,8 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
       <h2><FoldH k="dm" n={unreadIn(dmRooms)}>1:1 대화</FoldH> <button onClick={onNewDm} aria-label="1:1 대화 시작">+</button></h2>
       {dmPeople.filter((p) => !folds.has('dm') || unread[dmWith[p.id]?.id] > 0).map((p) => dmWith[p.id]
         ? <RoomBtn key={p.id} r={dmWith[p.id]} icon={<UserIcon />} />
-        : <button key={p.id} className="nav dmnew" onClick={() => onDmWith?.(p.id)} title={`${p.name}님과 1:1 대화 시작`}>
+        : <button key={p.id} className="nav dmnew" onClick={() => onDmWith?.(p.id)} title={`${p.name}님과 1:1 대화 시작 · 오른쪽 클릭: 부르기, 업무 지시`}
+            onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenu({ id: p.id, x: e.clientX, y: e.clientY }) }}>
             <Avatar p={p} small online={online.has(p.id)} /><span className="nm">{p.name}</span><small>{deptOf(p)?.name}</small>
           </button>)}
       {shown('dm', dmRooms).filter((r) => !dmPeople.some((p) => dmWith[p.id] === r)).map((r) => <RoomBtn key={r.id} r={r} icon={<UserIcon />} />)}
@@ -264,7 +265,13 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
           {(() => {
             const r = rooms.find((x) => x.id === rmenu.id)
             const ids = r && r.type !== 'dm' ? (members[r.id] || []).map((m) => m.user_id).filter((id) => id !== me.id && isPerson(profiles[id])) : []
-            return ids.length > 0 && <button role="menuitem" onClick={() => { onCall(ids, roomName(r)); setRmenu(null) }}>전원 부르기 ({ids.length}명)</button>
+            if (ids.length) return <button role="menuitem" onClick={() => { onCall(ids, roomName(r)); setRmenu(null) }}>전원 부르기 ({ids.length}명)</button>
+            // 1:1 대화: 그 사람 부르기·업무 지시
+            const o = r?.type === 'dm' ? (members[r.id] || []).find((m) => m.user_id !== me.id)?.user_id : null
+            return o && <>
+              <button role="menuitem" onClick={() => { onCall(o); setRmenu(null) }}>부르기</button>
+              <button role="menuitem" onClick={() => { onAssign(o); setRmenu(null) }}>업무 지시하기</button>
+            </>
           })()}
           <button role="menuitem" onClick={() => { toggleRoomPref('mute', rmenu.id); setRmenu(null) }}>{mutes.has(rmenu.id) ? '알림 켜기' : '알림 끄기'}</button>
           {onPopout && <button role="menuitem" onClick={() => { onPopout(rmenu.id); setRmenu(null) }}>따로 띄우기</button>}
