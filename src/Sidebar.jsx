@@ -242,6 +242,11 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
         <div className="ctx" role="menu" style={{ left: Math.min(rmenu.x, window.innerWidth - 200), top: Math.min(rmenu.y, window.innerHeight - 150) }} onClick={(e) => e.stopPropagation()}>
           <div className="ctxh">{(() => { const r = rooms.find((x) => x.id === rmenu.id); return r ? roomName(r) : '' })()}</div>
           <button role="menuitem" onClick={() => { toggleRoomPref('pin', rmenu.id); setRmenu(null) }}>{pins.has(rmenu.id) ? '고정 풀기' : '맨 위에 고정'}</button>
+          {(() => {
+            const r = rooms.find((x) => x.id === rmenu.id)
+            const ids = r && r.type !== 'dm' ? (members[r.id] || []).map((m) => m.user_id).filter((id) => id !== me.id && isPerson(profiles[id])) : []
+            return ids.length > 0 && <button role="menuitem" onClick={() => { onCall(ids, roomName(r)); setRmenu(null) }}>전원 부르기 ({ids.length}명)</button>
+          })()}
           <button role="menuitem" onClick={() => { toggleRoomPref('mute', rmenu.id); setRmenu(null) }}>{mutes.has(rmenu.id) ? '알림 켜기' : '알림 끄기'}</button>
           {onPopout && <button role="menuitem" onClick={() => { onPopout(rmenu.id); setRmenu(null) }}>따로 띄우기</button>}
         </div>
