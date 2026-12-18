@@ -355,7 +355,7 @@ function RoomList({ me, msgs, rooms: allRooms, members, unread, profiles, last, 
         <button className="ib" aria-label="채팅방 만들기" onClick={() => setDialog({ type: 'room', roomType: 'project' })}><PlusIcon /></button>
       </Top>
       {quick && <QuickBar />}
-      <TipTicker tips={MOBILE_TIPS} notices={recentNotices(allRooms, msgs, onOpen)} />
+      <TipTicker which="mobile" tips={MOBILE_TIPS} notices={recentNotices(allRooms, msgs, onOpen)} />
       <div className="rfil">
         <button className={only ? '' : 'on'} onClick={() => setOnly(false)}>전체</button>
         <button className={only ? 'on' : ''} onClick={() => setOnly(true)}>안읽음{nUnread > 0 && <i>{nUnread}</i>}</button>
