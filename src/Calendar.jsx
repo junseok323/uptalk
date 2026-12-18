@@ -65,7 +65,7 @@ export default function Calendar({ me, events, cats, feeds, onGcal, profiles, is
       <div className="cats">
         <button className="btn wide" onClick={() => onAdd(S)}>+ 일정 만들기</button>
         <label className="inline"><input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} /> 내 일정만</label>
-        <h4>업무 분류</h4>
+        <h4>업무 분류 {cats && <button className="link small" onClick={onNewCat}>관리</button>}</h4>
         {cats ? <>
           {cats.map((c) => (
             <div key={c.id} className="cat" title={(c.created_by === me.id || isManager) ? '더블클릭하거나 연필을 눌러 이름·색 바꾸기' : ''}
@@ -81,7 +81,7 @@ export default function Calendar({ me, events, cats, feeds, onGcal, profiles, is
               </span>}
             </div>
           ))}
-          <button className="link" onClick={onNewCat}>+ 분류 추가</button>
+          <button className="link" onClick={onNewCat}>+ 분류 추가 · 색 바꾸기</button>
         </> : <p className="muted small">분류 기능은 서버 준비 후 켜져요.</p>}
         {feeds && <>
           <h4>구글 캘린더</h4>

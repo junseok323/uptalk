@@ -5,7 +5,8 @@ import { Modal } from './Dialogs.jsx'
 import PeoplePicker from './PeoplePicker.jsx'
 import { COLORS, today } from './util.js'
 
-export const PALETTE = ['#ffc000', '#e67e22', '#d93a7a', '#c0392b', '#8a5cf6', '#2f6fed', '#16a3b8', '#0f9d76', '#6ab04c', '#8d8d8d', '#3a3a3a']
+export const PALETTE = ['#ffc000', '#e67e22', '#d93a7a', '#c0392b', '#8a5cf6', '#2f6fed', '#16a3b8', '#0f9d76', '#6ab04c', '#8d8d8d', '#3a3a3a',
+  '#f06292', '#a0522d', '#5c6bc0', '#00897b', '#9e9d24', '#7b1fa2', '#ff7043', '#26a69a', '#1e88e5']
 
 // 메시지 글에서 일정 초안 만들기: '오늘·내일·모레', '12/24', '12월 24일', '금요일', '오후 2시 30분', '14:00' 정도를 알아본다
 export function draftFromText(text, base = new Date()) {
@@ -89,7 +90,7 @@ export function EventDialog({ me, ev, draft, date, endDate, cats, rooms, roomId,
                 <i style={{ background: c.color }} />{c.name}
               </button>
             ))}
-            <button type="button" className="chip add" onClick={onNewCat}>+ 분류 추가</button>
+            <button type="button" className="chip add" onClick={onNewCat}>+ 분류 추가 · 색 바꾸기</button>
           </div>
         </div>
       ) : (
@@ -137,6 +138,84 @@ export function CategoryDialog({ cat, onClose, onSave, onDelete }) {
         ))}
       </div>
       {cat && onDelete && <button type="button" className="btn danger" style={{ justifySelf: 'start' }} onClick={onDelete}>이 분류 삭제</button>}
+    </Modal>
+  )
+}
+
+// 업무 분류 관리: 한 화면에서 추가·이름 바꾸기·색 바꾸기·삭제. 같은 색을 쓰는 분류는 표시하고 한 번에 다른 색으로 나눠 준다
+export function CategoryManager({ me, isManager, cats, onSave, onDelete, onClose }) {
+  const [name, setName] = useState('')
+  const [open, setOpen] = useState(null) // 색을 고르는 분류 id ('new' = 새 분류)
+  const [del, setDel] = useState(null)
+  const [edit, setEdit] = useState({}) // id -> 고치는 중인 이름
+  const can = (c) => c.created_by === me.id || isManager
+  const list = cats || []
+  const norm = (c) => (c || '').toLowerCase()
+  const count = {}
+  for (const c of list) count[norm(c.color)] = (count[norm(c.color)] || 0) + 1
+  const dup = (c) => count[norm(c.color)] > 1
+  const used = new Set(list.map((c) => norm(c.color)))
+  const free = () => PALETTE.find((x) => !used.has(norm(x))) || PALETTE[list.length % PALETTE.length]
+  const [newColor, setNewColor] = useState(free)
+  const dups = list.filter(dup)
+  // 같은 색인 분류들 중 첫 번째만 두고 나머지는 안 쓴 색으로
+  const fixDups = () => {
+    const taken = new Set(), u = new Set(used)
+    for (const c of list) {
+      const k = norm(c.color)
+      if (!taken.has(k)) { taken.add(k); continue }
+      if (!can(c)) continue
+      const nc = PALETTE.find((x) => !u.has(norm(x)))
+      if (!nc) break
+      u.add(norm(nc)); onSave(c.id, { name: c.name, color: nc })
+    }
+  }
+  const add = () => { if (!name.trim()) return; onSave(null, { name: name.trim(), color: newColor }); setName(''); used.add(norm(newColor)); setNewColor(PALETTE.find((x) => !used.has(norm(x))) || newColor) }
+  const rename = (c) => { const v = (edit[c.id] ?? c.name).trim(); if (v && v !== c.name) onSave(c.id, { name: v, color: c.color }); setEdit((e) => { const n = { ...e }; delete n[c.id]; return n }) }
+  const Swatches = ({ value, onPick }) => (
+    <div className="swatches" role="radiogroup" aria-label="색">
+      {PALETTE.map((x) => (
+        <button type="button" key={x} role="radio" aria-checked={norm(value) === norm(x)} aria-label={x} title={used.has(norm(x)) && norm(value) !== norm(x) ? '다른 분류가 쓰는 색' : ''}
+          className={`sw ${norm(value) === norm(x) ? 'on' : ''} ${used.has(norm(x)) && norm(value) !== norm(x) ? 'used' : ''}`} style={{ background: x }} onClick={() => onPick(x)} />
+      ))}
+    </div>
+  )
+  return (
+    <Modal title="업무 분류 관리" ok="닫기" hideCancel onClose={onClose} onSubmit={() => true}>
+      {dups.length > 0 && <div className="catdup">
+        <span>같은 색을 쓰는 분류가 {dups.length}개 있어요.</span>
+        <button type="button" className="btn small" onClick={fixDups}>색 겹치지 않게 정리</button>
+      </div>}
+      <div className="catlist">
+        {!list.length && <p className="muted small">아직 분류가 없어요. 아래에서 추가해 보세요.</p>}
+        {list.map((c) => (
+          <div key={c.id} className="catrow">
+            <div className="catline">
+              <button type="button" className="catdot" style={{ background: c.color }} disabled={!can(c)} title={can(c) ? '눌러서 색 바꾸기' : ''} aria-label={`${c.name} 색 바꾸기`} onClick={() => setOpen(open === c.id ? null : c.id)} />
+              <input className="f" maxLength={30} value={edit[c.id] ?? c.name} disabled={!can(c)} aria-label="분류 이름"
+                onChange={(e) => setEdit({ ...edit, [c.id]: e.target.value })} onBlur={() => rename(c)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }} />
+              {dup(c) && <small className="catwarn">색 겹침</small>}
+              {can(c) && (del === c.id
+                ? <><button type="button" className="ta bad" onClick={() => { onDelete(c.id); setDel(null) }}>삭제</button><button type="button" className="ta" onClick={() => setDel(null)}>취소</button></>
+                : <button type="button" className="ta" onClick={() => setDel(c.id)}>삭제</button>)}
+            </div>
+            {del === c.id && <small className="muted">이 분류의 일정은 남고, 분류만 비워져요.</small>}
+            {open === c.id && <Swatches value={c.color} onPick={(x) => { onSave(c.id, { name: c.name, color: x }); setOpen(null) }} />}
+          </div>
+        ))}
+      </div>
+      {list.some((c) => !can(c)) && <small className="muted">회색으로 잠긴 분류는 만든 사람과 관리자만 바꿀 수 있어요.</small>}
+      <div className="catadd">
+        <span className="lbl">새 분류</span>
+        <div className="catline">
+          <button type="button" className="catdot" style={{ background: newColor }} aria-label="새 분류 색" onClick={() => setOpen(open === 'new' ? null : 'new')} />
+          <input className="f" maxLength={30} value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 야간작업, 안전점검"
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } }} />
+          <button type="button" className="btn" onClick={add}>추가</button>
+        </div>
+        {open === 'new' && <Swatches value={newColor} onPick={(x) => { setNewColor(x); setOpen(null) }} />}
+      </div>
     </Modal>
   )
 }

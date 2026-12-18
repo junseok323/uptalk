@@ -18,7 +18,7 @@ import TipTicker, { PC_TIPS, recentNotices } from './Tips.jsx'
 import { UI_VERSION } from './changelog.js'
 import ProfileDialog, { PhoneAsk } from './ProfileDialog.jsx'
 import AdminDialog from './AdminDialog.jsx'
-import { EventDialog, CategoryDialog } from './EventDialog.jsx'
+import { EventDialog, CategoryDialog, CategoryManager } from './EventDialog.jsx'
 import GcalDialog from './GcalDialog.jsx'
 import { useGcal } from './gcal.js'
 import { useTaskLogs } from './tasklog.js'
@@ -625,10 +625,11 @@ function Workspace({ me }) {
       {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} draft={dialog.draft} date={dialog.date} endDate={dialog.endDate} cats={cats} profiles={profiles}
         rooms={rooms.filter((r) => r.type !== 'notice' || isManager)} roomId={view === 'chat' ? roomId : null} roomName={roomName}
         onClose={close} onSave={(ev, share) => (dialog.ev ? updateEvent(dialog.ev.id, ev) : addEvent(ev, share))}
-        onNewCat={() => setDialog({ type: 'cat', back: dialog })} biz={biz} />}
+        onNewCat={() => setDialog({ type: 'cats', back: dialog })} biz={biz} />}
       {dialog?.type === 'vendors' && <VendorDialog me={me} isManager={isManager} biz={biz} onClose={() => setDialog(dialog.back || null)} />}
       {dialog?.type === 'order2' && <OrderForm me={me} profiles={profiles} biz={biz} order={dialog.order} onClose={close} />}
       {dialog?.type === 'tasklog' && <TaskLogDialog me={me} task={tasks.find((x) => x.id === dialog.task.id) || dialog.task} profiles={profiles} tl={tl} onClose={close} />}
+      {dialog?.type === 'cats' && <CategoryManager me={me} isManager={isManager} cats={cats} onSave={saveCat} onDelete={delCat} onClose={() => setDialog(dialog.back || null)} />}
       {dialog?.type === 'cat' && <CategoryDialog cat={dialog.cat} onClose={() => setDialog(dialog.back || null)}
         onSave={(c) => saveCat(dialog.cat?.id, c)}
         onDelete={dialog.cat ? () => { delCat(dialog.cat.id); setDialog(null) } : null} />}
@@ -715,7 +716,7 @@ function Workspace({ me }) {
         {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} draft={dialog.draft} date={dialog.date} endDate={dialog.endDate} cats={cats} profiles={profiles}
           rooms={rooms.filter((r) => r.type !== 'notice' || isManager)} roomId={roomId} roomName={roomName}
           onClose={close} onSave={(ev, share) => (dialog.ev ? updateEvent(dialog.ev.id, ev) : addEvent(ev, share))}
-          onNewCat={() => setDialog({ type: 'cat', back: dialog })} biz={biz} />}
+          onNewCat={() => setDialog({ type: 'cats', back: dialog })} biz={biz} />}
       {dialog?.type === 'vendors' && <VendorDialog me={me} isManager={isManager} biz={biz} onClose={() => setDialog(dialog.back || null)} />}
       {dialog?.type === 'order2' && <OrderForm me={me} profiles={profiles} biz={biz} order={dialog.order} onClose={close} />}
       {dialog?.type === 'tasklog' && <TaskLogDialog me={me} task={tasks.find((x) => x.id === dialog.task.id) || dialog.task} profiles={profiles} tl={tl} onClose={close} />}
@@ -819,7 +820,7 @@ function Workspace({ me }) {
               onAdd={(d, end) => setDialog({ type: 'event', date: d, endDate: end })}
               onEdit={(e) => setDialog(e.created_by === me.id ? { type: 'event', ev: e } : null)}
               onDel={(id) => setDialog({ type: 'confirm', title: '일정 삭제', text: '이 일정을 지울까요?', ok: '삭제', run: () => delEvent(id) })}
-              onNewCat={() => setDialog({ type: 'cat' })} onEditCat={(c) => setDialog({ type: 'cat', cat: c })}
+              onNewCat={() => setDialog({ type: 'cats' })} onEditCat={(c) => setDialog({ type: 'cat', cat: c })}
               onDelCat={(c) => setDialog({ type: 'confirm', title: '분류 지우기', text: `"${c.name}" 분류를 지울까요? 이 분류의 일정은 남아 있고 색만 기본으로 돌아가요.`, ok: '지우기', run: () => delCat(c.id) })} />
           </>
         )}
