@@ -117,13 +117,13 @@ export function useCalls(me, profiles) {
   useEffect(() => {
     const c = supabase.channel('qm-calls', { config: { broadcast: { self: false, ack: true } } })
     c.on('broadcast', { event: 'call' }, ({ payload: p }) => {
-      if (p.to !== me.id || SOLO) return
+      if (!(Array.isArray(p.to) ? p.to.includes(me.id) : p.to === me.id) || SOLO) return
       setIncoming((x) => [p, ...x.filter((y) => y.from !== p.from)])
       chime(4)
     })
     c.on('broadcast', { event: 'answer' }, ({ payload: p }) => {
       if (p.to !== me.id) return
-      setOutgoing((o) => (o && o.id === p.id ? { ...o, status: p.status } : o))
+      setOutgoing((o) => (o && o.id === p.id ? (Array.isArray(o.to) ? { ...o, answers: { ...o.answers, [p.from]: p.status } } : { ...o, status: p.status }) : o))
       const who = live.current.profiles[p.from]?.name ?? ''
       notify({ title: `${who}님: ${p.status}`, body: '부르기에 답했어요', initial: (who || 'Q')[0] })
       chime(1)
@@ -153,9 +153,10 @@ export function useCalls(me, profiles) {
     return () => clearInterval(i)
   }, [incoming])
 
-  const call = async (to, place, memo) => {
-    const p = { id: crypto.randomUUID(), from: me.id, to, place, memo, at: new Date().toISOString() }
-    setOutgoing({ ...p, status: '' })
+  // to: 한 사람 id 또는 여러 사람 id 배열 (팀방 전원 부르기), group: 방 이름
+  const call = async (to, place, memo, group) => {
+    const p = { id: crypto.randomUUID(), from: me.id, to, place, memo, group, at: new Date().toISOString() }
+    setOutgoing({ ...p, status: '', answers: {} })
     const r = await ch.current?.send({ type: 'broadcast', event: 'call', payload: p })
     if (r !== 'ok') setOutgoing({ ...p, status: '보내지 못했어요. 잠시 후 다시 해 주세요.' })
     setTimeout(() => setOutgoing((o) => (o && o.id === p.id && !o.status ? { ...o, status: '아직 답이 없어요' } : o)), 60000)
@@ -170,13 +171,16 @@ export function useCalls(me, profiles) {
   return { incoming, outgoing, call, answer, clearOutgoing: () => setOutgoing(null), nudge, nudges, dropNudge }
 }
 
-export function CallDialog({ to, profiles, onClose, onCall }) {
+export function CallDialog({ to, group, profiles, onClose, onCall }) {
   const [place, setPlace] = useState(PLACES[0])
   const [custom, setCustom] = useState('')
   const [memo, setMemo] = useState('')
   const where = custom.trim() || place
+  const many = Array.isArray(to)
+  const who = many ? `${group ?? ''} ${to.length}명` : `${profiles[to]?.name ?? ''}님`
   return (
-    <Modal title={`${profiles[to]?.name ?? ''}님 부르기`} ok="부르기" onClose={onClose} onSubmit={() => onCall(to, where, memo.trim())}>
+    <Modal title={many ? `${group ?? ''} 전원 부르기` : `${who} 부르기`} ok="부르기" onClose={onClose} onSubmit={() => onCall(to, where, memo.trim(), group)}>
+      {many && <p className="muted small" style={{ margin: 0 }}>{to.map((id) => profiles[id]?.name).filter(Boolean).join(', ')}</p>}
       <div>
         <span className="lbl">어디로</span>
         <div className="chips">
@@ -185,7 +189,7 @@ export function CallDialog({ to, profiles, onClose, onCall }) {
       </div>
       <label>직접 쓰기 (선택)<input id="call-place" className="f" maxLength={30} value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="예: 2층 회의실" /></label>
       <label>한마디 (선택)<input id="call-memo" className="f" maxLength={60} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="예: 보고서 들고 와 주세요" /></label>
-      <p className="muted small" style={{ margin: 0 }}>{profiles[to]?.name}님 화면에 "{where}{ro(where)} 부릅니다" 알림이 깜빡이며 떠요.</p>
+      <p className="muted small" style={{ margin: 0 }}>{many ? `${to.length}명 모두의` : `${profiles[to]?.name}님`} 화면에 "{where}{ro(where)} 부릅니다" 알림이 깜빡이며 떠요.</p>
     </Modal>
   )
 }
@@ -198,6 +202,7 @@ export function CallOverlay({ calls, profiles, onAnswer }) {
       <div className="callcard">
         <div className="callhead">부르기</div>
         <p className="callmsg"><b>{who?.name ?? '동료'}</b>님이 <b className="place">{p.place}</b>{ro(p.place)} 부릅니다</p>
+        {p.group && <p className="muted small" style={{ margin: 0 }}>{p.group} 전원을 함께 불렀어요</p>}
         {p.memo && <p className="callmemo">“{p.memo}”</p>}
         <p className="muted small" style={{ margin: 0 }}>{deptOf(who) ? `${deptOf(who).name} · ` : ''}{new Date(p.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}</p>
         <div className="callbtns">
@@ -212,8 +217,10 @@ export function CallStatus({ out, profiles, onClose }) {
   if (!out) return null
   return (
     <div className={`callstatus ${out.status ? 'done' : ''}`} role="status">
-      <span>{profiles[out.to]?.name}님을 {out.place}{ro(out.place)} {out.status ? '불렀어요' : '부르는 중…'}</span>
-      {out.status && <b>{out.status}</b>}
+      {Array.isArray(out.to)
+        ? <span>{out.group ?? ''} {out.to.length}명을 {out.place}{ro(out.place)} 불렀어요{Object.keys(out.answers || {}).length > 0 && <b> · {Object.entries(out.answers).map(([id, a]) => `${profiles[id]?.name ?? ''} ${a}`).join(', ')}</b>}{out.status && out.status !== '아직 답이 없어요' && <b> {out.status}</b>}</span>
+        : <><span>{profiles[out.to]?.name}님을 {out.place}{ro(out.place)} {out.status ? '불렀어요' : '부르는 중…'}</span>
+          {out.status && <b>{out.status}</b>}</>}
       <button onClick={onClose} aria-label="닫기">×</button>
     </div>
   )

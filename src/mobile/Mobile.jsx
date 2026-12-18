@@ -420,6 +420,10 @@ function RoomList({ me, msgs, rooms: allRooms, members, unread, profiles, last, 
               const o = (members[opt.id] || []).find((m) => m.user_id !== me.id)?.user_id
               return o && <button onClick={() => { setDialog({ type: 'call', to: o }); setOpt(null) }}>부르기 (사장실·회의실로 오라고 알리기)</button>
             })()}
+            {opt.type !== 'dm' && (() => {
+              const ids = (members[opt.id] || []).map((m) => m.user_id).filter((id) => id !== me.id && isPerson(profiles[id]))
+              return ids.length > 0 && <button onClick={() => { setDialog({ type: 'call', to: ids, group: roomName(opt) }); setOpt(null) }}>전원 부르기 ({ids.length}명 · 사장실·회의실로 오라고 알리기)</button>
+            })()}
             <button onClick={() => { togglePin(opt.id); setOpt(null) }}>{pin.has(opt.id) ? '고정 풀기' : '위로 고정'}</button>
             <button onClick={() => { toggleMute(opt.id); setOpt(null) }}>{mute.has(opt.id) ? '알림 켜기' : '알림 끄기 (나를 부르면 알림)'}</button>
             <button onClick={() => setOpt(null)}>닫기</button>

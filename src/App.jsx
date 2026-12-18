@@ -616,7 +616,7 @@ function Workspace({ me }) {
       {askPhone && !dialog && <PhoneAsk me={me} onClose={() => setPhoneAsked(true)} onSaved={loadProfiles} />}
       {dialog?.type === 'profile' && <ProfileDialog me={me} profile={myProfile} isAdmin={isAdmin} onClose={close} onSaved={loadProfiles} />}
       {dialog?.type === 'admin' && isAdmin && <AdminDialog me={me} onClose={close} onChanged={() => { loadProfiles(); loadAdmins() }} />}
-      {dialog?.type === 'call' && <CallDialog to={dialog.to} profiles={profiles} onClose={close} onCall={calls.call} />}
+      {dialog?.type === 'call' && <CallDialog to={dialog.to} group={dialog.group} profiles={profiles} onClose={close} onCall={calls.call} />}
       {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
       {dialog?.type === 'gcal' && <GcalDialog me={me} gcal={gcal} onClose={close} />}
       {dialog?.type === 'duty' && <DutyDialog me={me} profiles={profiles} duties={duties} canEdit={isManager || isAdmin} onChanged={loadDuties} onClose={close} />}
@@ -718,7 +718,7 @@ function Workspace({ me }) {
         onTask={taskAction} onDelTask={delTask} onEditTask={(t) => setDialog({ type: 'task', task: t })} lastFrom={lastFrom} onOrder={() => setDialog({ type: 'order' })}
         online={online} onlineDev={onlineDev} onDmWith={openDm} onProfile={() => setDialog({ type: 'profile' })}
         onAssign={(uid) => setDialog({ type: 'task', assignee: uid })}
-        onCall={(uid) => setDialog({ type: 'call', to: uid })}
+        onCall={(uid, group) => setDialog({ type: 'call', to: uid, group })}
         onPopout={desktop?.popout}
         duties={duties} onDuty={() => setDialog({ type: 'duty' })}
       />
