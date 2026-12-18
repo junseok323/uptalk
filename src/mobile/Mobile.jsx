@@ -4,7 +4,9 @@ import { supabase } from '../supabase.js'
 import Avatar from '../Avatar.jsx'
 import RoomPanel from '../RoomPanel.jsx'
 import { CalIcon, ChatIcon, SendIcon, SearchIcon, UsersIcon, PinIcon, MegaIcon, UserIcon, SunIcon, MoonIcon, ClipIcon, SmileIcon, ReplyIcon } from '../Icons.jsx'
-import { uploadFile, sizeText } from '../files.js'
+import { uploadMany, sizeText } from '../files.js'
+import { galleries } from '../gallery.js'
+import Gallery from '../Gallery.jsx'
 import { Thumb, FullPhoto } from '../Photo.jsx'
 import { teamOf } from '../Dialogs.jsx'
 import { DevTag } from '../Sidebar.jsx'
@@ -537,17 +539,15 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
     if (ta.current) { ta.current.style.height = ''; ta.current.focus() }
   }
   const sendFiles = async (files) => {
-    for (let f of files) {
-      f = await shrinkImage(f)
-      if (f.size > 50 * 1024 * 1024) { flash(`${f.name}: 50MB 보다 큰 파일은 보낼 수 없어요.`); continue }
-      setUpload(f.name)
-      try {
-        const meta = await uploadFile(f, me.id)
-        await actions.send({ ...meta, reply_to: reply?.id ?? null })
-        setReply(null); stick.current = true
-      } catch (err) { flash('파일을 보내지 못했어요: ' + (err.message || err)) }
-      setUpload(null)
+    if (!files.length) return
+    const rt = reply?.id ?? null
+    setUpload(files.length > 1 ? `사진·파일 ${files.length}개` : files[0].name)
+    const res = await uploadMany(files, me.id, shrinkImage, (d, n) => n > 1 && setUpload(`${n}개 중 ${d}개 올리는 중`))
+    for (const [i, r] of res.entries()) {
+      if (r.error) { flash(`${r.file.name}: ${r.error.message || r.error}`); continue }
+      try { await actions.send({ ...r.meta, reply_to: i === 0 ? rt : null }) } catch (err) { flash('파일을 보내지 못했어요: ' + (err.message || err)) }
     }
+    setReply(null); stick.current = true; setUpload(null)
   }
 
   const shareLoc = async () => {
@@ -616,6 +616,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
 
   let lastDay = ''
   const T = today()
+  const gal = galleries(k ? [] : list)
   return (
     <>
       <Top title={roomName(room)} sub={`${teamOf(room) ? `${teamOf(room)} 팀` : TYPE_LABEL[room.type] || ''}${room.type === 'dm' ? '' : ` · ${memberCount}명`}`} onBack={onBack}>
@@ -637,6 +638,9 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
         {!all && <p className="empty pad">불러오는 중…</p>}
         {all && !all.length && <p className="empty pad">{room.type === 'notice' ? '아직 공지가 없어요.' : '첫 메시지를 보내보세요.'}</p>}
         {list?.map((m, i) => {
+          if (gal.skip.has(m.id)) return <span key={m.id} id={'mm' + m.id} />
+          const group = gal.heads.get(m.id)
+          const tail = group ? group[group.length - 1] : m
           const dk = ds(new Date(m.created_at))
           const sep = dk !== lastDay && !k ? <div className="day"><span>{dk === T ? '오늘' : fmt(dk)}</span></div> : null
           lastDay = dk
@@ -645,7 +649,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
           const cont = !sep && !k && !m.reply_to && prev && prev.user_id === m.user_id && new Date(m.created_at) - new Date(prev.created_at) < 5 * 60e3
           const pr = profiles[m.user_id]
           const ev = m.event_id && events.find((e) => e.id === m.event_id)
-          const n = showReads && mine ? unreadBy(m) : 0
+          const n = showReads && mine ? unreadBy(tail) : 0
           const isImg = m.file_url && m.file_type?.startsWith('image/')
           const rx = (reactions[m.id] || []).filter((r) => r.emoji !== HIDE && !(parsePoll(m.body) && /^\d\uFE0F\u20E3$/.test(r.emoji)))
           const grouped = [...new Set(rx.map((r) => r.emoji))].map((e) => ({ e, who: rx.filter((r) => r.emoji === e).map((r) => r.user_id) }))
@@ -670,7 +674,8 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
                         <button className="mloc" onClick={() => openUrl(parseLoc(m.body).url)}><span className="pin"><IcPlace /></span><span><b>위치 공유</b><small>눌러서 지도 보기</small></span></button>
                       ) : <p><Body text={m.body} names={names} myName={myName} /></p>)}
                       {m.file_url && m.file_type?.startsWith('audio/') && <audio className="maud" controls preload="none" src={m.file_url} />}
-                      {isImg && <button className="mimg" onClick={() => setViewer(m)}><Thumb url={m.file_url} alt={m.file_name} /></button>}
+                      {group ? <Gallery items={group} onOpen={setViewer} className="mgal" />
+                        : isImg && <button className="mimg" onClick={() => setViewer(m)}><Thumb url={m.file_url} alt={m.file_name} /></button>}
                       {m.file_url && !isImg && !m.file_type?.startsWith('audio/') && (
                         <button className="mfile" onClick={() => openUrl(m.file_url)}><ClipIcon /><span><b>{m.file_name}</b><small>{sizeText(m.file_size)} · 열기</small></span></button>
                       )}
@@ -681,7 +686,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
                         </button>
                       ) : <p className="muted">삭제된 일정입니다</p>)}
                     </div>
-                    <span className="meta">{n > 0 && <i>{n}</i>}{m.edited_at && <em>수정됨</em>}<time>{k ? `${fmt(dk)} ` : ''}{hm(m.created_at)}</time></span>
+                    <span className="meta">{n > 0 && <i>{n}</i>}{m.edited_at && <em>수정됨</em>}<time>{k ? `${fmt(dk)} ` : ''}{hm(tail.created_at)}</time></span>
                   </div>
                   {grouped.length > 0 && (
                     <div className="mrx">

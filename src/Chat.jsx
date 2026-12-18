@@ -3,8 +3,10 @@ import Avatar from './Avatar.jsx'
 import { CalIcon, SendIcon, UsersIcon, SearchIcon, PinIcon, TrashIcon, MegaIcon, HashIcon, ClipIcon, SmileIcon, ReplyIcon, EditIcon, CopyIcon } from './Icons.jsx'
 import { ds, fmt, hm, pd, today } from './util.js'
 import { deptOf } from './config.js'
-import { uploadFile, sizeText } from './files.js'
+import { uploadMany, sizeText } from './files.js'
 import { Thumb } from './Photo.jsx'
+import { galleries } from './gallery.js'
+import Gallery from './Gallery.jsx'
 import { CaptureDialog, useVoice, Lightbox } from './Media.jsx'
 import { desktop } from './util.js'
 import { draftFromText } from './EventDialog.jsx'
@@ -168,16 +170,15 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
   }
 
   const sendFiles = async (files) => {
-    for (const f of files) {
-      if (f.size > 50 * 1024 * 1024) { flash(`${f.name}: 50MB 보다 큰 파일은 보낼 수 없어요.`); continue }
-      setUpload(f.name)
-      try {
-        const meta = await uploadFile(f, me.id)
-        await onSend({ ...meta, reply_to: reply?.id ?? null })
-        setReply(null)
-      } catch (err) { flash('파일을 보내지 못했어요: ' + (err.message || err)) }
-      setUpload(null)
+    if (!files.length) return
+    const rt = reply?.id ?? null
+    setUpload(files.length > 1 ? `${files.length}개 파일` : files[0].name)
+    const res = await uploadMany(files, me.id, (f) => f, (d, n) => n > 1 && setUpload(`${n}개 중 ${d}개`))
+    for (const [i, r] of res.entries()) {
+      if (r.error) { flash(`${r.file.name}: ${r.error.message || r.error}`); continue }
+      try { await onSend({ ...r.meta, reply_to: i === 0 ? rt : null }) } catch (err) { flash('파일을 보내지 못했어요: ' + (err.message || err)) }
     }
+    setReply(null); setUpload(null)
   }
 
   // 화면 캡처 → 자르기 → 보내기
@@ -243,6 +244,7 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
 
   let last = ''
   let prevU = '', prevT = 0
+  const gal = galleries(q ? [] : list)
   const T = today()
   return (
     <section className="chat"
@@ -280,13 +282,16 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
           {msgs && !msgs.length && <p className="empty">{room.type === 'notice' ? '아직 공지가 없어요.' : '첫 메시지를 보내보세요. 파일은 끌어다 놓아도 돼요.'}</p>}
           {q && <p className="empty">"{q}" 검색 결과 {list.length}건</p>}
           {list.map((m) => {
+            if (gal.skip.has(m.id)) { prevU = m.user_id; prevT = new Date(m.created_at).getTime(); return <span key={m.id} id={'m' + m.id} /> }
+            const group = gal.heads.get(m.id)
+            const tail = group ? group[group.length - 1] : m
             const dk = ds(new Date(m.created_at))
             const sep = dk !== last && !q ? <div className="day"><span>{dk === T ? '오늘' : fmt(dk)}</span></div> : null
             last = dk
             const p = profiles[m.user_id]
             const ev = m.event_id && events.find((e) => e.id === m.event_id)
             const mine = m.user_id === me.id
-            const n = unreadBy(m)
+            const n = unreadBy(tail)
             const rx = reactions[m.id] || []
             const poll = parsePoll(m.body)
             const grouped = REACTS.concat([...new Set(rx.map((r) => r.emoji))].filter((e) => !REACTS.includes(e) && e !== HIDE && !(poll && VOTE.includes(e))))
@@ -348,7 +353,8 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
                       </a>
                     ) : poll ? <Poll poll={poll} mid={m.id} rx={rx} me={me} profiles={profiles} onReact={onReact} />
                       : m.body && <p><Body text={m.body} names={names} myName={myName} /></p>}
-                    {isImg && <button type="button" className="img" onClick={() => setLb(photos.findIndex((x) => x.id === m.id))} title="크게 보기"><Thumb url={m.file_url} alt={m.file_name} /></button>}
+                    {group ? <Gallery items={group} onOpen={(x) => setLb(photos.findIndex((y) => y.id === x.id))} />
+                      : isImg && <button type="button" className="img" onClick={() => setLb(photos.findIndex((x) => x.id === m.id))} title="크게 보기"><Thumb url={m.file_url} alt={m.file_name} /></button>}
                     {m.file_url && m.file_type?.startsWith('audio/') && <div className="voice"><span>음성 메시지</span><audio controls preload="metadata" src={m.file_url} /></div>}
                     {m.file_url && !isImg && !m.file_type?.startsWith('audio/') && (
                       <a className="file" href={m.file_url} target="_blank" rel="noreferrer">

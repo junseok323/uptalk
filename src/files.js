@@ -55,3 +55,23 @@ export const sizeText = (n) => {
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)}KB`
   return `${(n / 1024 / 1024).toFixed(1)}MB`
 }
+
+// 여러 파일 한꺼번에: 3개씩 동시에 올리고, 다 올린 순서대로 돌려준다 (사진 묶음이 고른 순서대로 보이게)
+// 결과: [{ file, meta } | { file, error }]
+export async function uploadMany(files, userId, prep = (f) => f, onProgress) {
+  const out = new Array(files.length)
+  let next = 0, done = 0
+  const work = async () => {
+    while (next < files.length) {
+      const i = next++
+      try {
+        const f = await prep(files[i])
+        if (f.size > 50 * 1024 * 1024) throw new Error('50MB 보다 큰 파일은 보낼 수 없어요.')
+        out[i] = { file: f, meta: await uploadFile(f, userId) }
+      } catch (error) { out[i] = { file: files[i], error } }
+      onProgress?.(++done, files.length)
+    }
+  }
+  await Promise.all([work(), work(), work()])
+  return out
+}
