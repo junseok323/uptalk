@@ -28,7 +28,6 @@ export const PC_TIPS = [
 const KEY = 'qm-tips-hide'
 try { localStorage.removeItem(KEY) } catch {} // 예전 7일 숨김은 지운다
 let hidden = false // 이번 실행에서만 숨김
-let pos = null // 흐르는 순번 (다시 그려져도 이어서)
 export const showTips = () => { hidden = false; window.dispatchEvent(new Event('qm-tips-show')) }
 // 전체 공지도 같은 줄에 흐른다: 최근 14일 안의 공지(최신 5개)를 꿀팁 사이사이에 끼운다
 export function recentNotices(rooms, msgs, onOpen) {
@@ -45,39 +44,40 @@ export function recentNotices(rooms, msgs, onOpen) {
   return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5)
 }
 
+// 꿀팁 줄과 공지 줄을 따로 (공지가 있을 때만 공지 줄이 하나 더 생긴다)
 export default function TipTicker({ tips, notices = [] }) {
-  // 공지 → 꿀팁 → 꿀팁 → 공지 → 꿀팁 → 꿀팁 … (공지가 없으면 꿀팁만)
-  const items = []
-  for (let k = 0, n = 0; k < tips.length; k++) {
-    if (notices.length && k % 2 === 0) items.push({ ...notices[n++ % notices.length], notice: true })
-    items.push({ text: tips[k] })
-  }
-  if (!tips.length) notices.forEach((x) => items.push({ ...x, notice: true }))
-  // 화면을 오가며 줄이 새로 그려져도(대화방 들어갔다 나오기 등) 이어서 흐르게, 순번은 밖에 둔다
-  const [i, setRaw] = useState(() => (pos ??= Math.floor(Math.random() * Math.max(1, items.length))))
-  const setI = (f) => setRaw((x) => (pos = f(x)))
-  const [hide, setHide] = useState(() => hidden)
-  useEffect(() => { const on = () => setHide(false); window.addEventListener('qm-tips-show', on); return () => window.removeEventListener('qm-tips-show', on) }, [])
-  // 화면 폭과 글 길이에 맞춰 늘 같은 느린 속도(초당 40px)로 흐른다. 마우스를 올리면 멈춘다
+  return (
+    <>
+      {notices.length > 0 && <Ticker kind="nt" label="공지" items={notices} />}
+      <Ticker kind="tip" label="꿀팁" items={tips.map((text) => ({ text }))} />
+    </>
+  )
+}
+
+const posOf = {} // 줄마다 흐르는 순번 (화면을 오가며 다시 그려져도 이어서)
+const hideOf = {} // 줄마다 이번 실행에서 숨김
+function Ticker({ kind, label, items }) {
+  const [i, setRaw] = useState(() => (posOf[kind] ??= kind === 'nt' ? 0 : Math.floor(Math.random() * Math.max(1, items.length))))
+  const setI = (f) => setRaw((x) => (posOf[kind] = f(x)))
+  const [hide, setHide] = useState(() => (kind === 'tip' ? hidden : !!hideOf[kind]))
+  useEffect(() => { if (kind !== 'tip') return; const on = () => setHide(false); window.addEventListener('qm-tips-show', on); return () => window.removeEventListener('qm-tips-show', on) }, [kind])
+  // 글 길이에 맞춰 늘 같은 느린 속도(초당 40px)로 흐른다. 마우스를 올리면 멈춘다
   const win = useRef(null)
   const [dur, setDur] = useState(20)
   const it = items.length ? items[i % items.length] : null
   const t = it?.text || ''
   useLayoutEffect(() => {
-    const w = win.current
-    if (!w) return
-    const span = w.firstChild
-    const dist = (span?.scrollWidth || 0) + 0 // padding-left(창 폭) + 글 폭
-    setDur(Math.max(14, dist / 40))
+    const span = win.current?.firstChild
+    if (span) setDur(Math.max(10, span.scrollWidth / 40))
   }, [i, t, hide])
-  if (hide || !items.length) return null
+  if (hide || !it) return null
   return (
-    <div className="tipbar" role="note">
-      <b className={it.notice ? 'nt' : ''}>{it.notice ? '공지' : '꿀팁'}</b>
+    <div className={`tipbar ${kind}`} role="note">
+      <b className={kind === 'nt' ? 'nt' : ''}>{label}</b>
       <div className={`tipwin ${it.onClick ? 'link' : ''}`} ref={win} onClick={it.onClick}>
         <span key={i + ':' + t} style={{ animationDuration: `${dur}s` }} onAnimationEnd={() => setI((x) => x + 1)}>{t}</span>
       </div>
-      <button type="button" aria-label="흐르는 글 숨기기" onClick={() => { hidden = true; setHide(true) }}>×</button>
+      <button type="button" aria-label={`${label} 줄 숨기기`} onClick={() => { if (kind === 'tip') hidden = true; else hideOf[kind] = true; setHide(true) }}>×</button>
     </div>
   )
 }
