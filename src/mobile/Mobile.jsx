@@ -22,7 +22,7 @@ import mark from '../qm-mark.png'
 import { REQUEST_ROOM } from '../TopBar.jsx'
 import { shrinkImage, getLocation, locBody, parseLoc, startRecording } from './media.js'
 import { ShareSheet } from './share.jsx'
-import TipTicker, { MOBILE_TIPS } from '../Tips.jsx'
+import TipTicker, { MOBILE_TIPS, showTips } from '../Tips.jsx'
 import { HIDE } from '../Chat.jsx'
 import { QuickBar, NavSheet, NAV_APPS, navAppName, TripLog } from './nav.jsx'
 import { PersonSheet, PhoneSheet, personPress, phoneOf, openPerson, GuardSheet } from './person.jsx'
@@ -256,7 +256,7 @@ export default function Mobile(p) {
   } else if (tab === 'tasks') {
     screen = <Tasks {...p} />
   } else {
-    screen = <More {...p} update={update} theme={theme} toggleTheme={toggleTheme} onDm={async (id) => { await p.actions.openDm(id); setTab('chat'); setInRoom(true) }} />
+    screen = <More {...p} setTab={setTab} update={update} theme={theme} toggleTheme={toggleTheme} onDm={async (id) => { await p.actions.openDm(id); setTab('chat'); setInRoom(true) }} />
   }
 
   return (
@@ -1024,7 +1024,7 @@ function Tasks({ me, tasks, profiles, actions, setDialog }) {
   )
 }
 
-function More({ me, profiles, rooms, isAdmin, isManager, update, theme, toggleTheme, online, onlineDev, setDialog, onDm, duties }) {
+function More({ me, profiles, rooms, isAdmin, isManager, update, theme, toggleTheme, online, onlineDev, setDialog, onDm, duties, setTab }) {
   const [ver, setVer] = useState('')
   const [navApp, setNavApp] = useState(navAppName)
   const [trips, setTrips] = useState(false)
@@ -1102,6 +1102,7 @@ function More({ me, profiles, rooms, isAdmin, isManager, update, theme, toggleTh
         <div className="menu-l">
           {update && <button className="hl" onClick={() => (update.apk ? installApk() : openUrl(APK_URL))}>새 버전 설치하기<small>{update.apk ? '앱이 직접 받아서 설치 창을 띄워요' : `지금 ${update.cur} → ${update.next}`}</small></button>}
           {isNative && <button onClick={() => { const cur = (localStorage.getItem('qm-nav') || '').replace(/"/g, ''); const i = NAV_APPS.findIndex((x) => x.id === cur); const nx = NAV_APPS[(i + 1) % NAV_APPS.length]; localStorage.setItem('qm-nav', JSON.stringify(nx.id)); setNavApp(nx.name) }}>길안내 앱<small>{navApp || 'T맵'} · 현장가기·복귀하기는 마지막에 쓴 앱으로 열려요</small></button>}
+          <button onClick={() => { showTips(); setTab('chat') }}>꿀팁 다시 보기<small>채팅 화면 위에 흐르는 꿀팁을 다시 켜요 (×로 닫으면 앱을 다시 켤 때 또 떠요)</small></button>
           <button onClick={() => setTrips(true)}>출장 일지<small>현장가기·복귀하기 기록{isManager ? ' · 전체 직원 보기' : ''}</small></button>
           <button onClick={() => openUrl(MEAS_URL)}>계측프로그램 열기<small>회사 계측 프로그램을 브라우저로 열어요</small></button>
           <button className="tg" onClick={toggleTheme}>{theme === 'light' ? <SunIcon /> : <MoonIcon />}화면 모드<small>{{ gray: '짙은 회색', light: '밝은 화면', dark: '어두운 화면' }[theme] || theme} · 눌러서 바꾸기</small></button>
