@@ -48,8 +48,9 @@ export function EventDialog({ me, ev, draft, date, endDate, cats, rooms, roomId,
     date: base.date || dr.date || date || today(),
     end_date: base.end_date || base.date || endDate || dr.date || date || today(),
     allDay: ev ? !base.time : draft ? !dr.time : !!(endDate && endDate > date), // 날짜를 끌어서 고른 기간 일정은 종일로 시작
-    time: base.time || dr.time || '10:00',
-    end_time: base.end_time || (dr.time ? `${String(Math.min(23, +dr.time.slice(0, 2) + 1)).padStart(2, '0')}${dr.time.slice(2)}` : '11:00'),
+    // 기본 근무 시간 09:00~18:00 (야간작업 분류는 01:00~04:00)
+    time: base.time || dr.time || (/야간/.test(cats?.find((c) => c.id === (base.category_id || cats?.[0]?.id))?.name || '') ? '01:00' : '09:00'),
+    end_time: base.end_time || (dr.time ? `${String(Math.min(23, +dr.time.slice(0, 2) + 1)).padStart(2, '0')}${dr.time.slice(2)}` : /야간/.test(cats?.find((c) => c.id === (base.category_id || cats?.[0]?.id))?.name || '') ? '04:00' : '18:00'),
     location: base.location || '',
     memo: base.memo || dr.memo || '',
     attendees: base.attendees || [],
@@ -84,7 +85,7 @@ export function EventDialog({ me, ev, draft, date, endDate, cats, rooms, roomId,
           <span className="lbl">업무 분류</span>
           <div className="chips">
             {cats.map((c) => (
-              <button type="button" key={c.id} className={`chip ${f.category_id === c.id ? 'on' : ''}`} onClick={() => setF({ ...f, category_id: c.id, ...(/야간/.test(c.name) ? { allDay: false, time: '01:00', end_time: '04:00' } : {}) })}>
+              <button type="button" key={c.id} className={`chip ${f.category_id === c.id ? 'on' : ''}`} onClick={() => setF({ ...f, category_id: c.id, ...(/야간/.test(c.name) ? { allDay: false, time: '01:00', end_time: '04:00' } : f.time === '01:00' && f.end_time === '04:00' ? { time: '09:00', end_time: '18:00' } : {}) })}>
                 <i style={{ background: c.color }} />{c.name}
               </button>
             ))}

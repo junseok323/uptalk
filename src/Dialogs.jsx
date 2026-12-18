@@ -23,7 +23,7 @@ export function Modal({ title, onClose, onSubmit, children, ok = '등록', wide 
 }
 
 export function EventDialog({ date, rooms, roomId, roomName, onClose, onSave }) {
-  const [f, setF] = useState({ title: '', date: date || today(), time: '10:00', color: COLORS[0][0], memo: '' })
+  const [f, setF] = useState({ title: '', date: date || today(), time: '09:00', color: COLORS[0][0], memo: '' })
   const [share, setShare] = useState(roomId || '')
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   return (
