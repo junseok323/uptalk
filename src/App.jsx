@@ -57,6 +57,25 @@ export default function App() {
   return <Workspace me={session.user} />
 }
 
+// 서버에서 온 글 m 을 목록에 넣는다. 같은 글의 '보내는 중' 임시 글이 있으면 그 자리를 대신한다
+function withReal(list, m) {
+  if (list.some((x) => x.id === m.id)) return list.filter((x) => !(x._pending && same(x, m)) || x.id === m.id)
+  let done = false
+  const out = list.filter((x) => { if (!done && x._pending && same(x, m)) { done = true; return false } return true })
+  return [...out, m]
+}
+const same = (a, b) => a.user_id === b.user_id && (a.body ?? null) === (b.body ?? null) && (a.file_url ?? null) === (b.file_url ?? null)
+
+// 휴대폰·PC에 방마다 최근 글 60개를 저장해 두고, 방을 열면 먼저 보여준 뒤 서버 것으로 바꾼다
+const CACHE = 'qm-msgcache:'
+const cacheGet = (rid) => { try { return JSON.parse(localStorage.getItem(CACHE + rid) || 'null') } catch { return null } }
+function cachePut(rid, list) {
+  try { localStorage.setItem(CACHE + rid, JSON.stringify(list.filter((x) => !x._pending && !x._failed).slice(-60))) } catch {
+    // 저장 공간이 꽉 차면 오래된 방 캐시부터 비운다
+    try { for (const k of Object.keys(localStorage)) if (k.startsWith(CACHE)) localStorage.removeItem(k) } catch { /* 무시 */ }
+  }
+}
+
 function Workspace({ me }) {
   const [profiles, setProfiles] = useState({})
   const [rooms, setRooms] = useState([])
@@ -170,6 +189,9 @@ function Workspace({ me }) {
     if (data) setTasks(data)
   }, [])
   const loadMsgs = useCallback(async (rid) => {
+    // 저장해 둔 최근 글을 먼저 보여준다 (서버에서 받는 동안 빈 화면 대신)
+    const cached = cacheGet(rid)
+    if (cached?.length) setMsgs((m) => (m[rid] ? m : { ...m, [rid]: cached.map((x) => ({ ...x, _c: true })) }))
     const { data, error } = await supabase.from('messages').select('*')
       .eq('room_id', rid).order('created_at', { ascending: false }).limit(300)
     fail(error)
@@ -188,7 +210,8 @@ function Workspace({ me }) {
         if ((r.data || []).length < 1000) break
       }
     }
-    if (data) setMsgs((m) => ({ ...m, [rid]: data.reverse() }))
+    // 서버 목록으로 바꾸되, 아직 보내는 중·실패한 내 글은 남긴다
+    if (data) setMsgs((m) => ({ ...m, [rid]: [...data.reverse(), ...(m[rid] || []).filter((x) => (x._pending || x._failed) && !data.some((y) => y.id === x.id))] }))
     if (rx) setReactions((all) => {
       const n = { ...all }
       const fresh = ids.flatMap((id) => (all[id] || []).filter((x) => x._t > t0))
@@ -230,10 +253,7 @@ function Workspace({ me }) {
     let dead = false
     const ch = rtCh.current = supabase.channel('uptalk' + (rtKey ? '-' + rtKey : ''))
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, ({ new: m }) => {
-        setMsgs((all) => {
-          if (!all[m.room_id] || all[m.room_id].some((x) => x.id === m.id)) return all
-          return { ...all, [m.room_id]: [...all[m.room_id], m] }
-        })
+        setMsgs((all) => (all[m.room_id] ? { ...all, [m.room_id]: withReal(all[m.room_id], m) } : all))
         if (m.user_id === me.id) return
         const { view, roomId, profiles, rooms } = live.current
         const looking = view === 'chat' && (roomId === m.room_id || live.current.splitId === m.room_id) && onScreen()
@@ -450,7 +470,26 @@ function Workspace({ me }) {
     return () => clearInterval(i)
   }, [me.id, mobile])
   const roomPrefs = useRoomPrefs()
-  const sendTo = async (rid, fields) => fail((await supabase.from('messages').insert({ room_id: rid, user_id: me.id, ...fields })).error)
+  // 보내기: 누르는 즉시 '보내는 중'으로 화면에 보이고, 서버가 저장한 글을 받으면 바로 바꿔 끼운다.
+  // 실시간 연결이 잠깐 멈춰 있어도(휴대폰에서 잠깐 다른 앱을 봤을 때 등) 보낸 글이 바로 보인다.
+  // 15초 안에 답이 없거나 실패하면 '전송 실패'로 표시하고 [다시 보내기]를 띄운다
+  const sendTo = async (rid, fields, tmpId) => {
+    const tmp = tmpId || 'tmp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)
+    const row = { id: tmp, room_id: rid, user_id: me.id, created_at: new Date().toISOString(), ...fields, _pending: true, _send: fields }
+    setMsgs((all) => ({ ...all, [rid]: [...(all[rid] || []).filter((x) => x.id !== tmp), row] }))
+    let res
+    try {
+      res = await supabase.from('messages').insert({ room_id: rid, user_id: me.id, ...fields }).select().abortSignal(AbortSignal.timeout ? AbortSignal.timeout(15000) : new AbortController().signal).single()
+    } catch (e) { res = { error: e } }
+    if (res.error || !res.data) {
+      setMsgs((all) => ({ ...all, [rid]: (all[rid] || []).map((x) => (x.id === tmp ? { ...x, _pending: false, _failed: true } : x)) }))
+      fail(res.error && { ...res.error, message: '메시지를 보내지 못했어요. 글 옆 [다시 보내기]를 눌러 주세요. (' + (res.error.message || res.error) + ')' })
+      return
+    }
+    setMsgs((all) => ({ ...all, [rid]: withReal((all[rid] || []).filter((x) => x.id !== tmp), res.data) }))
+  }
+  const resend = (m) => sendTo(m.room_id, m._send, m.id)
+  const dropFailed = (m) => setMsgs((all) => ({ ...all, [m.room_id]: (all[m.room_id] || []).filter((x) => x.id !== m.id) }))
   const send = (fields) => sendTo(roomId, fields)
   const editMsg = async (id, body) => fail((await supabase.from('messages').update({ body, edited_at: new Date().toISOString() }).eq('id', id)).error)
   const react = async (mid, emoji) => {
@@ -630,6 +669,11 @@ function Workspace({ me }) {
   // 반복 공지가 오전 9시에 다시 뜨도록 1분마다 다시 계산
   const [minute, setMinute] = useState(0)
   useEffect(() => { const i = setInterval(() => setMinute((x) => x + 1), 60000); return () => clearInterval(i) }, [])
+  // 지금 보는 방(나눠 보기 왼쪽 포함)의 최근 글을 기기에 저장
+  useEffect(() => {
+    const t = setTimeout(() => { for (const rid of [roomId, splitId]) if (rid && msgs[rid] && !msgs[rid].some((x) => x._c)) cachePut(rid, msgs[rid]) }, 800)
+    return () => clearTimeout(t)
+  }, [msgs, roomId, splitId])
   const pending = SOLO ? [] : pendingNotices(rooms, msgs, reactions, me.id) // eslint-disable-line no-unused-vars
   void minute
   // key = "메시지id|회차" (한 번만인 공지는 회차가 빈 문자열)
@@ -753,7 +797,7 @@ function Workspace({ me }) {
               onDelete={(id) => setDialog({ type: 'confirm', title: '공지 삭제', text: '이 공지를 지울까요?', ok: '삭제', run: () => delMsg(id) })}
               onAck={ackNotice} onNudge={(to, m) => calls.nudge(to, r.id, roomName(r), parseNotice(m).title)} />
           )}
-          actions={{ send, editMsg, react, delMsg, pin, delEvent, taskAction, delTask, openDm, nudge: (to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '') }}
+          actions={{ send, resend, dropFailed, editMsg, react, delMsg, pin, delEvent, taskAction, delTask, openDm, nudge: (to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '') }}
         />
         {dialogs}
         <WhatsNew />
@@ -792,7 +836,7 @@ function Workspace({ me }) {
               me={me} room={room} title={roomName(room)} msgs={msgs[roomId]} profiles={profiles} events={events}
               members={roomMembers} memberCount={memberCount} canPost={canPost} canManage={canManage}
               onMenu={() => {}} onPanel={() => {}}
-              onSend={send} onEdit={editMsg} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions} isManager={isManager}
+              onSend={send} onEdit={editMsg} onResend={resend} onDrop={dropFailed} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions} isManager={isManager}
               onEvent={(draft) => setDialog({ type: 'event', draft })}
               onOpenEvent={() => {}}
               onNudge={(to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '')}
@@ -855,7 +899,7 @@ function Workspace({ me }) {
               me={me} room={allRoom} title={roomName(allRoom)} msgs={msgs[allRoom.id]} profiles={profiles} events={events}
               members={members[allRoom.id] || []} memberCount={Object.values(profiles).filter(deptOf).length} canPost canManage={isManager}
               onMenu={() => setMenuOpen(true)} onPanel={() => setRoomId(allRoom.id)}
-              onSend={(f) => sendTo(allRoom.id, f)} onEdit={editMsg} onDelete={delMsg} onPin={(id) => pinIn(allRoom.id, id)} onReact={react} reactions={reactions} isManager={isManager}
+              onSend={(f) => sendTo(allRoom.id, f)} onEdit={editMsg} onResend={resend} onDrop={dropFailed} onDelete={delMsg} onPin={(id) => pinIn(allRoom.id, id)} onReact={react} reactions={reactions} isManager={isManager}
               onEvent={(draft) => setDialog({ type: 'event', draft })}
               onOpenEvent={(d) => { setCalSel(d); setView('cal') }}
               onNudge={(to, m) => calls.nudge(to, allRoom.id, roomName(allRoom), m.body || m.file_name || '')}
@@ -868,7 +912,7 @@ function Workspace({ me }) {
             me={me} room={room} title={roomName(room)} msgs={msgs[roomId]} profiles={profiles} events={events}
             members={roomMembers} memberCount={memberCount} canPost={canPost} canManage={canManage}
             onMenu={() => setMenuOpen(true)} onPanel={() => setPanel((x) => !x)}
-            onSend={send} onEdit={editMsg} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions} isManager={isManager}
+            onSend={send} onEdit={editMsg} onResend={resend} onDrop={dropFailed} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions} isManager={isManager}
             onEvent={(draft) => setDialog({ type: 'event', draft })}
             onOpenEvent={(d) => { setCalSel(d); setView('cal') }}
             onNudge={(to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '')}

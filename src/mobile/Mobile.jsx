@@ -1,6 +1,7 @@
 // 휴대폰 화면 (안드로이드 앱, 폰 브라우저). 데이터와 쓰기 함수는 App.jsx 의 Workspace 에서 받는다.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { supabase } from '../supabase.js'
+import { SendState } from '../Chat.jsx'
 import Avatar from '../Avatar.jsx'
 import RoomPanel from '../RoomPanel.jsx'
 import { CalIcon, ChatIcon, SendIcon, SearchIcon, UsersIcon, PinIcon, MegaIcon, UserIcon, SunIcon, MoonIcon, ClipIcon, SmileIcon, ReplyIcon } from '../Icons.jsx'
@@ -705,7 +706,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
                 {!mine && (cont ? <span className="avsp" /> : <span className="avp" {...personPress(m.user_id)}><Avatar p={pr} online={online?.has(m.user_id)} /></span>)}
                 <div className="bw">
                   {!mine && !cont && <b className="nm">{pr?.name ?? '알 수 없음'}{deptOf(pr) && <small>{deptOf(pr).name}</small>}</b>}
-                  <div className="bl" {...hold(m)}>
+                  <div className="bl" {...(m._pending || m._failed ? {} : hold(m))}>
                     <div className="bc">
                       {m.reply_to && (
                         <button className="quote" onClick={() => jump(m.reply_to)}>
@@ -730,8 +731,9 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
                         </button>
                       ) : <p className="muted">삭제된 일정입니다</p>)}
                     </div>
-                    <span className="meta">{n > 0 && <i>{n}</i>}{m.edited_at && <em>수정됨</em>}<time>{k ? `${fmt(dk)} ` : ''}{hm(tail.created_at)}</time></span>
+                    <span className="meta">{n > 0 && !m._pending && !m._failed && <i>{n}</i>}{m.edited_at && <em>수정됨</em>}<time>{k ? `${fmt(dk)} ` : ''}{hm(tail.created_at)}</time></span>
                   </div>
+                  <SendState m={m} actions={actions} />
                   {grouped.length > 0 && (
                     <div className="mrx">
                       {grouped.map((g) => <button key={g.e} className={g.who.includes(me.id) ? 'on' : ''} onClick={() => actions.react(m.id, g.e)}>{g.e} {g.who.length}</button>)}
