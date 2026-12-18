@@ -26,6 +26,16 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
   }, [menu])
   // 오늘 당번 칸 접기 (이 PC에 기억). 접어도 내가 당번인 줄은 보인다
   const [dutyFold, setDutyFold] = useState(() => localStorage.getItem('qm-duty-fold') !== '0')
+  // 구역 제목을 눌러 접고 편다 (접어도 안 읽은 방은 보인다). 기억해 둔다
+  const [folds, setFolds] = useState(() => { try { return new Set(JSON.parse(localStorage.getItem('qm-folds') || '[]')) } catch { return new Set() } })
+  const toggleFold = (k) => setFolds((x) => { const n = new Set(x); n.has(k) ? n.delete(k) : n.add(k); localStorage.setItem('qm-folds', JSON.stringify([...n])); return n })
+  const shown = (k, list) => (folds.has(k) ? list.filter((r) => unread[r?.id] > 0) : list)
+  const FoldH = ({ k, children, n }) => (
+    <button className="fold" onClick={() => toggleFold(k)} aria-expanded={!folds.has(k)} title={folds.has(k) ? '펼치기' : '접기'}>
+      <span className={`chev ${folds.has(k) ? '' : 'open'}`}>›</span>{children}{folds.has(k) && n > 0 && <span className="n fn">{n}</span>}
+    </button>
+  )
+  const unreadIn = (list) => list.reduce((a, r) => a + (unread[r?.id] || 0), 0)
   const toggleDutyFold = () => setDutyFold((x) => { localStorage.setItem('qm-duty-fold', x ? '0' : '1'); return !x })
   const upcoming = events.filter((e) => e.date >= T).length
   const totalUnread = rooms.reduce((a, r) => a + (unread[r.id] || 0), 0)
@@ -187,29 +197,29 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
         {!dutyFold && !duties.length && <p className="empty">⋯ 를 눌러 당번을 정해 보세요</p>}
       </>}
 
-      <h2>공지 {isManager && <button onClick={() => onNewRoom('notice')} aria-label="공지방 만들기">+</button>}</h2>
-      {notice.map((r) => <RoomBtn key={r.id} r={r} icon={<MegaIcon />} />)}
-      {!notice.length && <p className="empty">공지방이 없어요</p>}
+      <h2><FoldH k="notice" n={unreadIn(notice)}>공지</FoldH> {isManager && <button onClick={() => onNewRoom('notice')} aria-label="공지방 만들기">+</button>}</h2>
+      {shown('notice', notice).map((r) => <RoomBtn key={r.id} r={r} icon={<MegaIcon />} />)}
+      {!notice.length && !folds.has('notice') && <p className="empty">공지방이 없어요</p>}
 
-      <h2>팀 <button onClick={() => onNewRoom('team')} aria-label="팀 채팅방 만들기">+</button></h2>
-      {teams.map((r) => <RoomBtn key={r.id} r={r} icon={<UsersIcon />} />)}
-      {!teams.length && <p className="empty">+ 를 눌러 팀 채팅방을 만들어 보세요</p>}
+      <h2><FoldH k="team" n={unreadIn(teams)}>팀</FoldH> <button onClick={() => onNewRoom('team')} aria-label="팀 채팅방 만들기">+</button></h2>
+      {shown('team', teams).map((r) => <RoomBtn key={r.id} r={r} icon={<UsersIcon />} />)}
+      {!teams.length && !folds.has('team') && <p className="empty">+ 를 눌러 팀 채팅방을 만들어 보세요</p>}
 
-      <h2>프로젝트 · 현장 <button onClick={() => onNewRoom('project')} aria-label="채팅방 만들기">+</button></h2>
-      {project.map((r) => <RoomBtn key={r.id} r={r} icon={<HashIcon />} />)}
-      {!project.length && <p className="empty">+ 를 눌러 방을 만들어 보세요</p>}
+      <h2><FoldH k="project" n={unreadIn(project)}>프로젝트 · 현장</FoldH> <button onClick={() => onNewRoom('project')} aria-label="채팅방 만들기">+</button></h2>
+      {shown('project', project).map((r) => <RoomBtn key={r.id} r={r} icon={<HashIcon />} />)}
+      {!project.length && !folds.has('project') && <p className="empty">+ 를 눌러 방을 만들어 보세요</p>}
 
-      <h2>1:1 대화 <button onClick={onNewDm} aria-label="1:1 대화 시작">+</button></h2>
-      {dmPeople.map((p) => dmWith[p.id]
+      <h2><FoldH k="dm" n={unreadIn(dmRooms)}>1:1 대화</FoldH> <button onClick={onNewDm} aria-label="1:1 대화 시작">+</button></h2>
+      {dmPeople.filter((p) => !folds.has('dm') || unread[dmWith[p.id]?.id] > 0).map((p) => dmWith[p.id]
         ? <RoomBtn key={p.id} r={dmWith[p.id]} icon={<UserIcon />} />
         : <button key={p.id} className="nav dmnew" onClick={() => onDmWith?.(p.id)} title={`${p.name}님과 1:1 대화 시작`}>
             <Avatar p={p} small online={online.has(p.id)} /><span className="nm">{p.name}</span><small>{deptOf(p)?.name}</small>
           </button>)}
-      {dmRooms.filter((r) => !dmPeople.some((p) => dmWith[p.id] === r)).map((r) => <RoomBtn key={r.id} r={r} icon={<UserIcon />} />)}
-      {!dmPeople.length && !dmRooms.length && <p className="empty">+ 를 눌러 대화를 시작하세요</p>}
+      {shown('dm', dmRooms).filter((r) => !dmPeople.some((p) => dmWith[p.id] === r)).map((r) => <RoomBtn key={r.id} r={r} icon={<UserIcon />} />)}
+      {!dmPeople.length && !dmRooms.length && !folds.has('dm') && <p className="empty">+ 를 눌러 대화를 시작하세요</p>}
 
-      <h2>접속 중 {onlineList.length}명</h2>
-      <div className="online">
+      <h2><FoldH k="online">접속 중 {onlineList.length}명</FoldH></h2>
+      {!folds.has('online') && <div className="online">
         {onlineList.map((p) => (
           <button key={p.id} className="nav person"
             onClick={(e) => { e.stopPropagation(); setMenu({ id: p.id, x: e.clientX, y: e.clientY }) }}
@@ -220,14 +230,14 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
               onClick={(e) => { e.stopPropagation(); onCall(p.id) }}>부르기</span>}
           </button>
         ))}
-      </div>
+      </div>}
 
-      <h2>내 업무 <span className="h2b">{onOrder && <button className="ord" onClick={onOrder} title="발주 등록: 현장·품목·수량을 적고 담당자에게 업무로 줘요">발주</button>}<button onClick={onAddTask} aria-label="업무 추가">+</button></span></h2>
-      {mine.length ? mine.map((t) => <Task key={t.id} t={t} who={t.created_by !== me.id ? `${profiles[t.created_by]?.name ?? ''} 지시` : ''} />)
+      <h2><FoldH k="mine" n={mine.filter((t) => !t.done).length}>내 업무</FoldH> <span className="h2b">{onOrder && <button className="ord" onClick={onOrder} title="발주 등록: 현장·품목·수량을 적고 담당자에게 업무로 줘요">발주</button>}<button onClick={onAddTask} aria-label="업무 추가">+</button></span></h2>
+      {folds.has('mine') ? null : mine.length ? mine.map((t) => <Task key={t.id} t={t} who={t.created_by !== me.id ? `${profiles[t.created_by]?.name ?? ''} 지시` : ''} />)
         : <p className="empty">맡은 업무가 없어요</p>}
       {given.length > 0 && <>
-        <h2>내가 지시한 업무</h2>
-        {given.map((t) => <Task key={t.id} t={t} gave who={`담당 ${profiles[t.assignee]?.name ?? ''}`} />)}
+        <h2><FoldH k="given" n={given.length}>내가 지시한 업무</FoldH></h2>
+        {!folds.has('given') && given.map((t) => <Task key={t.id} t={t} gave who={`담당 ${profiles[t.assignee]?.name ?? ''}`} />)}
       </>}
 
       {menu && (

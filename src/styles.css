@@ -903,3 +903,5 @@ dialog.taskask::backdrop{background:#000a;backdrop-filter:blur(2px)}
 /* 흐르는 글은 줄의 1/3 지점에서 시작해 처음부터 바로 읽힌다 (오른쪽 끝에서 시작하면 한동안 비어 보였다) */
 .tipwin span{padding-left:35%}
 .tipbar.nt+.tipbar.tip{border-top:0}
+.fold .fn{margin-left:6px;font-size:10.5px;min-width:16px;height:16px;line-height:16px;padding:0 5px;border-radius:8px;background:var(--acc,#3b82f6);color:#fff;text-transform:none;letter-spacing:0}
+.gh .fold{display:flex;align-items:center;gap:4px;color:inherit;font:inherit;padding:0}
