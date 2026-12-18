@@ -5,14 +5,14 @@ import { REQUEST_ROOM } from './TopBar.jsx'
 import Avatar from './Avatar.jsx'
 import { today } from './util.js'
 import { parseTask, urgency, dueLabel } from './taskmeta.js'
-import { deptOf } from './config.js'
+import { deptOf, isPerson } from './config.js'
 import { AdminTag } from './AdminDialog.jsx'
 import { useEffect, useState } from 'react'
 import mark from './qm-mark-white.png'
 import { useRoomPrefs, toggleRoomPref } from './roomprefs.js'
 import { dutyOn } from './duty.js'
 
-export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, isAdmin, onAdmin, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev, duties, onDuty, onEditTask, onOrder, lastFrom = {} }) {
+export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, isAdmin, onAdmin, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev, duties, onDuty, onEditTask, onOrder, lastFrom = {}, myOrders = 0, bizReady = false }) {
   const T = today()
   // 남은 시간 표시가 계속 줄어들도록 30초마다 다시 그린다
   const [now, setNow] = useState(Date.now())
@@ -26,6 +26,16 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
   }, [menu])
   // 오늘 당번 칸 접기 (이 PC에 기억). 접어도 내가 당번인 줄은 보인다
   const [dutyFold, setDutyFold] = useState(() => localStorage.getItem('qm-duty-fold') !== '0')
+  // 구역 제목을 눌러 접고 편다 (접어도 안 읽은 방은 보인다). 기억해 둔다
+  const [folds, setFolds] = useState(() => { try { return new Set(JSON.parse(localStorage.getItem('qm-folds') || '[]')) } catch { return new Set() } })
+  const toggleFold = (k) => setFolds((x) => { const n = new Set(x); n.has(k) ? n.delete(k) : n.add(k); localStorage.setItem('qm-folds', JSON.stringify([...n])); return n })
+  const shown = (k, list) => (folds.has(k) ? list.filter((r) => unread[r?.id] > 0) : list)
+  const FoldH = ({ k, children, n }) => (
+    <button className="fold" onClick={() => toggleFold(k)} aria-expanded={!folds.has(k)} title={folds.has(k) ? '펼치기' : '접기'}>
+      <span className={`chev ${folds.has(k) ? '' : 'open'}`}>›</span>{children}{folds.has(k) && n > 0 && <span className="n fn">{n}</span>}
+    </button>
+  )
+  const unreadIn = (list) => list.reduce((a, r) => a + (unread[r?.id] || 0), 0)
   const toggleDutyFold = () => setDutyFold((x) => { localStorage.setItem('qm-duty-fold', x ? '0' : '1'); return !x })
   const upcoming = events.filter((e) => e.date >= T).length
   const totalUnread = rooms.reduce((a, r) => a + (unread[r.id] || 0), 0)
@@ -40,13 +50,13 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
         .then(({ data }) => setLastSeen((x) => ({ ...x, [rid]: data?.[0]?.user_id || null })))
     }
   }, [needLast, me.id])
-  const mine = tasks.filter((t) => t.assignee === me.id)
+  const mine = tasks.filter((t) => t.assignee === me.id && !t.done) // 끝난 업무는 [내 업무 관리]에서
     .sort((a, b) => a.done - b.done || (parseTask(a).dueAt ?? Infinity) - (parseTask(b).dueAt ?? Infinity))
   const given = tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id && !(t.done && parseTask(t).checked))
     .sort((a, b) => a.done - b.done || (parseTask(a).dueAt ?? Infinity) - (parseTask(b).dueAt ?? Infinity)) // 기한 지난 것부터
   const myProfile = profiles[me.id]
 
-  const onlineList = Object.values(profiles).filter((p) => online.has(p.id) && deptOf(p))
+  const onlineList = Object.values(profiles).filter((p) => online.has(p.id) && deptOf(p) && isPerson(p))
     .sort((a, b) => (a.id === me.id) - (b.id === me.id) || a.name.localeCompare(b.name, 'ko'))
   // 방 고정(맨 위로)·알림 끄기. 방 이름을 오른쪽 클릭해서 바꾼다
   const { pins, mutes } = useRoomPrefs()
@@ -83,7 +93,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
   const dmWith = {}
   for (const r of dmRooms) { const o = otherOf(r); if (o && !dmWith[o]) dmWith[o] = r }
   const score = (r) => { const x = r && dmScore[r.id]; return x ? x.n + (Date.now() - new Date(x.last) < 3 * 86400000 ? 20 : 0) : 0 }
-  const dmPeople = Object.values(profiles).filter((p) => p.id !== me.id && deptOf(p))
+  const dmPeople = Object.values(profiles).filter((p) => p.id !== me.id && deptOf(p) && isPerson(p))
     .sort((a, b) => pins.has(dmWith[b.id]?.id) - pins.has(dmWith[a.id]?.id) || (unread[dmWith[b.id]?.id] || 0) - (unread[dmWith[a.id]?.id] || 0) || score(dmWith[b.id]) - score(dmWith[a.id]) || !!dmWith[b.id] - !!dmWith[a.id] || a.name.localeCompare(b.name, 'ko'))
 
   const RoomBtn = ({ r, icon }) => {
@@ -167,6 +177,8 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
         </div>
       )}
       <button className={`nav ${view === 'cal' ? 'on' : ''}`} onClick={() => go('cal')}><CalIcon />캘린더{upcoming > 0 && <span className="n soft">{upcoming}</span>}</button>
+      {bizReady && <button className={`nav ${view === 'orders' ? 'on' : ''}`} onClick={() => go('orders')} title="업체 - 현장 - 발주내용, 담당자·납품날짜"><span className="navic" aria-hidden>📦</span>큐엠 발주 현황{myOrders > 0 && <span className="n">{myOrders}</span>}</button>}
+      <button className={`nav ${view === 'tasks' ? 'on' : ''}`} onClick={() => go('tasks')} title="진행 중·완료 업무를 달별로"><span className="navic" aria-hidden>✅</span>내 업무 관리</button>
 
       {duties && <>
         <h2>
@@ -187,29 +199,29 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
         {!dutyFold && !duties.length && <p className="empty">⋯ 를 눌러 당번을 정해 보세요</p>}
       </>}
 
-      <h2>공지 {isManager && <button onClick={() => onNewRoom('notice')} aria-label="공지방 만들기">+</button>}</h2>
-      {notice.map((r) => <RoomBtn key={r.id} r={r} icon={<MegaIcon />} />)}
-      {!notice.length && <p className="empty">공지방이 없어요</p>}
+      <h2><FoldH k="notice" n={unreadIn(notice)}>공지</FoldH> {isManager && <button onClick={() => onNewRoom('notice')} aria-label="공지방 만들기">+</button>}</h2>
+      {shown('notice', notice).map((r) => <RoomBtn key={r.id} r={r} icon={<MegaIcon />} />)}
+      {!notice.length && !folds.has('notice') && <p className="empty">공지방이 없어요</p>}
 
-      <h2>팀 <button onClick={() => onNewRoom('team')} aria-label="팀 채팅방 만들기">+</button></h2>
-      {teams.map((r) => <RoomBtn key={r.id} r={r} icon={<UsersIcon />} />)}
-      {!teams.length && <p className="empty">+ 를 눌러 팀 채팅방을 만들어 보세요</p>}
+      <h2><FoldH k="team" n={unreadIn(teams)}>팀</FoldH> <button onClick={() => onNewRoom('team')} aria-label="팀 채팅방 만들기">+</button></h2>
+      {shown('team', teams).map((r) => <RoomBtn key={r.id} r={r} icon={<UsersIcon />} />)}
+      {!teams.length && !folds.has('team') && <p className="empty">+ 를 눌러 팀 채팅방을 만들어 보세요</p>}
 
-      <h2>프로젝트 · 현장 <button onClick={() => onNewRoom('project')} aria-label="채팅방 만들기">+</button></h2>
-      {project.map((r) => <RoomBtn key={r.id} r={r} icon={<HashIcon />} />)}
-      {!project.length && <p className="empty">+ 를 눌러 방을 만들어 보세요</p>}
+      <h2><FoldH k="project" n={unreadIn(project)}>프로젝트 · 현장</FoldH> <button onClick={() => onNewRoom('project')} aria-label="채팅방 만들기">+</button></h2>
+      {shown('project', project).map((r) => <RoomBtn key={r.id} r={r} icon={<HashIcon />} />)}
+      {!project.length && !folds.has('project') && <p className="empty">+ 를 눌러 방을 만들어 보세요</p>}
 
-      <h2>1:1 대화 <button onClick={onNewDm} aria-label="1:1 대화 시작">+</button></h2>
-      {dmPeople.map((p) => dmWith[p.id]
+      <h2><FoldH k="dm" n={unreadIn(dmRooms)}>1:1 대화</FoldH> <button onClick={onNewDm} aria-label="1:1 대화 시작">+</button></h2>
+      {dmPeople.filter((p) => !folds.has('dm') || unread[dmWith[p.id]?.id] > 0).map((p) => dmWith[p.id]
         ? <RoomBtn key={p.id} r={dmWith[p.id]} icon={<UserIcon />} />
         : <button key={p.id} className="nav dmnew" onClick={() => onDmWith?.(p.id)} title={`${p.name}님과 1:1 대화 시작`}>
             <Avatar p={p} small online={online.has(p.id)} /><span className="nm">{p.name}</span><small>{deptOf(p)?.name}</small>
           </button>)}
-      {dmRooms.filter((r) => !dmPeople.some((p) => dmWith[p.id] === r)).map((r) => <RoomBtn key={r.id} r={r} icon={<UserIcon />} />)}
-      {!dmPeople.length && !dmRooms.length && <p className="empty">+ 를 눌러 대화를 시작하세요</p>}
+      {shown('dm', dmRooms).filter((r) => !dmPeople.some((p) => dmWith[p.id] === r)).map((r) => <RoomBtn key={r.id} r={r} icon={<UserIcon />} />)}
+      {!dmPeople.length && !dmRooms.length && !folds.has('dm') && <p className="empty">+ 를 눌러 대화를 시작하세요</p>}
 
-      <h2>접속 중 {onlineList.length}명</h2>
-      <div className="online">
+      <h2><FoldH k="online">접속 중 {onlineList.length}명</FoldH></h2>
+      {!folds.has('online') && <div className="online">
         {onlineList.map((p) => (
           <button key={p.id} className="nav person"
             onClick={(e) => { e.stopPropagation(); setMenu({ id: p.id, x: e.clientX, y: e.clientY }) }}
@@ -220,14 +232,14 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
               onClick={(e) => { e.stopPropagation(); onCall(p.id) }}>부르기</span>}
           </button>
         ))}
-      </div>
+      </div>}
 
-      <h2>내 업무 <span className="h2b">{onOrder && <button className="ord" onClick={onOrder} title="발주 등록: 현장·품목·수량을 적고 담당자에게 업무로 줘요">발주</button>}<button onClick={onAddTask} aria-label="업무 추가">+</button></span></h2>
-      {mine.length ? mine.map((t) => <Task key={t.id} t={t} who={t.created_by !== me.id ? `${profiles[t.created_by]?.name ?? ''} 지시` : ''} />)
+      <h2><FoldH k="mine" n={mine.length}>내 업무</FoldH> <span className="h2b">{onOrder && <button className="ord" onClick={onOrder} title="발주 등록: 현장·품목·수량을 적고 담당자에게 업무로 줘요">발주</button>}<button onClick={onAddTask} aria-label="업무 추가">+</button></span></h2>
+      {folds.has('mine') ? null : mine.length ? mine.map((t) => <Task key={t.id} t={t} who={t.created_by !== me.id ? `${profiles[t.created_by]?.name ?? ''} 지시` : ''} />)
         : <p className="empty">맡은 업무가 없어요</p>}
       {given.length > 0 && <>
-        <h2>내가 지시한 업무</h2>
-        {given.map((t) => <Task key={t.id} t={t} gave who={`담당 ${profiles[t.assignee]?.name ?? ''}`} />)}
+        <h2><FoldH k="given" n={given.length}>내가 지시한 업무</FoldH></h2>
+        {!folds.has('given') && given.map((t) => <Task key={t.id} t={t} gave who={`담당 ${profiles[t.assignee]?.name ?? ''}`} />)}
       </>}
 
       {menu && (
@@ -242,6 +254,11 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
         <div className="ctx" role="menu" style={{ left: Math.min(rmenu.x, window.innerWidth - 200), top: Math.min(rmenu.y, window.innerHeight - 150) }} onClick={(e) => e.stopPropagation()}>
           <div className="ctxh">{(() => { const r = rooms.find((x) => x.id === rmenu.id); return r ? roomName(r) : '' })()}</div>
           <button role="menuitem" onClick={() => { toggleRoomPref('pin', rmenu.id); setRmenu(null) }}>{pins.has(rmenu.id) ? '고정 풀기' : '맨 위에 고정'}</button>
+          {(() => {
+            const r = rooms.find((x) => x.id === rmenu.id)
+            const ids = r && r.type !== 'dm' ? (members[r.id] || []).map((m) => m.user_id).filter((id) => id !== me.id && isPerson(profiles[id])) : []
+            return ids.length > 0 && <button role="menuitem" onClick={() => { onCall(ids, roomName(r)); setRmenu(null) }}>전원 부르기 ({ids.length}명)</button>
+          })()}
           <button role="menuitem" onClick={() => { toggleRoomPref('mute', rmenu.id); setRmenu(null) }}>{mutes.has(rmenu.id) ? '알림 켜기' : '알림 끄기'}</button>
           {onPopout && <button role="menuitem" onClick={() => { onPopout(rmenu.id); setRmenu(null) }}>따로 띄우기</button>}
         </div>

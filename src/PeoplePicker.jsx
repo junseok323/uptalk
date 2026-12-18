@@ -1,3 +1,4 @@
+import { isPerson } from './config.js'
 import { useState } from 'react'
 import { DEPTS } from './config.js'
 import Avatar from './Avatar.jsx'
@@ -6,7 +7,7 @@ import Avatar from './Avatar.jsx'
 export default function PeoplePicker({ profiles, exclude = [], value, onChange, multiple = true }) {
   const [q, setQ] = useState('')
   const people = Object.values(profiles)
-    .filter((p) => !exclude.includes(p.id))
+    .filter((p) => isPerson(p) && !exclude.includes(p.id))
     .filter((p) => !q || p.name.includes(q.trim()))
     .sort((a, b) => a.name.localeCompare(b.name, 'ko'))
   const toggle = (id) => {

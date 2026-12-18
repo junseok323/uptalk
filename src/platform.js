@@ -264,3 +264,12 @@ if (isIOS && typeof window !== 'undefined' && window.visualViewport) {
   vv.addEventListener('scroll', fit)
   fit()
 }
+
+// 현장 사진을 폰 갤러리에 저장 (안드로이드 앱 native 12 이상). 결과 { ok, error }
+const QmPhoto = isAndroid ? registerPlugin('QmPhoto') : null
+export async function saveToGallery(file, album, name) {
+  if (!QmPhoto) return { ok: false, error: isIOS ? '아이폰은 아직 갤러리 저장을 못 해요' : '앱에서만 돼요' }
+  if ((await nativeLevel()) < 12) return { ok: false, error: '앱을 새 버전으로 업데이트해야 갤러리에 저장돼요' }
+  const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(file) })
+  return QmPhoto.save({ data, album, name, mime: file.type || 'image/jpeg' }).catch((e) => ({ ok: false, error: e?.message || String(e) }))
+}

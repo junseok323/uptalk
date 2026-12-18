@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react'
-import { isNative, openUrl, openNavApp } from '../platform.js'
+import { isNative, isIOSApp, openUrl, openNavApp } from '../platform.js'
 import { MEAS_URL } from '../TopBar.jsx'
 import { getLocation } from './media.js'
 import { GuardSheet } from './person.jsx'
 import { IcGauge, IcNav, IcHome, IcOffice, IcMates } from './icons.jsx'
 import { today, ds, addDays } from '../util.js'
 import { supabase } from '../supabase.js'
+import { isPerson } from '../config.js'
 
 // 캘린더 위 바로가기 줄: 계측프로그램 · 현장가기 · 복귀하기
 // 길안내는 폰에 깔린 내비 앱으로 넘긴다 (T맵, 카카오맵, 네이버지도, 구글지도). 고른 앱은 qm-nav 에 저장
@@ -27,6 +28,8 @@ export function navUrl(app, dest) {
   if (app === 'tmap') return has ? `tmap://route?goalname=${enc(name || '도착')}&goalx=${lng}&goaly=${lat}` : `tmap://search?name=${enc(name)}`
   if (app === 'kakao') return has ? `kakaomap://route?ep=${lat},${lng}&by=CAR` : `kakaomap://search?q=${enc(name)}`
   if (app === 'naver') return has ? `nmap://navigation?dlat=${lat}&dlng=${lng}&dname=${enc(name || '도착')}&appname=${APP}` : `nmap://search?query=${enc(name)}&appname=${APP}`
+  // 아이폰에는 google.navigation: 주소가 없어서 웹 주소로 (구글지도 앱이 있으면 앱이 열린다)
+  if (isIOSApp) return `https://www.google.com/maps/dir/?api=1&destination=${has ? `${lat},${lng}` : enc(name)}&travelmode=driving&dir_action=navigate`
   return `google.navigation:q=${has ? `${lat},${lng}` : enc(name)}`
 }
 
@@ -53,7 +56,7 @@ export const openNav = (mode) => window.dispatchEvent(new CustomEvent('qm-nav', 
 
 const isWide = () => window.matchMedia('(min-width: 700px)').matches
 async function openDest(app, url, fallback) {
-  if (!isNative || /^https?:/.test(url) && !isNative) return openUrl(url), true
+  if (!isNative) return openUrl(url), true // 웹: 새 창. 앱(안드로이드·아이폰): 내비 앱으로 넘긴다
   // 펼친 폴드(넓은 화면)는 화면 분할 옆 창으로
   const ok = await openNavApp(url, isWide())
   if (!ok && fallback) await openNavApp(fallback, isWide())
@@ -168,7 +171,7 @@ function NavInner({ mode, events, me, profiles, onClose }) {
   const recent = load('qm-nav-recent', [])
   const upc = upcoming(events)
   const myHome = homeOf(profiles[me?.id])
-  const others = Object.values(profiles).filter((p) => p.id !== me?.id && p.name).sort((a, b) => (homeOf(a) ? 0 : 1) - (homeOf(b) ? 0 : 1) || (a.name || '').localeCompare(b.name || '', 'ko'))
+  const others = Object.values(profiles).filter((p) => p.id !== me?.id && isPerson(p)).sort((a, b) => (homeOf(a) ? 0 : 1) - (homeOf(b) ? 0 : 1) || (a.name || '').localeCompare(b.name || '', 'ko'))
   const start = (dest) => { go(app, dest, mode); onClose() }
   const home = (p) => { const h = homeOf(p); return { ...h, name: h.lat != null ? `${p.name} 집` : h.name } }
   const backTo = (dest) => { go(app, dest, 'back', riders.map((id) => home(profiles[id])), riders); onClose() }

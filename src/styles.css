@@ -892,3 +892,64 @@ dialog.taskask::backdrop{background:#000a;backdrop-filter:blur(2px)}
 .topbar a.tb-meas{text-decoration:none;color:var(--acc);font-weight:600}
 .topbar a.tb-meas:hover{color:var(--acc);filter:brightness(1.1)}
 .topbar a{-webkit-app-region:no-drag}
+/* 흐르는 줄의 전체 공지: 빨간 표시, 누르면 공지방 */
+.tipbar>b.nt{background:#d93025;color:#fff}
+.tipwin.link{cursor:pointer}
+/* 사진 묶음 격자 (PC·폰 공용) */
+.gal{display:grid;grid-template-columns:repeat(var(--gc,3),1fr);gap:3px;width:min(300px,68vw);border-radius:12px;overflow:hidden}
+.gal .gi{position:relative;padding:0;border:0;background:var(--hov);aspect-ratio:1;overflow:hidden;cursor:zoom-in;display:block;border-radius:0}
+.gal .gi img{width:100%;height:100%;object-fit:cover;display:block;border:0;border-radius:0;max-width:none;max-height:none}
+.gal .gi .more{position:absolute;inset:0;display:grid;place-items:center;background:#0008;color:#fff;font-size:20px;font-weight:700}
+/* 흐르는 글은 줄의 1/3 지점에서 시작해 처음부터 바로 읽힌다 (오른쪽 끝에서 시작하면 한동안 비어 보였다) */
+.tipwin span{padding-left:35%}
+.tipbar.nt+.tipbar.tip{border-top:0}
+.fold .fn{margin-left:6px;font-size:10.5px;min-width:16px;height:16px;line-height:16px;padding:0 5px;border-radius:8px;background:var(--acc,#3b82f6);color:#fff;text-transform:none;letter-spacing:0}
+.gh .fold{display:flex;align-items:center;gap:4px;color:inherit;font:inherit;padding:0}
+/* 내 업무 관리 · 큐엠 발주 현황 · 업체 */
+.navic{width:20px;text-align:center;font-size:14px;flex:none}
+.pagebody{flex:1;min-height:0;overflow:auto;padding:14px 20px 24px}
+.tbook .ta,.obook .ta,.vrow .ta{border:1px solid var(--line);color:var(--ink);background:var(--card)}
+.tbook .ta.pri,.obook .ta.pri{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}
+.ta.bad{background:#e5534b;color:#fff;border-color:#e5534b}
+.tbook .seg,.obook .seg{width:max-content;margin-bottom:12px}
+.tblist{display:flex;flex-direction:column;gap:8px;max-width:820px}
+.bk{border:1px solid var(--line);border-radius:var(--r2);padding:10px 12px;background:var(--card);display:flex;flex-direction:column;gap:3px}
+.bk .bt{font-weight:600}
+.bk small{color:var(--mute)}
+.bk small.late{color:#d93025}
+.bk .rej{color:#d93025}
+.bk.done .bt{color:var(--mute)}
+.bk .urg{font-style:normal;background:#d93025;color:#fff;font-size:11px;padding:1px 6px;border-radius:6px;margin-right:6px}
+.months{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.months button{border:1px solid var(--line);border-radius:14px;padding:3px 12px;font-size:13px;background:var(--card);color:var(--ink)}
+.months button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.months small{opacity:.7}
+.tmon h3,.ogrp h3{font-size:15px;margin:14px 0 6px;display:flex;align-items:baseline;gap:8px}
+.tmon h3 small,.ogrp h3 small{font-weight:400;color:var(--mute);font-size:12.5px}
+.tmon{display:flex;flex-direction:column;gap:8px}
+.obar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px}
+.obar .seg{margin:0}
+.osel{width:auto;max-width:180px;padding:5px 8px;font-size:13.5px}
+.ochk{display:flex;align-items:center;gap:4px;font-size:13.5px;color:var(--mute)}
+.osp{flex:1}
+.olist{max-width:900px}
+.osite{margin:0 0 10px 6px;display:flex;flex-direction:column;gap:6px}
+.osite h4{margin:4px 0 0;font-size:13.5px;color:var(--mute);font-weight:600}
+.oitem{border:1px solid var(--line);border-left:4px solid var(--line);border-radius:var(--r2);padding:8px 12px;background:var(--card);display:flex;flex-direction:column;gap:3px}
+.oitem.mine{border-left-color:var(--acc)}
+.oitem.late{border-left-color:#d93025}
+.oitem.done{opacity:.8}
+.oitem .oc{white-space:pre-wrap;font-weight:500}
+.oitem small{color:var(--mute)}
+.oitem b.bad{color:#d93025}
+.odone{display:flex;flex-direction:column;gap:2px;margin-bottom:8px}
+.odone .ov{font-size:12.5px;color:var(--mute)}
+.vadd{display:flex;gap:6px}.vadd .f{flex:1}
+.vlist{display:flex;flex-direction:column;gap:4px;max-height:46vh;overflow:auto}
+.vrow{display:flex;align-items:center;gap:6px;padding:6px 4px;border-bottom:1px solid var(--line)}
+.vrow .vn{flex:1;min-width:0}.vrow .vn small{color:var(--mute)}
+.vrow .f{flex:1}
+.vsel-add{display:flex;gap:6px;align-items:center}.vsel-add .f{flex:1}
+.e .evd{font-size:10.5px;font-weight:700;margin-right:3px;opacity:.85}
+.e .evd::after{content:'·';margin-left:3px}
+small.evv{color:var(--acc-ink,var(--acc))}

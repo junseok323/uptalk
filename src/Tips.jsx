@@ -1,5 +1,6 @@
-// 화면 위쪽에 '프로그램 꿀팁'이 한 줄씩 흘러간다. × 를 누르면 7일 동안 숨김
-import { useLayoutEffect, useRef, useState } from 'react'
+// 화면 위쪽에 '프로그램 꿀팁'이 한 줄씩 흘러간다. × 를 누르면 앱을 다시 켤 때까지 숨김 (더보기 › 꿀팁 다시 보기로 바로 켤 수 있다)
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { parseNotice } from './Notice.jsx'
 
 export const MOBILE_TIPS = [
   '대화방에서 프로필을 길게 누르면 바로 전화를 걸 수 있어요~',
@@ -25,28 +26,92 @@ export const PC_TIPS = [
 ]
 
 const KEY = 'qm-tips-hide'
-export default function TipTicker({ tips }) {
-  const [i, setI] = useState(() => Math.floor(Math.random() * tips.length))
-  const [hide, setHide] = useState(() => Date.now() < +(localStorage.getItem(KEY) || 0))
-  // 화면 폭과 글 길이에 맞춰 늘 같은 느린 속도(초당 40px)로 흐른다. 마우스를 올리면 멈춘다
+try { localStorage.removeItem(KEY) } catch {} // 예전 7일 숨김은 지운다
+let hidden = false // 이번 실행에서만 숨김
+export const showTips = () => { hidden = false; window.dispatchEvent(new Event('qm-tips-show')) }
+// 전체 공지도 같은 줄에 흐른다: 최근 14일 안의 공지(최신 5개)를 꿀팁 사이사이에 끼운다
+export function recentNotices(rooms, msgs, onOpen) {
+  const since = Date.now() - 14 * 864e5
+  const out = []
+  for (const r of rooms || []) {
+    if (r.type !== 'notice') continue
+    for (const m of msgs?.[r.id] || []) {
+      if (new Date(m.created_at).getTime() < since) continue
+      const n = parseNotice(m)
+      out.push({ id: m.id, at: m.created_at, text: (n.important ? '[중요] ' : '') + (m.body?.trim() ? n.title + (n.body ? ` · ${n.body.replace(/\s+/g, ' ').slice(0, 80)}` : '') : m.file_type?.startsWith('image/') ? '📷 사진 공지가 올라왔어요 · 눌러서 보기' : m.file_name ? `📎 ${m.file_name}` : '새 공지가 올라왔어요'), onClick: () => onOpen?.(r.id) })
+    }
+  }
+  return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5)
+}
+
+// 오늘의 꿀팁: 저장소의 tips/tips.json을 매일 아침 새로 바꾼다 (앱 재배포 없이). 못 받으면 위의 기본 꿀팁
+const TIPS_URL = 'https://raw.githubusercontent.com/junseok323/uptalk/main/tips/tips.json'
+const DKEY = 'qm-tips-daily'
+let daily = (() => { try { return JSON.parse(localStorage.getItem(DKEY)) } catch { return null } })()
+let fetching = null
+function useDailyTips(which, fallback) {
+  const [d, setD] = useState(daily)
+  useEffect(() => {
+    if (daily && Date.now() - (daily.fetched || 0) < 3 * 36e5) return
+    fetching ??= fetch(TIPS_URL, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+      if (!j || !Array.isArray(j.mobile) || !Array.isArray(j.pc)) return
+      daily = { ...j, fetched: Date.now() }
+      try { localStorage.setItem(DKEY, JSON.stringify(daily)) } catch {}
+    }).catch(() => {}).finally(() => { fetching = null })
+    fetching.then(() => setD(daily))
+  }, [])
+  const list = d?.[which]?.filter((x) => typeof x === 'string' && x.trim())
+  return list?.length ? list : fallback
+}
+
+// 꿀팁 줄과 공지 줄을 따로 (공지가 있을 때만 공지 줄이 하나 더 생긴다)
+export default function TipTicker({ tips: fallback, which, notices = [] }) {
+  const tips = useDailyTips(which, fallback)
+  return (
+    <>
+      {notices.length > 0 && <Ticker kind="nt" label="공지" items={notices} />}
+      <Ticker kind="tip" label="꿀팁" items={tips.map((text) => ({ text }))} />
+    </>
+  )
+}
+
+const posOf = {} // 줄마다 흐르는 순번 (화면을 오가며 다시 그려져도 이어서)
+const hideOf = {} // 줄마다 이번 실행에서 숨김
+const heldOf = {} // 눌러서 본 줄: 돌아오면 5초 멈췄다가 다시 흐른다
+function Ticker({ kind, label, items }) {
+  const [i, setRaw] = useState(() => (posOf[kind] ??= kind === 'nt' ? 0 : Math.floor(Math.random() * Math.max(1, items.length))))
+  const setI = (f) => setRaw((x) => (posOf[kind] = f(x)))
+  const [hide, setHide] = useState(() => (kind === 'tip' ? hidden : !!hideOf[kind]))
+  useEffect(() => { if (kind !== 'tip') return; const on = () => setHide(false); window.addEventListener('qm-tips-show', on); return () => window.removeEventListener('qm-tips-show', on) }, [kind])
+  // 글 길이에 맞춰 늘 같은 느린 속도(초당 40px)로 흐른다. 마우스를 올리면 멈춘다
   const win = useRef(null)
   const [dur, setDur] = useState(20)
-  const t = tips.length ? tips[i % tips.length] : ''
+  const [held, setHeld] = useState(() => !!heldOf[kind])
+  const [round, setRound] = useState(0)
+  useEffect(() => {
+    if (!held) return
+    // 앱이 화면에 다시 보일 때부터 5초를 센다
+    let t
+    const start = () => { clearTimeout(t); if (!document.hidden) t = setTimeout(() => { heldOf[kind] = false; setHeld(false) }, 5000) }
+    start()
+    document.addEventListener('visibilitychange', start)
+    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', start) }
+  }, [held, kind])
+  const open = it_ => () => { heldOf[kind] = true; setRound((r) => r + 1); setHeld(true); it_.onClick() }
+  const it = items.length ? items[i % items.length] : null
+  const t = it?.text || ''
   useLayoutEffect(() => {
-    const w = win.current
-    if (!w) return
-    const span = w.firstChild
-    const dist = (span?.scrollWidth || 0) + 0 // padding-left(창 폭) + 글 폭
-    setDur(Math.max(14, dist / 40))
+    const span = win.current?.firstChild
+    if (span) setDur(Math.max(10, span.scrollWidth / 40))
   }, [i, t, hide])
-  if (hide || !tips.length) return null
+  if (hide || !it) return null
   return (
-    <div className="tipbar" role="note">
-      <b>꿀팁</b>
-      <div className="tipwin" ref={win}>
-        <span key={i} style={{ animationDuration: `${dur}s` }} onAnimationEnd={() => setI((x) => x + 1)}>{t}</span>
+    <div className={`tipbar ${kind}`} role="note">
+      <b className={kind === 'nt' ? 'nt' : ''}>{label}</b>
+      <div className={`tipwin ${it.onClick ? 'link' : ''}`} ref={win} onClick={it.onClick && open(it)}>
+        <span key={i + ':' + t + ':' + round} style={{ animationDuration: `${dur}s`, animationPlayState: held ? 'paused' : undefined }} onAnimationEnd={() => setI((x) => x + 1)}>{t}</span>
       </div>
-      <button type="button" aria-label="꿀팁 숨기기" onClick={() => { localStorage.setItem(KEY, String(Date.now() + 7 * 86400e3)); setHide(true) }}>×</button>
+      <button type="button" aria-label={`${label} 줄 숨기기`} onClick={() => { if (kind === 'tip') hidden = true; else hideOf[kind] = true; setHide(true) }}>×</button>
     </div>
   )
 }
