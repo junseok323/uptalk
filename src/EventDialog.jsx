@@ -1,5 +1,6 @@
 import TimePicker from './TimePicker.jsx'
 import { useState } from 'react'
+import { VendorSelect } from './Biz.jsx'
 import { Modal } from './Dialogs.jsx'
 import PeoplePicker from './PeoplePicker.jsx'
 import { COLORS, today } from './util.js'
@@ -37,7 +38,7 @@ export function draftFromText(text, base = new Date()) {
 }
 
 // 일정 등록·수정. cats 가 null 이면 서버에 분류 표가 아직 없는 상태 → 기본 색 목록을 쓴다
-export function EventDialog({ me, ev, draft, date, endDate, cats, rooms, roomId, roomName, profiles, onClose, onSave, onNewCat }) {
+export function EventDialog({ me, ev, draft, date, endDate, cats, rooms, roomId, roomName, profiles, onClose, onSave, onNewCat, biz, onVendors }) {
   const base = ev || {}
   const dr = (!ev && draft) || {}
   const [f, setF] = useState({
@@ -51,7 +52,8 @@ export function EventDialog({ me, ev, draft, date, endDate, cats, rooms, roomId,
     end_time: base.end_time || (dr.time ? `${String(Math.min(23, +dr.time.slice(0, 2) + 1)).padStart(2, '0')}${dr.time.slice(2)}` : '11:00'),
     location: base.location || '',
     memo: base.memo || dr.memo || '',
-    attendees: base.attendees || []
+    attendees: base.attendees || [],
+    vendor_id: base.vendor_id || null
   })
   const [share, setShare] = useState(ev ? '' : roomId || '')
   const [more, setMore] = useState(!!(base.attendees?.length || base.location))
@@ -70,6 +72,7 @@ export function EventDialog({ me, ev, draft, date, endDate, cats, rooms, roomId,
       end_time: f.allDay ? null : f.end_time || null, location: f.location.trim() || null,
       attendees: f.attendees, room_id: share || base.room_id || null
     })
+    if (biz?.ready) out.vendor_id = f.vendor_id || null
     onSave(out, share || null)
   }
 
@@ -102,6 +105,7 @@ export function EventDialog({ me, ev, draft, date, endDate, cats, rooms, roomId,
           {!f.allDay && <label>시간<TimePicker id="ev-end-time" value={f.end_time} onChange={set('end_time')} /></label>}
         </div>
       )}
+      {biz?.ready && <VendorSelect biz={biz} id="ev-vendor" value={f.vendor_id} onChange={(v) => setF((x) => ({ ...x, vendor_id: v }))} onManage={onVendors} />}
       {cats && <label>장소<input id="ev-loc" className="f" value={f.location} onChange={set('location')} placeholder="현장 주소, 회의실 등" /></label>}
       <label>메모<textarea id="ev-memo" className="f" rows={2} value={f.memo} onChange={set('memo')} placeholder="준비물, 장비, 연락처 등" /></label>
       {cats && (more ? <>

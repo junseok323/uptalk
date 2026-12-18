@@ -1,3 +1,4 @@
+import { vendorOf } from './biz.js'
 // 채팅 화면이 넓을 때 오른쪽에 붙는 작은 캘린더 (창이 좁으면 CSS 로 숨긴다)
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { WD, addDays, ds, fmt, pd, today } from './util.js'
@@ -64,7 +65,7 @@ export default function MiniCal({ me, events, cats, sel, setSel, onAdd, onOpen, 
   const Row = ({ e, today: td }) => (
     <button type="button" className={`mcev ${td && hot(e) ? 'hot' : ''}`} title={td && hot(e) ? '내가 관련된 오늘 일정' : undefined} onClick={() => onOpen(e.date)}>
       <i style={{ background: colorOf(e) }} />
-      <span>{e.title}<small>{e.time ? e.time.slice(0, 5) : '종일'}{e.location ? ` · ${e.location}` : ''}</small></span>
+      <span>{e.title}<small>{e.time ? e.time.slice(0, 5) : '종일'}{vendorOf(e.vendor_id) ? ` · ${vendorOf(e.vendor_id)}` : ''}{e.location ? ` · ${e.location}` : ''}</small></span>
     </button>
   )
   return (

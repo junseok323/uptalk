@@ -29,6 +29,9 @@ import { flushSched } from './sched.js'
 import { useEventReminders } from './reminders.js'
 import { useDuties, useDutyAlarms } from './duty.js'
 import DutyDialog from './DutyDialog.jsx'
+import { useBiz } from './biz.js'
+import { VendorDialog, OrderForm, OrderBook } from './Biz.jsx'
+import TaskBook from './TaskBook.jsx'
 
 export default function App() {
   const [session, setSession] = useState(undefined)
@@ -574,6 +577,7 @@ function Workspace({ me }) {
   const [alarms, dismissAlarm] = useTaskAlarms(me, tasks, profiles)
   useEventReminders(events, me.id) // 일정 하루 전·3시간 전 알림 (관련자 모두)
   const [duties, loadDuties] = useDuties(me.id) // 커피·재활용 등 당번
+  const biz = useBiz(me.id, fail) // 업체(공용)·큐엠 발주 현황
   useDutyAlarms(duties, me.id) // 당번인 날 9시·13시·17시 "치워 주세요" 알림
   // 구글 캘린더에서 가져온 일정 (읽기 전용)을 캘린더 화면에만 겹쳐 보인다
   const gcal = useGcal(me)
@@ -603,7 +607,9 @@ function Workspace({ me }) {
       {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} draft={dialog.draft} date={dialog.date} endDate={dialog.endDate} cats={cats} profiles={profiles}
         rooms={rooms.filter((r) => r.type !== 'notice' || isManager)} roomId={view === 'chat' ? roomId : null} roomName={roomName}
         onClose={close} onSave={(ev, share) => (dialog.ev ? updateEvent(dialog.ev.id, ev) : addEvent(ev, share))}
-        onNewCat={() => setDialog({ type: 'cat', back: dialog })} />}
+        onNewCat={() => setDialog({ type: 'cat', back: dialog })} biz={biz} />}
+      {dialog?.type === 'vendors' && <VendorDialog me={me} isManager={isManager} biz={biz} onClose={() => setDialog(dialog.back || null)} />}
+      {dialog?.type === 'order2' && <OrderForm me={me} profiles={profiles} biz={biz} order={dialog.order} onClose={close} />}
       {dialog?.type === 'cat' && <CategoryDialog cat={dialog.cat} onClose={() => setDialog(dialog.back || null)}
         onSave={(c) => saveCat(dialog.cat?.id, c)}
         onDelete={dialog.cat ? () => { delCat(dialog.cat.id); setDialog(null) } : null} />}
@@ -632,7 +638,7 @@ function Workspace({ me }) {
           calSel={calSel} setCalSel={setCalSel} dialog={dialog} setDialog={setDialog} error={error} setError={setError}
           isManager={isManager} isAdmin={isAdmin} canPost={canPost} canManage={canManage} memberCount={memberCount} roomMembers={roomMembers}
           panel={panel} setPanel={setPanel} panelProps={panelProps} online={online} onlineDev={onlineDev} cats={cats}
-          calEvents={calEvents} feeds={gcal.feeds} duties={duties}
+          calEvents={calEvents} feeds={gcal.feeds} duties={duties} biz={biz}
           reactions={reactions}
           noticeBoard={(r, back) => (
             <NoticeBoard key={r.id} me={me} room={r} title={roomName(r)} msgs={msgs[r.id]} profiles={profiles}
@@ -690,7 +696,9 @@ function Workspace({ me }) {
         {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} draft={dialog.draft} date={dialog.date} endDate={dialog.endDate} cats={cats} profiles={profiles}
           rooms={rooms.filter((r) => r.type !== 'notice' || isManager)} roomId={roomId} roomName={roomName}
           onClose={close} onSave={(ev, share) => (dialog.ev ? updateEvent(dialog.ev.id, ev) : addEvent(ev, share))}
-          onNewCat={() => setDialog({ type: 'cat', back: dialog })} />}
+          onNewCat={() => setDialog({ type: 'cat', back: dialog })} biz={biz} />}
+      {dialog?.type === 'vendors' && <VendorDialog me={me} isManager={isManager} biz={biz} onClose={() => setDialog(dialog.back || null)} />}
+      {dialog?.type === 'order2' && <OrderForm me={me} profiles={profiles} biz={biz} order={dialog.order} onClose={close} />}
         {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
       </div>
     )
@@ -715,7 +723,7 @@ function Workspace({ me }) {
         onNewRoom={(type) => setDialog({ type: 'room', roomType: type })}
         onNewDm={() => setDialog({ type: 'dm' })}
         onAddTask={() => setDialog({ type: 'task' })}
-        onTask={taskAction} onDelTask={delTask} onEditTask={(t) => setDialog({ type: 'task', task: t })} lastFrom={lastFrom} onOrder={() => setDialog({ type: 'order' })}
+        onTask={taskAction} onDelTask={delTask} onEditTask={(t) => setDialog({ type: 'task', task: t })} lastFrom={lastFrom} onOrder={() => setDialog({ type: biz.ready ? 'order2' : 'order' })} bizReady={biz.ready} myOrders={biz.orders.filter((o) => !o.done_at && o.assignee === me.id).length}
         online={online} onlineDev={onlineDev} onDmWith={openDm} onProfile={() => setDialog({ type: 'profile' })}
         onAssign={(uid) => setDialog({ type: 'task', assignee: uid })}
         onCall={(uid, group) => setDialog({ type: 'call', to: uid, group })}
@@ -752,6 +760,30 @@ function Workspace({ me }) {
               <button className="btn" onClick={() => setDialog({ type: 'room', roomType: 'project' })}>프로젝트·현장방 만들기</button>
             </div>
           </div>
+        )}
+        {view === 'tasks' && (
+          <>
+            <header>
+              <button className="menu" aria-label="메뉴 열기" onClick={() => setMenuOpen(true)}>
+                <svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="2" /></svg>
+              </button>
+              <div><h1>내 업무 관리</h1><p>진행 중인 업무와 달별 완료 기록</p></div>
+              <button className="btn sp" onClick={() => setDialog({ type: 'task', assignee: me.id })}>업무 추가</button>
+            </header>
+            <div className="pagebody"><TaskBook me={me} tasks={tasks} profiles={profiles} onTask={taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={delTask} /></div>
+          </>
+        )}
+        {view === 'orders' && (
+          <>
+            <header>
+              <button className="menu" aria-label="메뉴 열기" onClick={() => setMenuOpen(true)}>
+                <svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="2" /></svg>
+              </button>
+              <div><h1>큐엠 발주 현황</h1><p>진행 중 {biz.orders.filter((o) => !o.done_at).length}건 · 업체 {biz.vendors.length}곳</p></div>
+            </header>
+            <div className="pagebody"><OrderBook me={me} profiles={profiles} biz={biz} isManager={isManager}
+              onNew={() => setDialog({ type: 'order2' })} onEdit={(o) => setDialog({ type: 'order2', order: o })} onVendors={() => setDialog({ type: 'vendors' })} /></div>
+          </>
         )}
         {view === 'cal' && (
           <>

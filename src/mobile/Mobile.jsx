@@ -24,6 +24,9 @@ import mark from '../qm-mark.png'
 import { REQUEST_ROOM } from '../TopBar.jsx'
 import { shrinkImage, getLocation, locBody, parseLoc, startRecording } from './media.js'
 import { ShareSheet } from './share.jsx'
+import { vendorOf } from '../biz.js'
+import { OrderBook } from '../Biz.jsx'
+import TaskBook from '../TaskBook.jsx'
 import TipTicker, { MOBILE_TIPS, showTips, recentNotices } from '../Tips.jsx'
 import { HIDE } from '../Chat.jsx'
 import { QuickBar, NavSheet, NAV_APPS, navAppName, TripLog } from './nav.jsx'
@@ -245,18 +248,26 @@ export default function Mobile(p) {
     // 펼친 폴드: 왼쪽 목록, 오른쪽 대화방
     screen = (
       <div className="msplit">
-        <div className="mleft"><RoomList {...p} last={last} onOpen={openRoom} only={only} setOnly={setOnly} onDm={async (id) => { await p.actions.openDm(id); setTab('chat'); setInRoom(true) }} active={inRoom ? roomId : null} /></div>
+        <div className="mleft"><RoomList {...p} onOrders={() => setTab('orders')} last={last} onOpen={openRoom} only={only} setOnly={setOnly} onDm={async (id) => { await p.actions.openDm(id); setTab('chat'); setInRoom(true) }} active={inRoom ? roomId : null} /></div>
         <div className="mright">{inRoom && roomScreen ? <div className="mroom" key={room.id}>{roomScreen}</div> : <div className="mcalside"><Cal {...p} events={p.calEvents || p.events} /></div>}</div>
       </div>
     )
   } else if (tab === 'chat' && inRoom && roomScreen) {
     screen = roomScreen
   } else if (tab === 'chat') {
-    screen = <RoomList {...p} quick last={last} onOpen={openRoom} only={only} setOnly={setOnly} onDm={async (id) => { await p.actions.openDm(id); setTab('chat'); setInRoom(true) }} />
+    screen = <RoomList {...p} onOrders={() => setTab('orders')} quick last={last} onOpen={openRoom} only={only} setOnly={setOnly} onDm={async (id) => { await p.actions.openDm(id); setTab('chat'); setInRoom(true) }} />
   } else if (tab === 'cal') {
     screen = <Cal {...p} events={p.calEvents || p.events} />
   } else if (tab === 'tasks') {
-    screen = <Tasks {...p} />
+    screen = <Tasks {...p} onOrders={() => setTab('orders')} />
+  } else if (tab === 'orders') {
+    screen = (
+      <>
+        <Top title="큐엠 발주 현황" onBack={() => setTab('chat')} />
+        <div className="scroll"><OrderBook me={me} profiles={p.profiles} biz={p.biz} isManager={p.isManager}
+          onNew={() => setDialog({ type: 'order2' })} onEdit={(o) => setDialog({ type: 'order2', order: o })} onVendors={() => setDialog({ type: 'vendors' })} /></div>
+      </>
+    )
   } else {
     screen = <More {...p} setTab={setTab} update={update} theme={theme} toggleTheme={toggleTheme} onDm={async (id) => { await p.actions.openDm(id); setTab('chat'); setInRoom(true) }} />
   }
@@ -340,7 +351,7 @@ function RoomIcon({ r, me, members, profiles, online }) {
 
 const GROUPS = [['notice', '공지'], ['team', '팀'], ['room', '채팅방'], ['dm', '1:1 대화']]
 
-function RoomList({ me, msgs, rooms: allRooms, members, unread, profiles, last, roomName, onOpen, setDialog, isManager, online, active, only, setOnly, onDm, quick }) {
+function RoomList({ me, msgs, rooms: allRooms, members, unread, profiles, last, roomName, onOpen, setDialog, isManager, online, active, only, setOnly, onDm, quick, biz, onOrders }) {
   const { pin, mute, togglePin, toggleMute } = useRoomPrefs()
   const [opt, setOpt] = useState(null) // 길게 누른 방
   const press = useRef(null)
@@ -365,6 +376,20 @@ function RoomList({ me, msgs, rooms: allRooms, members, unread, profiles, last, 
       </div>
       <div className="scroll">
         {!rooms.length && <p className="empty pad">{only ? '안 읽은 대화가 없어요.' : '채팅방이 없어요. 오른쪽 위 +로 만들어 보세요.'}</p>}
+        {biz?.ready && onOrders && !only && (() => {
+          const open = biz.orders.filter((o) => !o.done_at)
+          const mineN = open.filter((o) => o.assignee === me.id).length
+          return (
+            <section>
+              <h2 className="gh"><span>큐엠 발주 현황</span></h2>
+              <button className="row-room" onClick={onOrders}>
+                <span className="rav ord" aria-hidden>📦</span>
+                <span className="rt"><b>큐엠 발주 현황</b><small>{open.length ? `진행 중 ${open.length}건${mineN ? ` · 내 담당 ${mineN}건` : ''}` : '업체 - 현장 - 발주내용을 정리해요'}</small></span>
+                <span className="rm">{mineN > 0 && <i>{mineN}</i>}</span>
+              </button>
+            </section>
+          )
+        })()}
         {GROUPS.map(([g, label]) => {
           const all = rooms.filter((r) => groupOf(r) === g)
           const folded = folds.has(g)
@@ -952,6 +977,7 @@ function Cal({ events, cats, feeds, profiles, me, isManager, calSel, setCalSel, 
                     {e.end_date && e.end_date > e.date ? `${fmt(e.date)} ~ ${fmt(e.end_date)} · ` : ''}
                     {e.time ? `${e.time}${e.end_time ? ' ~ ' + e.end_time : ''}` : '종일'}{c ? ` · ${c.name}` : ''}
                   </small>
+                  {vendorOf(e.vendor_id) && <small className="evv">🏢 업체 {vendorOf(e.vendor_id)}</small>}
                   {e.location && <small>장소 {e.location}</small>}
                   {e.memo && <small>{e.memo}</small>}
                   {(e.attendees || []).length > 0 && <div className="att">{e.attendees.map((u) => profiles[u] && <Avatar key={u} p={profiles[u]} small />)}</div>}
@@ -968,57 +994,17 @@ function Cal({ events, cats, feeds, profiles, me, isManager, calSel, setCalSel, 
   )
 }
 
-function Tasks({ me, tasks, profiles, actions, setDialog }) {
-  const [seg, setSeg] = useState('mine')
+function Tasks({ me, tasks, profiles, actions, setDialog, biz, onOrders }) {
   const [pick, setPick] = useState(null) // + 를 누르면 먼저 담당자 고르기 (검색어)
   const [, tick] = useState(0)
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 60000); return () => clearInterval(t) }, [])
-  const at = (t) => parseTask(t).dueAt?.getTime() ?? Infinity
-  const sort = (a, b) => a.done - b.done || at(a) - at(b)
-  const mine = tasks.filter((t) => t.assignee === me.id).sort(sort)
-  const given = tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id).sort(sort)
-  const list = seg === 'mine' ? mine : given
   return (
     <>
       <Top title="업무">
-        <button className="ib txt" aria-label="발주 넣기" onClick={() => setDialog({ type: 'order' })}>발주</button>
+        <button className="ib txt" aria-label="발주" onClick={() => (biz?.ready ? onOrders() : setDialog({ type: 'order' }))}>발주</button>
       </Top>
-      <div className="seg" role="tablist">
-        <button role="tab" aria-selected={seg === 'mine'} className={seg === 'mine' ? 'on' : ''} onClick={() => setSeg('mine')}>내 업무 {mine.filter((t) => !t.done).length}</button>
-        <button role="tab" aria-selected={seg === 'given'} className={seg === 'given' ? 'on' : ''} onClick={() => setSeg('given')}>내가 지시한 업무 {given.filter((t) => !t.done).length}</button>
-      </div>
       <div className="scroll">
-        {!list.length && <p className="empty pad">{seg === 'mine' ? '맡은 업무가 없어요' : '지시한 업무가 없어요'}</p>}
-        {list.map((t) => {
-          const pt = parseTask(t)
-          const lv = urgency(t)
-          const who = seg === 'mine' ? (t.created_by !== me.id ? `${profiles[t.created_by]?.name ?? ''} 지시` : '') : `담당 ${profiles[t.assignee]?.name ?? ''}`
-          return (
-            <div key={t.id} className={`mtask ${t.done ? 'done' : ''} ${lv || ''}`}>
-              <span>
-                {pt.urgent && !t.done && <em className="urg">긴급</em>}{pt.title}
-                {pt.memo && <small className="desc">{pt.memo}</small>}
-                <small className={lv ? 'late' : ''}>
-                  {pt.status === 'rejected' ? <b className="rej">{seg === 'mine' ? '거절함' : '거절'}{pt.rejectReason ? `: ${pt.rejectReason}` : ''} · </b> : pt.status === 'wait' ? '수락 대기 · ' : pt.status === 'done' ? (pt.checked ? '확인됨 · ' : '완료 · ') : pt.rework ? '보완 요청 · ' : ''}
-                  {[who, dueLabel(t)].filter(Boolean).join(' · ')}
-                </small>
-                <span className="tacts">
-                  {seg === 'mine' && pt.status === 'wait' && <button className="ta pri" onClick={() => actions.taskAction('accept', t)}>수락</button>}
-                  {seg === 'mine' && pt.status === 'rejected' && <button className="ta" onClick={() => actions.taskAction('accept', t)}>다시 수락</button>}
-                  {seg === 'given' && pt.status === 'rejected' && <button className="ta pri" onClick={() => actions.taskAction('reassign', t)}>다시 지시</button>}
-                  {seg === 'mine' && pt.status === 'doing' && <button className="ta pri" onClick={() => actions.taskAction('done', t)}>완료</button>}
-                  {seg === 'mine' && pt.status === 'done' && <button className="ta" onClick={() => actions.taskAction('undo', t)}>되돌리기</button>}
-                  {t.created_by === me.id && !t.done && <button className="ta" onClick={() => setDialog({ type: 'task', task: t })}>수정</button>}
-                  {seg === 'given' && pt.status === 'done' && !pt.checked && <>
-                    <button className="ta pri" onClick={() => actions.taskAction('check', t)}>확인</button>
-                    <button className="ta" onClick={() => actions.taskAction('rework', t)}>보완 요청</button>
-                  </>}
-                </span>
-              </span>
-              <button className="x" aria-label="업무 삭제" onClick={() => actions.delTask(t.id)}>×</button>
-            </div>
-          )
-        })}
+        <TaskBook mobile me={me} tasks={tasks} profiles={profiles} onTask={actions.taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={actions.delTask} />
       </div>
       <button className="fab" aria-label="업무 추가" onClick={() => setPick('')}><PlusIcon /></button>
       {pick != null && (

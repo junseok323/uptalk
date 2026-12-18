@@ -1,3 +1,4 @@
+import { vendorOf } from './biz.js'
 import { useEffect, useMemo, useState } from 'react'
 import { WD, addDays, ds, fmt, pd, today } from './util.js'
 import Avatar from './Avatar.jsx'
@@ -122,8 +123,8 @@ export default function Calendar({ me, events, cats, feeds, onGcal, profiles, is
                   const multi = e.end_date && e.end_date > e.date
                   return (
                     <button key={e.id + k} className={`e ${e.time && !multi ? 'timed' : 'bar'}`} style={{ '--c': colorOf(e) }}
-                      onClick={(x) => { x.stopPropagation(); setSel(k); onEdit(e) }} title={`${e.title}${e.location ? ' · ' + e.location : ''}`}>
-                      {e.time && !multi && <i />}{e.time && !multi ? `${e.time} ` : ''}{e.title}
+                      onClick={(x) => { x.stopPropagation(); setSel(k); onEdit(e) }} title={`${vendorOf(e.vendor_id) ? '[' + vendorOf(e.vendor_id) + '] ' : ''}${e.title}${e.location ? ' · ' + e.location : ''}`}>
+                      {e.time && !multi && <i />}{e.time && !multi ? `${e.time} ` : ''}{vendorOf(e.vendor_id) && <span className="evd">{vendorOf(e.vendor_id)}</span>}{e.title}
                     </button>
                   )
                 })}
@@ -149,6 +150,7 @@ export default function Calendar({ me, events, cats, feeds, onGcal, profiles, is
                   {e.time ? `${e.time}${e.end_time ? ' ~ ' + e.end_time : ''}` : '종일'}
                   {c ? ` · ${c.name}` : ''}
                 </small>
+                {vendorOf(e.vendor_id) && <small className="evv">🏢 업체 {vendorOf(e.vendor_id)}</small>}
                 {e.location && <small>장소 {e.location}</small>}
                 {e.memo && <small>{e.memo}</small>}
                 {(e.attendees || []).length > 0 && (
