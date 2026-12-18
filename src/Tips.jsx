@@ -98,11 +98,11 @@ function Ticker({ kind, label, items }) {
   const open = (it) => () => { heldOf[kind] = true; setHeld(true); it.onClick() }
   const seq = items.length ? [...items.slice(start % items.length), ...items.slice(0, start % items.length)] : []
   const sig = seq.map((x) => x.text).join('\u0001')
-  // 늘 같은 느린 속도(초당 45px). 같은 줄을 두 번 이어 붙여 절반만큼 움직이면 이음매 없이 돈다
+  // 공지는 초당 55px, 꿀팁은 초당 32px. 두 줄이 따로 흐르게 속도를 다르게 둔다. 같은 줄을 두 번 이어 붙여 절반만큼 움직이면 이음매 없이 돈다
   useLayoutEffect(() => {
     const el = train.current
-    if (el) setDur(Math.max(12, el.scrollWidth / 2 / 45))
-  }, [sig, hide])
+    if (el) setDur(Math.max(12, el.scrollWidth / 2 / (kind === 'nt' ? 55 : 32)))
+  }, [sig, hide, kind])
   if (hide || !seq.length) return null
   const row = (copy) => seq.map((it, k) => (
     <em key={copy + ':' + k} className={it.onClick ? 'link' : ''} onClick={it.onClick ? open(it) : undefined} aria-hidden={copy ? true : undefined}>{it.text}</em>
