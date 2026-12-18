@@ -995,3 +995,12 @@ small.evv{color:var(--acc-ink,var(--acc))}
 .catwarn{color:#e5534b;font-weight:700;white-space:nowrap}
 .catadd{display:grid;gap:6px;border-top:1px solid var(--line);padding-top:10px}
 .sw.used{opacity:.35}
+/* PC 2분할 */
+.split{display:flex;flex:1;min-height:0;overflow:hidden}
+.split .pane{display:flex;flex-direction:column;min-width:0;min-height:0}
+.split .pane.grow{flex:1}
+.splitbar{flex:none;width:6px;cursor:col-resize;background:var(--line);opacity:.6;transition:background .15s}
+.splitbar:hover,body.splitting .splitbar{background:var(--acc);opacity:1}
+body.splitting{cursor:col-resize;user-select:none}
+body.splitting iframe{pointer-events:none}
+.hacts .ib.on{color:var(--acc)}

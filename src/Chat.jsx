@@ -122,7 +122,7 @@ function Body({ text, names, myName }) {
   })
 }
 
-export default function Chat({ me, room, title, msgs, profiles, events, members, memberCount, canPost, canManage, reactions, onMenu, onPanel, onSend, onEdit, onDelete, onPin, onReact, onEvent, onOpenEvent, onNudge, onPopout, isManager }) {
+export default function Chat({ me, room, title, msgs, profiles, events, members, memberCount, canPost, canManage, reactions, onMenu, onPanel, onSend, onEdit, onDelete, onPin, onReact, onEvent, onOpenEvent, onNudge, onPopout, isManager, onSplit, split }) {
   const [text, setText] = useState('')
   const [q, setQ] = useState('')
   const [searching, setSearching] = useState(false)
@@ -266,6 +266,9 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
             : <button className="ib" aria-label="대화 검색" title="대화 검색" onClick={() => setSearching(true)}><SearchIcon /></button>}
           {onPopout && <button className="ib" onClick={onPopout} aria-label="새 창으로 열기" title="이 방을 따로 띄우기 (방 이름 더블클릭도 돼요)">
             <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M11 3h6v6M17 3l-7 7M14 12v5H3V6h5" /></svg>
+          </button>}
+          {onSplit && <button className={`ib ${split ? 'on' : ''}`} onClick={onSplit} aria-label="화면 2분할" title={split ? '2분할 끄기' : '2분할: 왼쪽에 전체 채팅방을 함께 띄워요'}>
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5" /><path d="M9 3.5v13" /></svg>
           </button>}
           <button className="ib wide" onClick={onPanel} aria-label="멤버와 방 설정" title="멤버와 방 설정"><UsersIcon /><span>{memberCount}</span></button>
         </div>
