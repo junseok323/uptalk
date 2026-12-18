@@ -129,7 +129,7 @@ function createTray() {
 const SHELL_API = 2
 // 프로그램(electron/ 폴더) 자체를 바꿀 때만 올린다. 이 숫자가 올라간 릴리스만 설치 파일로 업데이트하고,
 // 나머지는 화면만 바꿔서 창이 닫히지 않는다.
-const SHELL_BUILD = 15
+const SHELL_BUILD = 16
 const UI_BASE = 'https://github.com/junseok323/uptalk/releases/latest/download/'
 const uiDir = () => path.join(app.getPath('userData'), 'ui')
 const newer = (a, b) => {
@@ -459,6 +459,30 @@ function openPhotos({ items, index } = {}) {
   w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
 }
 ipcMain.handle('photo:open', (_e, o) => openPhotos(o || {}))
+
+// 현장 사진 받기: 회사 저장소(Supabase)의 파일을 이 PC의 폴더에 바로 저장한다 (같은 이름이 있으면 _1, _2 …)
+const FILE_HOST = 'https://tscojyhbyrzmnyvbpmyi.supabase.co/'
+ipcMain.handle('file:save', async (_e, o) => {
+  try {
+    const { dir, name, url } = o || {}
+    if (!dir || !path.isAbsolute(String(dir))) return { ok: false, error: '저장할 폴더가 올바르지 않아요' }
+    if (!String(url || '').startsWith(FILE_HOST)) return { ok: false, error: '회사 저장소 파일만 받을 수 있어요' }
+    const safe = String(name || 'photo').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/^\.+/, '').slice(0, 180) || 'photo'
+    fs.mkdirSync(dir, { recursive: true })
+    const ext = path.extname(safe), base = safe.slice(0, safe.length - ext.length)
+    let target = path.join(dir, safe)
+    for (let i = 1; fs.existsSync(target); i++) target = path.join(dir, `${base}_${i}${ext}`)
+    const buf = await getBuf(url)
+    if (!buf || !buf.length) return { ok: false, error: '파일을 받지 못했어요' }
+    fs.writeFileSync(target, buf, { flag: 'wx' })
+    return { ok: true, path: target }
+  } catch (err) { return { ok: false, error: String(err?.message || err) } }
+})
+ipcMain.handle('folder:pick', async (_e, defaultPath) => {
+  const { dialog } = require('electron')
+  const r = await dialog.showOpenDialog(win, { title: '사진을 저장할 폴더 고르기', defaultPath: defaultPath || undefined, properties: ['openDirectory', 'createDirectory'] })
+  return r.canceled ? null : r.filePaths[0] || null
+})
 
 ipcMain.handle('win:popout', (_e, roomId) => openPopout(String(roomId || '')))
 // 알림을 눌렀을 때: 따로 띄운 창이 있으면 그 창을, 없으면 메인 창에서 방을 연다
