@@ -196,7 +196,7 @@
 .bub.mine .bc{background:var(--acc);color:var(--on-acc);border-radius:var(--r) 0 var(--r) var(--r)}
 .bub.cont .bc{border-radius:var(--r)}
 .bc p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15.5px;line-height:1.45}
-.bc:has(>.mimg:only-child){padding:0;background:none!important;border:0!important;box-shadow:none!important}
+.bc:has(>.mimg:only-child),.bc:has(>.gal:only-child){padding:0;background:none!important;border:0!important;box-shadow:none!important}
 .bc a{color:inherit;text-decoration:underline}
 .mention{font-weight:700;color:var(--acc-ink)}
 .bub.mine .mention{color:inherit;text-decoration:underline}
