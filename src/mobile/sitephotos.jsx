@@ -1,6 +1,6 @@
 // 업무 탭 맨 위: [재하시험 사진] [계측기기 사진]. 찍으면 갤러리 저장 + 서버로 보내고, PC 폴더에 들어갔는지까지 보여 준다
 import { useEffect, useRef, useState } from 'react'
-import { PHOTO_KINDS, sendSitePhoto, photoName, useMyPhotos } from '../photos.js'
+import { PHOTO_KINDS, sendSitePhoto, photoName, useMyPhotos, OWN, photoOwn } from '../photos.js'
 import { saveToGallery } from '../platform.js'
 import { CameraIcon } from '../Icons.jsx'
 
@@ -9,6 +9,8 @@ export default function SitePhotos({ me, profiles }) {
   const [queue, setQueue] = useState([]) // 이번에 찍은 것: {id, kind, file, at, src, state:'up'|'fail'|'sent', error, gallery, row}
   const [rows, reload, ready] = useMyPhotos(me, true)
   const [open, setOpen] = useState(false)
+  const [own, setOwn] = useState(false) // 개별 저장(내 PC로) 켜짐?
+  useEffect(() => { photoOwn().then(setOwn) }, [])
   const input = useRef(null)
   const kindRef = useRef('load')
   const who = profiles?.[me.id]?.name || ''
@@ -47,7 +49,7 @@ export default function SitePhotos({ me, profiles }) {
     if (it?.state === 'fail') return <span className="sp-st bad">못 보냈어요</span>
     if (r?.saved_at) return <span className="sp-st ok">PC 폴더에 저장됨 ✓</span>
     if (r?.error) return <span className="sp-st bad">PC 저장 실패: {r.error}</span>
-    return <span className="sp-st wait">서버 도착 · PC 저장 기다리는 중</span>
+    return <span className="sp-st wait">서버 도착 · {r?.saved_path === OWN ? '내 PC' : '회사 PC'} 저장 기다리는 중</span>
   }
   return (
     <div className="sitephotos">
@@ -57,6 +59,7 @@ export default function SitePhotos({ me, profiles }) {
           <button key={k} className={`sp-btn ${k}`} disabled={ready === false} onClick={() => take(k)}><CameraIcon />{v.label}</button>
         ))}
       </div>
+      {ready !== false && <p className="sp-note">{own ? '개별 저장: 내 PC 큐엠톡으로 들어가요' : '찍은 사진은 회사 PC 폴더로 들어가요'}</p>}
       {ready === false && <p className="sp-note bad">서버 준비(SQL 실행)가 끝나면 쓸 수 있어요.</p>}
       {fails.length > 0 && (
         <div className="sp-alert" role="alert">
