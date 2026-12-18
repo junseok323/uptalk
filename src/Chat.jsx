@@ -1,3 +1,4 @@
+import { useLang, useMsgTranslation } from './translate.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Avatar from './Avatar.jsx'
 import { CalIcon, SendIcon, UsersIcon, SearchIcon, PinIcon, TrashIcon, MegaIcon, HashIcon, ClipIcon, SmileIcon, ReplyIcon, EditIcon, CopyIcon } from './Icons.jsx'
@@ -123,6 +124,13 @@ function Body({ text, names, myName }) {
 }
 
 // 내가 보낸 글의 전송 상태: 보내는 중 / 전송 실패 [다시 보내기] [지우기]
+// 번역 한 줄: 내 언어가 중국어면 한국어 글 아래에 중국어, 한국어면 중국어 글 아래에 한국어
+export function MsgTr({ text }) {
+  const lang = useLang()
+  const v = useMsgTranslation(text, lang)
+  return v ? <p className="mtr" data-notr>{v}</p> : null
+}
+
 export function SendState({ m, actions }) {
   if (m._pending) return <span className="sendst">보내는 중…</span>
   if (!m._failed) return null
@@ -368,7 +376,7 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
                         <span className="pin">📍</span><span><b>위치 공유</b><small>카카오맵에서 열기</small></span>
                       </a>
                     ) : poll ? <Poll poll={poll} mid={m.id} rx={rx} me={me} profiles={profiles} onReact={onReact} />
-                      : m.body && <p><Body text={m.body} names={names} myName={myName} /></p>}
+                      : m.body && <><p data-notr><Body text={m.body} names={names} myName={myName} /></p><MsgTr text={m.body} /></>}
                     {group ? <Gallery items={group} onOpen={(x) => setLb(photos.findIndex((y) => y.id === x.id))} />
                       : isImg && <button type="button" className="img" onClick={() => setLb(photos.findIndex((x) => x.id === m.id))} title="크게 보기"><Thumb url={m.file_url} alt={m.file_name} /></button>}
                     {m.file_url && m.file_type?.startsWith('audio/') && <div className="voice"><span>음성 메시지</span><audio controls preload="metadata" src={m.file_url} /></div>}

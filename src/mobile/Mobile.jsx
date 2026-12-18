@@ -1,7 +1,7 @@
 // 휴대폰 화면 (안드로이드 앱, 폰 브라우저). 데이터와 쓰기 함수는 App.jsx 의 Workspace 에서 받는다.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { supabase } from '../supabase.js'
-import { SendState } from '../Chat.jsx'
+import { SendState, MsgTr } from '../Chat.jsx'
 import Avatar from '../Avatar.jsx'
 import RoomPanel from '../RoomPanel.jsx'
 import { CalIcon, ChatIcon, SendIcon, SearchIcon, UsersIcon, PinIcon, MegaIcon, UserIcon, SunIcon, MoonIcon, ClipIcon, SmileIcon, ReplyIcon } from '../Icons.jsx'
@@ -10,6 +10,7 @@ import { galleries } from '../gallery.js'
 import Gallery from '../Gallery.jsx'
 import { Thumb, FullPhoto } from '../Photo.jsx'
 import { swipeHandlers } from '../Media.jsx'
+import { TodayBoard } from '../Today.jsx'
 import { teamOf } from '../Dialogs.jsx'
 import { DevTag } from '../Sidebar.jsx'
 import { parseTask, urgency, dueLabel } from '../taskmeta.js'
@@ -729,7 +730,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
                         <PollCard m={m} poll={parsePoll(m.body)} me={me} reactions={reactions} profiles={profiles} onReact={actions.react} />
                       ) : m.body && (parseLoc(m.body) ? (
                         <button className="mloc" onClick={() => openUrl(parseLoc(m.body).url)}><span className="pin"><IcPlace /></span><span><b>위치 공유</b><small>눌러서 지도 보기</small></span></button>
-                      ) : <p><Body text={m.body} names={names} myName={myName} /></p>)}
+                      ) : <><p data-notr><Body text={m.body} names={names} myName={myName} /></p><MsgTr text={m.body} /></>)}
                       {m.file_url && m.file_type?.startsWith('audio/') && <audio className="maud" controls preload="none" src={m.file_url} />}
                       {group ? <Gallery items={group} onOpen={setViewer} className="mgal" />
                         : isImg && <button className="mimg" onClick={() => setViewer(m)}><Thumb url={m.file_url} alt={m.file_name} /></button>}
@@ -983,6 +984,7 @@ function Cal({ events, cats, feeds, profiles, me, isManager, calSel, setCalSel, 
             )
           })}
         </div>
+        <div className="mtoday"><TodayBoard compact events={events} cats={cats} profiles={profiles} date={S} /></div>
         <div className="dayl">
           <h3 className={dayKind(S)}>{fmt(S)}{S === T ? ' · 오늘' : ''}{holidayOf(S) ? ` · ${holidayOf(S)}` : ''}</h3>
           {list.length ? list.map((e) => {
@@ -1027,7 +1029,7 @@ function Tasks({ me, tasks, profiles, actions, setDialog, biz, onOrders, tl }) {
       </Top>
       <div className="scroll">
         <SitePhotos me={me} profiles={profiles} />
-        <TaskBook mobile me={me} tasks={tasks} profiles={profiles} onTask={actions.taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={actions.delTask} tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })} />
+        <TaskBook mobile onWeekly={() => setDialog({ type: 'weekly' })} me={me} tasks={tasks} profiles={profiles} onTask={actions.taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={actions.delTask} tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })} />
       </div>
       <button className="fab" aria-label="업무 추가" onClick={() => setPick('')}><PlusIcon /></button>
       {pick != null && (

@@ -484,3 +484,5 @@ html.kb-open .mob{--sb:0px}
 .mviewer .vnav.r{right:6px}
 .mviewer .vcount{font-style:normal;color:#999;margin-left:6px}
 .mviewer,.mviewer .vimg:not(.z){touch-action:pan-y pinch-zoom}
+.mtoday{padding:10px 12px 0}
+.mtoday .todayb{margin:0}

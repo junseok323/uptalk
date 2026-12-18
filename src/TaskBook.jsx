@@ -15,7 +15,7 @@ export const openOf = (tasks, me) => ({
   given: tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id && (!t.done || !parseTask(t).checked)).sort(sortOpen)
 })
 
-export default function TaskBook({ me, tasks, profiles, onTask, onEdit, onDel, seg: seg0 = 'mine', mobile, tl, onLog }) {
+export default function TaskBook({ me, tasks, profiles, onTask, onEdit, onDel, seg: seg0 = 'mine', mobile, tl, onLog, onWeekly }) {
   const [seg, setSeg] = useState(seg0)
   const [mon, setMon] = useState(null)
   const { mine, given } = openOf(tasks, me)
@@ -61,6 +61,7 @@ export default function TaskBook({ me, tasks, profiles, onTask, onEdit, onDel, s
         <button role="tab" aria-selected={seg === 'mine'} className={seg === 'mine' ? 'on' : ''} onClick={() => setSeg('mine')}>내 업무 {mine.length}</button>
         <button role="tab" aria-selected={seg === 'given'} className={seg === 'given' ? 'on' : ''} onClick={() => setSeg('given')}>지시한 업무 {given.length}</button>
         <button role="tab" aria-selected={seg === 'done'} className={seg === 'done' ? 'on' : ''} onClick={() => setSeg('done')}>완료 기록</button>
+        {onWeekly && <button className="wkbtn" onClick={onWeekly} title="지난주 업무 완료율·기한 지난 업무·출장 횟수">주간 리포트</button>}
       </div>
       <div className="tblist">
         {seg === 'mine' && (mine.length ? mine.map((t) => row(t, 'mine')) : <p className="empty pad">진행 중인 내 업무가 없어요</p>)}

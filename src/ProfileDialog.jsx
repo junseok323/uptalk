@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useLang, setMyLang, apiKey } from './translate.js'
+import { useEffect, useState } from 'react'
 import { uploadAvatar, removeAvatar } from './avatar.js'
 import { Modal } from './Dialogs.jsx'
 import Avatar from './Avatar.jsx'
@@ -68,6 +69,7 @@ export default function ProfileDialog({ me, profile, isAdmin, onClose, onSaved }
         </div>
       </label>
       {phoneMsg && <p className="muted small" style={{ margin: 0 }}>{phoneMsg}</p>}
+      <LangPick />
     </Modal>
   )
 }
@@ -91,5 +93,22 @@ export function PhoneAsk({ me, onClose, onSaved }) {
       {msg && <p className="note">{msg}</p>}
       <button type="button" className="link" onClick={later}>나중에 할게요</button>
     </Modal>
+  )
+}
+
+// 화면 언어 (한국어 / 中文). 중국어로 바꾸면 화면 글자와 채팅이 자동 번역된다
+function LangPick() {
+  const lang = useLang()
+  const [hasKey, setHasKey] = useState(null)
+  useEffect(() => { apiKey().then((k) => setHasKey(!!k)) }, [])
+  return (
+    <div className="langpick" data-notr>
+      <span>화면 언어 · 语言</span>
+      <div className="seg2">
+        <button type="button" className={lang === 'ko' ? 'on' : ''} onClick={() => setMyLang('ko')}>한국어</button>
+        <button type="button" className={lang === 'zh' ? 'on' : ''} onClick={() => setMyLang('zh')}>中文</button>
+      </div>
+      {hasKey === false && <small className="muted">번역 키가 아직 없어요. 관리자가 [가입자 관리]에서 넣으면 번역이 켜져요.</small>}
+    </div>
   )
 }
