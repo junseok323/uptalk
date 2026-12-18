@@ -15,6 +15,15 @@ const stamp = (d) => `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())
 export const photoName = (kind, who, d = new Date(), ext = 'jpg') =>
   `${PHOTO_KINDS[kind].short}_${stamp(d)}${who ? '_' + who.replace(/[\\/:*?"<>|\s]/g, '') : ''}.${ext}`
 
+// 개별 저장: 직원이 자기 PC에서 켜 두면 그 사람이 찍은 사진은 회사 PC가 아니라 자기 PC로 간다.
+// 설정은 로그인 계정(user_metadata.photo_own)에 두고, 올릴 때 saved_path 에 OWN 표시를 붙인다 (표 바꾸기 없음)
+export const OWN = '@own'
+export async function photoOwn() {
+  const r = await supabase.auth.getUser().catch(() => null)
+  return !!r?.data?.user?.user_metadata?.photo_own
+}
+export const setPhotoOwn = (on) => supabase.auth.updateUser({ data: { photo_own: !!on } })
+
 // 올리기: 성공하면 site_photos 한 줄을 돌려주고, 실패하면 throw
 export async function sendSitePhoto(kind, file, me, who, at = new Date()) {
   const ext = (file.name?.split('.').pop() || 'jpg').replace(/[^A-Za-z0-9]/g, '').toLowerCase() || 'jpg'
@@ -23,7 +32,8 @@ export async function sendSitePhoto(kind, file, me, who, at = new Date()) {
   const up = await bucket.upload(key, file, { contentType: file.type || 'image/jpeg' })
   if (up.error) throw up.error
   const url = bucket.getPublicUrl(key).data.publicUrl
-  const r = await supabase.from('site_photos').insert({ kind, url, file_name: photoName(kind, who, at, ext), shot_at: at.toISOString(), taken_by: me.id }).select().single()
+  const own = await photoOwn()
+  const r = await supabase.from('site_photos').insert({ kind, url, file_name: photoName(kind, who, at, ext), shot_at: at.toISOString(), taken_by: me.id, ...(own ? { saved_path: OWN } : {}) }).select().single()
   if (r.error) throw r.error
   return r.data
 }
@@ -53,18 +63,28 @@ const RKEY = 'qm-photo-recv'
 export const recvConf = () => { try { return JSON.parse(localStorage.getItem(RKEY)) || null } catch { return null } }
 export const setRecvConf = (c) => { localStorage.setItem(RKEY, JSON.stringify(c)); window.dispatchEvent(new Event('qm-photo-recv')) }
 export const canReceive = () => !!desktop?.saveFile
+// 받기 방식: all = 회사 PC(개별 저장 아닌 모든 직원 사진), own = 개별 저장(내가 찍은 사진만), off
+export const recvMode = (c) => (c?.on ? 'all' : c?.own ? 'own' : 'off')
+// 아직 안 받은 사진 중 이 PC가 맡을 것
+export const pendingQuery = (q, mode, uid) => {
+  q = q.is('saved_at', null)
+  return mode === 'own' ? q.eq('taken_by', uid).eq('saved_path', OWN) : q.or(`saved_path.is.null,saved_path.neq.${OWN}`)
+}
 
 export function usePhotoReceiver(me, notify) {
   const [conf, setConf] = useState(recvConf)
   const busy = useRef(false)
   useEffect(() => { const h = () => setConf(recvConf()); window.addEventListener('qm-photo-recv', h); return () => window.removeEventListener('qm-photo-recv', h) }, [])
   const run = useCallback(async () => {
-    if (!conf?.on || !canReceive() || busy.current) return
+    const mode = recvMode(conf)
+    if (mode === 'off' || !canReceive() || busy.current) return
     busy.current = true
     try {
-      const r = await supabase.from('site_photos').select('*').is('saved_at', null).order('shot_at').limit(50)
+      const r = await pendingQuery(supabase.from('site_photos').select('*'), mode, me.id).order('shot_at').limit(50)
       for (const p of r.data || []) {
-        const dir = `${conf.dirs?.[p.kind] || PHOTO_KINDS[p.kind].dir}\\${dayFolder(new Date(p.shot_at))}`
+        const base = conf.dirs?.[p.kind] || (mode === 'all' ? PHOTO_KINDS[p.kind].dir : '')
+        if (!base) continue
+        const dir = `${base}\\${dayFolder(new Date(p.shot_at))}`
         const res = await desktop.saveFile({ dir, name: p.file_name, url: p.url }).catch((e) => ({ ok: false, error: e?.message || String(e) }))
         if (res?.ok) await supabase.from('site_photos').update({ saved_at: new Date().toISOString(), saved_path: res.path || dir + '\\' + p.file_name, error: null }).eq('id', p.id)
         else {
@@ -73,9 +93,9 @@ export function usePhotoReceiver(me, notify) {
         }
       }
     } finally { busy.current = false }
-  }, [conf])
+  }, [conf, me.id])
   useEffect(() => {
-    if (!conf?.on || !canReceive()) return
+    if (recvMode(conf) === 'off' || !canReceive()) return
     run()
     const c = supabase.channel('qm-photo-recv').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'site_photos' }, run).subscribe()
     const t = setInterval(run, 5 * 60000)
