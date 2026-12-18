@@ -27,6 +27,7 @@ import { ShareSheet } from './share.jsx'
 import { vendorOf } from '../biz.js'
 import { OrderBook } from '../Biz.jsx'
 import TaskBook from '../TaskBook.jsx'
+import SitePhotos from './sitephotos.jsx'
 import TipTicker, { MOBILE_TIPS, showTips, recentNotices } from '../Tips.jsx'
 import { HIDE } from '../Chat.jsx'
 import { QuickBar, NavSheet, NAV_APPS, navAppName, TripLog } from './nav.jsx'
@@ -1004,6 +1005,7 @@ function Tasks({ me, tasks, profiles, actions, setDialog, biz, onOrders }) {
         <button className="ib txt" aria-label="발주" onClick={() => (biz?.ready ? onOrders() : setDialog({ type: 'order' }))}>발주</button>
       </Top>
       <div className="scroll">
+        <SitePhotos me={me} profiles={profiles} />
         <TaskBook mobile me={me} tasks={tasks} profiles={profiles} onTask={actions.taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={actions.delTask} />
       </div>
       <button className="fab" aria-label="업무 추가" onClick={() => setPick('')}><PlusIcon /></button>
