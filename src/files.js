@@ -25,8 +25,12 @@ async function makeThumb(file) {
 
 // 채팅 파일·사진 올리기 (PC·휴대폰 공용). messages 에 넣을 file_* 값을 돌려준다
 export async function uploadFile(file, userId) {
-  const safe = file.name.replace(/[\\/:*?"<>|#%]/g, '_').slice(-120)
-  const name = `${Date.now()}-${safe}`
+  // 저장소 주소에는 한글 등 영문이 아닌 글자를 쓸 수 없다 (견적서.xlsx 같은 파일이 'Invalid key' 로 실패했다).
+  // 주소에는 영문·숫자만 남기고, 원래 이름은 file_name 으로 메시지에 그대로 저장한다
+  const dot = file.name.lastIndexOf('.')
+  const ext = dot > 0 ? file.name.slice(dot + 1).replace(/[^A-Za-z0-9]/g, '').slice(0, 10).toLowerCase() : ''
+  const base = (dot > 0 ? file.name.slice(0, dot) : file.name).replace(/[^A-Za-z0-9._-]/g, '_').replace(/_+/g, '_').replace(/^[_.]+|[_.]+$/g, '').slice(-60)
+  const name = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}${base ? '-' + base : ''}${ext ? '.' + ext : ''}`
   const bucket = supabase.storage.from('files')
   const thumb = await makeThumb(file)
   const path = thumb ? `${userId}/p/${name}` : `${userId}/${name}`
