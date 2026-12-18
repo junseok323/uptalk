@@ -118,9 +118,20 @@ function Workspace({ me }) {
     setAdmins(new Set((data || []).map((x) => x.user_id)))
   }, [])
   const loadRooms = useCallback(async () => {
+    // 방 참여자는 1:1 방이 늘면 1000줄을 넘는다. 서버는 한 번에 1000줄만 주므로 나눠서 모두 받는다
+    // (안 그러면 뒤쪽 팀방의 참여자가 빠져서 [전원 부르기]가 사라진다)
+    const allMembers = async () => {
+      const out = []
+      for (let from = 0; ; from += 1000) {
+        const q = await supabase.from('room_members').select('room_id,user_id,role,last_read_at').order('room_id').order('user_id').range(from, from + 999)
+        if (q.error) return { error: q.error }
+        out.push(...q.data)
+        if (q.data.length < 1000) return { data: out }
+      }
+    }
     const [r, m] = await Promise.all([
       supabase.from('rooms').select('*').order('created_at'),
-      supabase.from('room_members').select('room_id,user_id,role,last_read_at')
+      allMembers()
     ])
     fail(r.error || m.error)
     if (m.data) {
