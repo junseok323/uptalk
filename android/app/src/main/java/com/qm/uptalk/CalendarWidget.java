@@ -220,6 +220,9 @@ public class CalendarWidget extends AppWidgetProvider {
 
         v.setTextViewText(R.id.w_title, (now.get(Calendar.MONTH) + 1) + "월 " + now.get(Calendar.DAY_OF_MONTH) + "일 (" + WD[now.get(Calendar.DAY_OF_WEEK) - 1] + ")");
         v.setOnClickPendingIntent(R.id.w_head, open(ctx, "cal/" + today, 1));
+        // 글자가 없는 빈 곳을 눌러도 캘린더로
+        v.setOnClickPendingIntent(R.id.w_root, open(ctx, "cal/" + today, 1));
+        v.setOnClickPendingIntent(R.id.w_rows, open(ctx, "cal/" + today, 1));
         v.setOnClickPendingIntent(R.id.w_add, open(ctx, "add/" + today, 2));
         v.removeAllViews(R.id.w_rows);
         drawWeather(ctx, v);
