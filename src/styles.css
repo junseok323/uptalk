@@ -984,3 +984,14 @@ small.evv{color:var(--acc-ink,var(--acc))}
 .tl-row .tl-note{flex:1;white-space:pre-wrap;word-break:break-all}
 .tl-row .x{margin-left:auto}
 .recvlog{display:grid;gap:3px;max-height:180px;overflow:auto;border-top:1px solid var(--line);padding-top:6px;word-break:break-all}
+/* 업무 분류 관리 */
+.catdup{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,#e5534b 14%,transparent);font-size:13px}
+.catlist{display:grid;gap:8px;max-height:46vh;overflow:auto}
+.catrow{display:grid;gap:6px}
+.catline{display:flex;align-items:center;gap:8px}
+.catline .f{flex:1;min-width:0}
+.catdot{width:28px;height:28px;flex:none;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}
+.catdot:disabled{cursor:default;opacity:.7}
+.catwarn{color:#e5534b;font-weight:700;white-space:nowrap}
+.catadd{display:grid;gap:6px;border-top:1px solid var(--line);padding-top:10px}
+.sw.used{opacity:.35}

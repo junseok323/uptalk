@@ -927,12 +927,12 @@ function Cal({ events, cats, feeds, profiles, me, isManager, calSel, setCalSel, 
         {cats?.map((c) => (
           <button key={c.id} className={hidden.has(c.id) ? 'off' : ''} style={{ '--c': c.color }}
             onClick={() => toggle(c.id)}
-            onTouchStart={() => { if (c.created_by === me.id || isManager) press.current = setTimeout(() => { navigator.vibrate?.(15); setDialog({ type: 'cat', cat: c }) }, 500) }}
+            onTouchStart={() => { if (c.created_by === me.id || isManager) press.current = setTimeout(() => { navigator.vibrate?.(15); setDialog({ type: 'cats' }) }, 500) }}
             onTouchEnd={() => clearTimeout(press.current)} onTouchMove={() => clearTimeout(press.current)}>
             <i />{c.name}
           </button>
         ))}
-        {cats && <button className="add" onClick={() => setDialog({ type: 'cat' })}>+ 분류</button>}
+        {cats && <button className="add" onClick={() => setDialog({ type: 'cats' })}>분류 관리</button>}
         {feeds?.map((f) => (
           <button key={f.id} className={hidden.has('gcal:' + f.id) ? 'off' : ''} style={{ '--c': f.color }} onClick={() => toggle('gcal:' + f.id)}
             onTouchStart={() => { if (f.created_by === me.id) press.current = setTimeout(() => { navigator.vibrate?.(15); setDialog({ type: 'gcal' }) }, 500) }}
