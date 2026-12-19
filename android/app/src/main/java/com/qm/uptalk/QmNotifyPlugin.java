@@ -11,7 +11,6 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.media.AudioAttributes;
-import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
 import androidx.core.app.NotificationCompat;
@@ -40,8 +39,11 @@ import java.util.Map;
 @CapacitorPlugin(name = "QmNotify")
 public class QmNotifyPlugin extends Plugin {
 
-    static final String CHANNEL = "qm_msg";
-    static final String TASK_CHANNEL = "qm_task";
+    // 채널 소리는 만든 뒤 못 바꿔서, 큐엠 목소리 알림음으로 바꾸며 새 채널을 만든다 (예전 qm_msg, qm_task 는 지운다)
+    static final String CHANNEL = "qm_msg_voice";
+    static final String TASK_CHANNEL = "qm_task_voice";
+    static final String[] OLD_CHANNELS = { "qm_msg", "qm_task" };
+    static final String PREFS = "qm_notify";
     static final int MSG_COLOR = 0xFFE53935;  // 메시지 알림: 빨강
     static final int TASK_COLOR = 0xFF1E9E4A; // 업무·일정 알림: 초록
     static final String GROUP = "qm_msgs";
@@ -50,6 +52,8 @@ public class QmNotifyPlugin extends Plugin {
     // 방ID -> 아직 안 본 메시지들
     static final Map<String, List<NotificationCompat.MessagingStyle.Message>> history = new HashMap<>();
     static final Map<String, String> titles = new HashMap<>();
+    // 이미 띄운 메시지 (앱 안 실시간 연결과 서버 푸시가 같은 메시지를 두 번 띄우지 않게)
+    static final java.util.LinkedHashSet<String> shown = new java.util.LinkedHashSet<>();
 
     @Override
     public void load() {
@@ -60,6 +64,7 @@ public class QmNotifyPlugin extends Plugin {
     static void ensureChannel(Context ctx) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
+        for (String old : OLD_CHANNELS) if (nm.getNotificationChannel(old) != null) nm.deleteNotificationChannel(old);
         if (nm.getNotificationChannel(TASK_CHANNEL) == null) {
             NotificationChannel t = new NotificationChannel(TASK_CHANNEL, "업무·일정 알림", NotificationManager.IMPORTANCE_HIGH);
             t.setDescription("업무 지시, 마감 임박·지남, 일정 알림");
@@ -68,6 +73,7 @@ public class QmNotifyPlugin extends Plugin {
             t.enableLights(true);
             t.setLightColor(TASK_COLOR);
             t.setLockscreenVisibility(NotificationCompat.VISIBILITY_PRIVATE);
+            t.setSound(soundUri(ctx), new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build());
             nm.createNotificationChannel(t);
         }
         if (nm.getNotificationChannel(CHANNEL) != null) return;
@@ -78,9 +84,14 @@ public class QmNotifyPlugin extends Plugin {
         ch.enableLights(true);
         ch.setLightColor(0xFFFFC000);
         ch.setLockscreenVisibility(NotificationCompat.VISIBILITY_PRIVATE);
-        ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+        ch.setSound(soundUri(ctx),
             new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT).build());
         nm.createNotificationChannel(ch);
+    }
+
+    /** 큐엠 목소리 알림음 (res/raw/qm_baby.ogg) */
+    static Uri soundUri(Context ctx) {
+        return Uri.parse("android.resource://" + ctx.getPackageName() + "/" + R.raw.qm_baby);
     }
 
     static int idOf(String key) {
@@ -116,16 +127,48 @@ public class QmNotifyPlugin extends Plugin {
 
     @PluginMethod
     public void show(PluginCall call) {
-        Context ctx = getContext();
+        Map<String, String> d = new HashMap<>();
+        for (String k : new String[] { "msgId", "roomId", "view", "title", "body", "sender", "text", "initial", "color", "ink" }) {
+            String v = call.getString(k, null);
+            if (v != null) d.put(k, v);
+        }
+        post(getContext(), d);
+        call.resolve();
+    }
+
+    static String get(Map<String, String> d, String k, String def) {
+        String v = d.get(k);
+        return v == null ? def : v;
+    }
+
+    /** 이 메시지를 처음 보면 true (같은 메시지를 두 번 알리지 않게) */
+    static synchronized boolean firstTime(String msgId) {
+        if (msgId == null || msgId.isEmpty()) return true;
+        if (!shown.add(msgId)) return false;
+        while (shown.size() > 300) shown.remove(shown.iterator().next());
+        return true;
+    }
+
+    /** 알림 끈 방 (앱 화면에서 알려 준 목록). 서버 푸시도 이걸 따른다 */
+    static boolean muted(Context ctx, String roomId) {
+        if (roomId == null || roomId.isEmpty()) return false;
+        String l = ctx.getSharedPreferences(PREFS, 0).getString("muted", "");
+        for (String x : l.split(",")) if (x.equals(roomId)) return true;
+        return false;
+    }
+
+    /** 알림 하나를 띄운다. 앱 화면(show)과 서버 푸시(QmPushService) 가 같이 쓴다 */
+    static void post(Context ctx, Map<String, String> d) {
+        if (!firstTime(d.get("msgId"))) return;
         ensureChannel(ctx);
-        String roomId = call.getString("roomId", "");
-        String view = call.getString("view", "");
-        String title = call.getString("title", "큐엠톡");
-        String body = call.getString("body", "");
-        String sender = call.getString("sender", "");
-        String text = call.getString("text", body);
-        String initial = call.getString("initial", sender.isEmpty() ? "Q" : sender.substring(0, 1));
-        Bitmap icon = avatar(initial, call.getString("color", ""), call.getString("ink", ""));
+        String roomId = get(d, "roomId", "");
+        String view = get(d, "view", "");
+        String title = get(d, "title", "큐엠톡");
+        String body = get(d, "body", "");
+        String sender = get(d, "sender", "");
+        String text = get(d, "text", body);
+        String initial = get(d, "initial", sender.isEmpty() ? "Q" : sender.substring(0, 1));
+        Bitmap icon = avatar(initial, get(d, "color", ""), get(d, "ink", ""));
 
         String key = roomId.isEmpty() ? (view.isEmpty() ? "etc" : view) : roomId;
         int id = idOf(key);
@@ -191,7 +234,34 @@ public class QmNotifyPlugin extends Plugin {
         } catch (SecurityException e) {
             // 알림 권한 없음
         }
+    }
+
+    /** 알림 끈 방 목록을 받아 둔다 (앱이 꺼져 있을 때 온 푸시도 따르게) */
+    @PluginMethod
+    public void setMuted(PluginCall call) {
+        com.getcapacitor.JSArray a = call.getArray("rooms");
+        StringBuilder b = new StringBuilder();
+        try { for (int i = 0; a != null && i < a.length(); i++) { if (b.length() > 0) b.append(','); b.append(a.getString(i)); } } catch (Exception ignored) {}
+        getContext().getSharedPreferences(PREFS, 0).edit().putString("muted", b.toString()).apply();
         call.resolve();
+    }
+
+    /**
+     * 이 휴대폰의 푸시 주소(FCM 토큰). 앱을 꺼 두어도 서버가 이 주소로 새 메시지를 보낸다.
+     * Firebase 설정(google-services.json) 없이 만든 앱이면 token 이 비어 있다.
+     */
+    @PluginMethod
+    public void pushToken(PluginCall call) {
+        JSObject r = new JSObject();
+        try {
+            if (com.google.firebase.FirebaseApp.getApps(getContext()).isEmpty()) { call.resolve(r); return; }
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken().addOnCompleteListener(t -> {
+                if (t.isSuccessful() && t.getResult() != null) r.put("token", t.getResult());
+                call.resolve(r);
+            });
+        } catch (Throwable e) {
+            call.resolve(r);
+        }
     }
 
     /** 그 방을 열면 쌓인 알림을 지운다 */

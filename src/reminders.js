@@ -4,7 +4,7 @@
 // - PC: 앱이 켜져 있는 동안 시간이 되면 알림 (꺼져 있던 사이 지난 건 10분 안이면 켤 때 알림)
 import { useEffect, useRef } from 'react'
 import { LocalNotifications } from '@capacitor/local-notifications'
-import { isAndroid, notify, askNotifyPermission } from './platform.js'
+import { isAndroid, notify, askNotifyPermission, CHAT_CHANNEL, NOTIFY_SOUND } from './platform.js'
 import { SOLO } from './util.js'
 
 const at = (d, t) => { const [y, m, dd] = d.split('-').map(Number); const [h, mi] = (t || '00:00').split(':').map(Number); return new Date(y, m - 1, dd, h, mi) }
@@ -45,7 +45,7 @@ export function useEventReminders(events, uid) {
         for (const r of reminders(e)) {
           if (r.when <= now || r.when > until) continue
           const { title, body } = text(e, r)
-          want.push({ id: nid(`${e.id}:${r.kind}`), title, body, channelId: 'chat', schedule: { at: r.when, allowWhileIdle: true }, extra: { view: 'cal' }, group: 'uptalk-cal' })
+          want.push({ id: nid(`${e.id}:${r.kind}`), title, body, channelId: CHAT_CHANNEL, sound: NOTIFY_SOUND, schedule: { at: r.when, allowWhileIdle: true }, extra: { view: 'cal' }, group: 'uptalk-cal' })
         }
       }
       const old = JSON.parse(localStorage.getItem('qm-rem-ids') || '[]')

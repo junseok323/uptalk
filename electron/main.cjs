@@ -596,19 +596,20 @@ function showToast({ title, body, roomId, initial, color, ink }) {
 // Windows 기본 알림(오른쪽 아래 알림 센터 팝업). 창을 닫아 트레이에만 있어도 뜬다.
 // 앱 이름·아이콘은 설치 때 만든 시작 메뉴 바로가기(AppUserModelId = com.company.uptalk, 이름 큐엠톡)를 따른다.
 const live = new Set() // 알림 객체를 잡아 둬야 클릭이 동작한다
+// 알림을 띄웠으면 true 를 돌려준다 → 화면 쪽이 큐엠 목소리 알림음을 들려준다 (Windows 기본 소리는 끈다)
 function nativeToast({ title, body, roomId }) {
-  if (win && win.isVisible() && win.isFocused()) return
+  if (win && win.isVisible() && win.isFocused()) return false
   const pp = roomId && pops.get(roomId)
-  if (pp && !pp.isDestroyed() && pp.isFocused()) return
-  if (!Notification.isSupported()) return showToast({ title, body, roomId })
+  if (pp && !pp.isDestroyed() && pp.isFocused()) return false
+  if (!Notification.isSupported()) { showToast({ title, body, roomId }); return true }
   const t = String(title || '큐엠톡').slice(0, 80), b = String(body || '').slice(0, 250)
   const x = (v) => String(v).replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]))
-  const opts = { title: t, body: b, icon: icon(), silent: false }
+  const opts = { title: t, body: b, icon: icon(), silent: true }
   // Windows: 방 알림에는 [답장] [읽음] 버튼을 붙인다
   if (process.platform === 'win32' && app.isPackaged && roomId) {
     const r = encodeURIComponent(roomId)
     opts.toastXml = `<toast launch="qmtalk://open/${r}" activationType="protocol"><visual><binding template="ToastGeneric"><text>${x(t)}</text><text>${x(b)}</text></binding></visual>` +
-      `<actions><action content="답장" activationType="protocol" arguments="qmtalk://reply/${r}"/><action content="읽음" activationType="protocol" arguments="qmtalk://read/${r}"/></actions></toast>`
+      `<actions><action content="답장" activationType="protocol" arguments="qmtalk://reply/${r}"/><action content="읽음" activationType="protocol" arguments="qmtalk://read/${r}"/></actions><audio silent="true"/></toast>`
   }
   const n = new Notification(opts)
   live.add(n)
@@ -618,6 +619,7 @@ function nativeToast({ title, body, roomId }) {
   n.on('failed', () => { done(); showToast({ title, body, roomId }) })
   n.show()
   if (win && !win.isFocused()) win.flashFrame(true)
+  return true
 }
 ipcMain.handle('notify', (_e, data) => nativeToast(data || {}))
 

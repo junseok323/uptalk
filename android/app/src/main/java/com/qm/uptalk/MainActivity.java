@@ -63,6 +63,18 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onResume() {
+        super.onResume();
+        QmPushService.appVisible = true;
+    }
+
+    @Override
+    public void onPause() {
+        QmPushService.appVisible = false;
+        super.onPause();
+    }
+
+    @Override
     protected void onNewIntent(android.content.Intent intent) {
         super.onNewIntent(intent);
         QmSharePlugin.handle(this, intent);

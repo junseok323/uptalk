@@ -6,7 +6,7 @@ import { LocalNotifications } from '@capacitor/local-notifications'
 import { Modal } from './Dialogs.jsx'
 import { supabase } from './supabase.js'
 import { parseTask } from './taskmeta.js'
-import { isAndroid } from './platform.js'
+import { isAndroid, CHAT_CHANNEL, NOTIFY_SOUND } from './platform.js'
 import { SOLO, ds, addDays, fmt } from './util.js'
 import { deptOf, isPerson } from './config.js'
 
@@ -181,7 +181,7 @@ export function useWeeklyPrompt(uid) {
       const d = new Date(); d.setHours(9, 0, 0, 0)
       let next = addDays(d, (8 - d.getDay()) % 7 || 7)
       if (d.getDay() === 1 && Date.now() < d.getTime()) next = d
-      LocalNotifications.schedule({ notifications: [{ id: 830001, title: '주간 리포트', body: '지난주 업무 완료율과 기한 지난 업무를 확인해 보세요.', channelId: 'chat', schedule: { at: next, allowWhileIdle: true }, extra: { view: 'tasks' }, group: 'uptalk-weekly' }] }).catch(() => {})
+      LocalNotifications.schedule({ notifications: [{ id: 830001, title: '주간 리포트', body: '지난주 업무 완료율과 기한 지난 업무를 확인해 보세요.', channelId: CHAT_CHANNEL, sound: NOTIFY_SOUND, schedule: { at: next, allowWhileIdle: true }, extra: { view: 'tasks' }, group: 'uptalk-weekly' }] }).catch(() => {})
     }
     return () => { clearTimeout(t); clearInterval(i) }
   }, [uid])

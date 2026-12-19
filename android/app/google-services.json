@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "618238215315",
+    "project_id": "qmtalk-5f219",
+    "storage_bucket": "qmtalk-5f219.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:618238215315:android:d3c4c4b7864896a3eb3966",
+        "android_client_info": {
+          "package_name": "com.qm.uptalk"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDiB2APj3G9CHul_FoIdk8qv-h2CnCL5kU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
