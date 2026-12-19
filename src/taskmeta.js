@@ -40,12 +40,13 @@ export function parseTask(t) {
     title, memo: rest.join(' '), dueAt, urgent: !!(m && m[2]),
     self, acceptedAt, completedAt: dec(st.c), rework: st.f === '1', checked: st.k === '1',
     rejectedAt: dec(st.r), rejectReason: st.m ? safeDec(st.m) : '', cancelled,
-    failed, failedAt, failMarked: !!st.z && st.z !== '0',
+    failed, failedAt, failMarked: !!st.z && st.z !== '0', failAcked: dec(st.y), // y = 담당자가 [실패 인정]을 누른 시각
+    group: st.g || '', team: st.tm ? safeDec(st.tm) : '', // 팀 업무: 같은 묶음(g)의 팀원 몫 중 한 명이 수락하면 나머지는 서버(019)가 지운다
     status: t.done ? 'done' : st.r && !acceptedAt ? 'rejected' : acceptedAt ? 'doing' : 'wait'
   }
 }
 
-// 상태 바꾸기: patch = { a: Date|null, c: Date|null, f: bool, k: bool, r: Date|null(거절), m: string|null(거절 사유), x: bool(지시자가 취소), z: Date|'0'|null(실패) }
+// 상태 바꾸기: patch = { a: Date|null, c: Date|null, f: bool, k: bool, r: Date|null(거절), m: string|null(거절 사유), x: bool(지시자가 취소), z: Date|'0'|null(실패), y: Date|null(실패 인정) }
 export function withState(t, patch) {
   const { text, due, st } = split(t.title)
   const n = { ...st }
@@ -130,3 +131,22 @@ export function alertStep(t, now = Date.now()) {
   return passed.length ? { key: `b${Math.min(...passed)}`, left } : null
 }
 export const leftText = (left) => (left < 0 ? `마감이 ${dur(-left * MIN)} 지났어요` : `마감까지 ${dur(left * MIN)} 남았어요`)
+
+// 실패 포인트: 내가 담당이었고 실패 처리된(z) 업무 수. 실패 취소(z=0)하면 빠진다
+export const failPoints = (tasks, uid) => (tasks || []).filter((t) => t.assignee === uid && parseTask(t).failMarked).length
+
+// 지시한 사람 화면용: 아직 아무도 안 맡은 팀 업무 몫(같은 g, 수락 전)은 한 줄로 합친다. 줄마다 _team = 팀원 수
+export function foldTeam(list) {
+  const seen = new Map(), out = []
+  for (const t of list) {
+    const p = parseTask(t)
+    if (p.group && p.status === 'wait') {
+      const k = t.created_by + ':' + p.group
+      if (seen.has(k)) { seen.get(k)._team++; continue }
+      const row = { ...t, _team: 1 }
+      seen.set(k, row); out.push(row); continue
+    }
+    out.push(t)
+  }
+  return out
+}

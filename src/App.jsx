@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, configured } from './supabase.js'
 import { desktop, today, SOLO } from './util.js'
-import { deptOf, DEPTS } from './config.js'
+import { deptOf, DEPTS, isPerson } from './config.js'
 import Login from './Login.jsx'
 import Sidebar from './Sidebar.jsx'
 import Chat from './Chat.jsx'
@@ -30,8 +30,8 @@ import { useOrderAlarms } from './orderalarm.js'
 import { useLang, syncLangFromAccount, startUiTranslation, stopUiTranslation } from './translate.js'
 import { WeeklyDialog, useWeeklyPrompt } from './Weekly.jsx'
 import NoticeBoard, { ACK, pendingNotices, rememberAck, ackedHere, parseNotice, noticeTime, NoticePopup, repeatText } from './Notice.jsx'
-import { useTaskAlarms, AlarmBar, AcceptBar, TaskAsk, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
-import { parseTask, dueLabel, withState, rebuildTitle, END_HOUR } from './taskmeta.js'
+import { useTaskAlarms, AlarmBar, AcceptBar, TaskAsk, FailAck, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
+import { parseTask, dueLabel, withState, rebuildTitle, END_HOUR, failPoints } from './taskmeta.js'
 import { isMuted, toggleRoomPref, useRoomPrefs } from './roomprefs.js'
 import { flushSched } from './sched.js'
 import { useEventReminders } from './reminders.js'
@@ -601,8 +601,18 @@ function Workspace({ me }) {
   const noFilesCol = (e) => e && (e.code === 'PGRST204' || e.code === '42703') && /files/.test(e.message || '')
   const addTask = async (t0) => {
     const t = await withFiles(t0)
-    let r = await supabase.from('tasks').insert({ ...t, created_by: me.id })
-    if (noFilesCol(r.error)) { const { files, ...rest } = t; r = await supabase.from('tasks').insert({ ...rest, created_by: me.id }); setError('업무는 보냈지만 사진은 못 붙였어요. 서버 설정(SQL)이 아직이에요.') }
+    // 팀 업무: 팀원(나 빼고)마다 한 건씩, 같은 묶음 id(g)와 팀 이름(tm)을 붙인다. 먼저 수락한 사람이 맡는다 (서버 019)
+    let rows = [{ ...t, created_by: me.id }]
+    if (String(t.assignee).startsWith('team:')) {
+      const d = DEPTS.find((x) => x.color === t.assignee.slice(5))
+      const mates = Object.values(profiles).filter((p) => isPerson(p) && p.color === d?.color && p.id !== me.id)
+      if (!d || !mates.length) return setError('그 팀에 업무를 받을 사람이 없어요.')
+      const g = Math.random().toString(36).slice(2, 10).padEnd(8, '0')
+      const title = withState({ title: t.title }, { g, tm: d.name })
+      rows = mates.map((p) => ({ ...t, title, assignee: p.id, created_by: me.id }))
+    }
+    let r = await supabase.from('tasks').insert(rows)
+    if (noFilesCol(r.error)) { r = await supabase.from('tasks').insert(rows.map(({ files, ...rest }) => rest)); setError('업무는 보냈지만 사진은 못 붙였어요. 서버 설정(SQL)이 아직이에요.') }
     fail(r.error); loadTasks()
   }
   // 업무 상태: accept(수락) → done(완료, 확인 창) / undo(되돌리기) / check(지시자 확인) / rework(보완 요청)
@@ -645,13 +655,13 @@ function Workspace({ me }) {
       const p2 = (n) => String(n).padStart(2, '0')
       const d = `${at.getFullYear()}-${p2(at.getMonth() + 1)}-${p2(at.getDate())}`
       const plain = at.getHours() === END_HOUR && at.getMinutes() === 0 && !pt.urgent
-      const title = withState({ title: rebuildTitle(t, pt.title, pt.memo, plain ? null : at, pt.urgent) }, { z: null }) // 기한이 늘면 실패도 풀린다
+      const title = withState({ title: rebuildTitle(t, pt.title, pt.memo, plain ? null : at, pt.urgent) }, { z: null, y: null }) // 기한이 늘면 실패도 풀린다
       setTasks((all) => all.map((x) => (x.id === t.id ? { ...x, title, due: d } : x)))
       fail((await supabase.from('tasks').update({ title, due: d }).eq('id', t.id)).error)
       return
     }
     if (kind === 'reassign' && meta?.to) {
-      const title = withState(t, { a: null, c: null, r: null, m: null, f: false, k: false, x: false, z: null })
+      const title = withState(t, { a: null, c: null, r: null, m: null, f: false, k: false, x: false, z: null, y: null })
       fail((await supabase.from('tasks').update({ assignee: meta.to, title, done: false }).eq('id', t.id)).error)
       loadTasks()
     }
@@ -776,6 +786,8 @@ function Workspace({ me }) {
   }
   const dialogs = (
     <>
+      <FailAck tasks={tasks.filter((t) => t.assignee === me.id && (() => { const p = parseTask(t); return p.failMarked && !p.failAcked })())} profiles={profiles}
+        points={failPoints(tasks, me.id)} onAck={(t) => saveTask(t, { y: new Date() })} />
       <TaskAsk tasks={tasks.filter((t) => t.assignee === me.id && parseTask(t).status === 'wait')} profiles={profiles}
         onAccept={(t) => taskAction('accept', t)} onReject={(t, why) => taskAction('reject', t, why)} />
       {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} draft={dialog.draft} date={dialog.date} endDate={dialog.endDate} cats={cats} profiles={profiles}
