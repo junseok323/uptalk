@@ -83,6 +83,8 @@ export default function Mobile(p) {
 
   // 채팅방 안에 있을 때만 '보고 있음' (읽음 처리, 알림 끄기)
   useEffect(() => { setView(tab === 'chat' && inRoom ? 'chat' : tab) }, [tab, inRoom, setView])
+  // 방을 열어 둔 때만 그 방을 읽음 처리한다 (목록만 보고 있을 때 마지막 방이 몰래 읽히지 않게)
+  useEffect(() => { p.setReading?.(tab === 'chat' && inRoom) }, [tab, inRoom, p.setReading])
   // 방에서 나가거나 방이 삭제되면 목록으로
   useEffect(() => { if (inRoom && !rooms.some((r) => r.id === roomId)) { setInRoom(false); setPanel(false) } }, [inRoom, rooms, roomId, setPanel])
 

@@ -190,7 +190,8 @@ export { CapApp }
 
 // 앱이 화면에 떠 있는지 (안드로이드는 백그라운드로 가도 hasFocus 가 true 로 남는 경우가 있다)
 let active = true
-if (isNative) CapApp.addListener('appStateChange', (s) => { active = s.isActive })
+// 앱이 다시 앞으로 오면 'qm-active' 를 알린다 (visibilitychange 가 먼저 와서 active 가 아직 false 인 경우 대비)
+if (isNative) CapApp.addListener('appStateChange', (s) => { active = s.isActive; if (s.isActive) window.dispatchEvent(new Event('qm-active')) })
 export const onScreen = () => (isNative ? active && document.visibilityState === 'visible' : document.hasFocus())
 
 // 홈 화면 캘린더 위젯 (안드로이드 전용, android/.../QmWidgetPlugin.java)
