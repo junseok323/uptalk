@@ -239,7 +239,13 @@ export default function Mobile(p) {
 
   const openRoom = (id) => { setRoomId(id); setPanel(false); setInRoom(true) }
   const totalUnread = rooms.reduce((a, r) => a + (unread[r.id] || 0), 0)
-  const myOpen = p.tasks.filter((t) => t.assignee === me.id && !t.done).length
+  // 업무 탭 초록 숫자: 내가 할 업무 + 내가 지시했는데 마감이 지난 업무
+  const myOpen = p.tasks.filter((t) => {
+    if (t.done || parseTask(t).status === 'rejected') return false
+    if (t.assignee === me.id) return true
+    const due = parseTask(t).dueAt
+    return t.created_by === me.id && due && new Date(due) < Date.now()
+  }).length
   const room = rooms.find((r) => r.id === roomId)
 
   const wide = useWide()
@@ -321,9 +327,9 @@ export default function Mobile(p) {
             // 채팅 탭에서 한 번 더 누르면 안 읽은 방만 (카톡처럼)
             if (tab === 'chat' && (!inRoom || wide) && totalUnread > 0) setOnly((x) => !x)
             setTab('chat')
-          }}><ChatIcon />채팅{totalUnread > 0 && <i>{totalUnread > 99 ? '99+' : totalUnread}</i>}</button>
+          }}><ChatIcon />채팅{totalUnread > 0 && <i className="msg" title="안 읽은 메시지">{totalUnread > 99 ? '99+' : totalUnread}</i>}</button>
           <button className={tab === 'cal' ? 'on' : ''} onClick={() => setTab('cal')}><CalIcon />캘린더</button>
-          <button className={tab === 'tasks' ? 'on' : ''} onClick={() => setTab('tasks')}><TaskIcon />업무{myOpen > 0 && <i className="soft">{myOpen}</i>}</button>
+          <button className={tab === 'tasks' ? 'on' : ''} onClick={() => setTab('tasks')}><TaskIcon />업무{myOpen > 0 && <i className="task" title="확인할 업무">{myOpen > 99 ? '99+' : myOpen}</i>}</button>
           <button className={tab === 'more' ? 'on' : ''} onClick={() => setTab('more')}><MoreIcon />더보기</button>
         </nav>
       )}
