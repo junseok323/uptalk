@@ -1125,3 +1125,4 @@ dialog.failack{border:2px solid #d93025}
 .failack .tk-acts .btn{min-width:140px;font-weight:800}
 .failack .tk-acts .btn.danger{background:#d93025;color:#fff;border-color:#d93025}
 .weekly b.bad{color:#e5534b}
+.seg button.failtab{color:#d93025;font-weight:700}
