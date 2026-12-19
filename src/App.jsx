@@ -97,6 +97,8 @@ function Workspace({ me }) {
   const [admins, setAdmins] = useState(new Set()) // 관리자 user_id (서버에 007 이 없으면 비어 있음)
   const [view, setView] = useState('chat')
   const [roomId, setRoomId] = useState(SOLO)
+  // 휴대폰: 채팅 탭이어도 방 목록만 보고 있으면 false (그때는 roomId 방을 읽음 처리하지 않는다)
+  const [mReading, setReading] = useState(false)
   const [unread, setUnread] = useState({})
   const [lastFrom, setLastFrom] = useState({}) // roomId -> 마지막으로 보낸 사람 (안 읽은 대화 동그라미에 쓴다)
   const [calSel, setCalSel] = useState(null)
@@ -105,6 +107,7 @@ function Workspace({ me }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [error, setError] = useState('')
   const mobile = useMobile() && !desktop // PC 프로그램은 창을 좁혀도(따로 띄운 방 포함) PC 화면을 쓴다: 창 끌기·크기 조절 막대가 있어야 해서
+  const reading = !mobile || mReading
   const [online, setOnline] = useState(new Set())
   const [onlineDev, setOnlineDev] = useState({}) // userId -> Set('pc'|'m')
   const [version, setVersion] = useState('')
@@ -117,7 +120,7 @@ function Workspace({ me }) {
   useEffect(() => { const q = window.matchMedia?.('(min-width: 1000px)'); if (!q) return; const h = () => setWide(q.matches); q.addEventListener('change', h); return () => q.removeEventListener('change', h) }, [])
   const allRoom = rooms.find((r) => r.type === 'open' && !teamOf(r) && r.name !== REQUEST_ROOM)
   const splitId = !mobile && !SOLO && split && wide && view === 'chat' && allRoom && roomId && roomId !== allRoom.id && rooms.find((r) => r.id === roomId)?.type !== 'notice' ? allRoom.id : null
-  live.current = { view, roomId, profiles, rooms, msgs, tasks, splitId }
+  live.current = { view, roomId, profiles, rooms, msgs, tasks, splitId, reading }
   const fail = (e) => { if (e) setError(e.message || String(e)) }
 
   const myProfile = profiles[me.id]
@@ -250,7 +253,11 @@ function Workspace({ me }) {
     if (!rid) return
     setUnread((u) => (u[rid] ? { ...u, [rid]: 0 } : u))
     clearRoomNotify(rid)
-    await supabase.from('room_members').update({ last_read_at: new Date().toISOString() })
+    // 휴대폰 시계가 서버보다 늦으면 '지금'이 마지막 메시지보다 앞서서 서버가 계속 안 읽음으로 센다.
+    // 그래서 이 방에서 받은 가장 늦은 메시지 시각보다 뒤로 저장한다
+    let at = Date.now()
+    for (const x of live.current.msgs?.[rid] || []) { const t = Date.parse(x.created_at); if (t >= at) at = t + 1 }
+    await supabase.from('room_members').update({ last_read_at: new Date(at).toISOString() })
       .eq('room_id', rid).eq('user_id', me.id)
   }, [me.id])
 
@@ -265,7 +272,7 @@ function Workspace({ me }) {
         setMsgs((all) => (all[m.room_id] ? { ...all, [m.room_id]: withReal(all[m.room_id], m) } : all))
         if (m.user_id === me.id) return
         const { view, roomId, profiles, rooms } = live.current
-        const looking = view === 'chat' && (roomId === m.room_id || live.current.splitId === m.room_id) && onScreen()
+        const looking = view === 'chat' && live.current.reading && (roomId === m.room_id || live.current.splitId === m.room_id) && onScreen()
         if (looking) { markRead(m.room_id); return }
         setUnread((u) => ({ ...u, [m.room_id]: (u[m.room_id] || 0) + 1 }))
         setLastFrom((x) => ({ ...x, [m.room_id]: m.user_id }))
@@ -439,12 +446,14 @@ function Workspace({ me }) {
 
   // 보고 있는 방은 읽음 처리
   useEffect(() => {
-    const check = () => { if (view === 'chat' && roomId && onScreen()) { markRead(roomId); if (splitId) markRead(splitId) } }
+    const check = () => { if (view === 'chat' && reading && roomId && onScreen()) { markRead(roomId); if (splitId) markRead(splitId) } }
     check()
     window.addEventListener('focus', check)
+    window.addEventListener('qm-active', check)
     document.addEventListener('visibilitychange', check)
-    return () => { window.removeEventListener('focus', check); document.removeEventListener('visibilitychange', check) }
-  }, [view, roomId, splitId, markRead])
+    return () => { window.removeEventListener('focus', check); window.removeEventListener('qm-active', check); document.removeEventListener('visibilitychange', check) }
+    // 보고 있는 방의 안 읽음이 다시 생기면(서버에서 다시 받아 오거나 실시간을 놓친 경우) 바로 읽음 처리
+  }, [view, reading, roomId, splitId, markRead, (unread[roomId] || 0) + (splitId ? unread[splitId] || 0 : 0)])
 
   const totalUnread = Object.entries(unread).filter(([k]) => rooms.some((r) => r.id === k)).reduce((a, [, b]) => a + b, 0)
   useEffect(() => { desktop?.badge(totalUnread) }, [totalUnread])
@@ -823,7 +832,7 @@ function Workspace({ me }) {
       <>
         <Mobile
           me={me} profiles={profiles} rooms={rooms} members={members} msgs={msgs} events={events} tasks={tasks}
-          roomId={roomId} setRoomId={setRoomId} view={view} setView={setView} unread={unread} roomName={roomName}
+          roomId={roomId} setRoomId={setRoomId} view={view} setView={setView} setReading={setReading} unread={unread} roomName={roomName}
           calSel={calSel} setCalSel={setCalSel} dialog={dialog} setDialog={setDialog} error={error} setError={setError}
           isManager={isManager} isAdmin={isAdmin} canPost={canPost} canManage={canManage} memberCount={memberCount} roomMembers={roomMembers}
           panel={panel} setPanel={setPanel} panelProps={panelProps} online={online} onlineDev={onlineDev} cats={cats}
