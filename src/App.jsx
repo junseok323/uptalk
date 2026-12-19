@@ -11,7 +11,7 @@ import MiniCal from './MiniCal.jsx'
 import { teamOf, TaskDialog, OrderDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog } from './Dialogs.jsx'
 import UpdateBar from './UpdateBar.jsx'
 import Mobile, { useMobile } from './mobile/Mobile.jsx'
-import { notify, onScreen, isAndroid, isIOS, clearRoomNotify, onNotifyAction } from './platform.js'
+import { notify, onScreen, isAndroid, isIOS, clearRoomNotify, onNotifyAction, registerPush } from './platform.js'
 import TopBar, { WindowButton } from './TopBar.jsx'
 import WhatsNew from './WhatsNew.jsx'
 import TipTicker, { PC_TIPS, recentNotices } from './Tips.jsx'
@@ -83,6 +83,8 @@ function Workspace({ me }) {
   // 화면 언어: 중국어면 화면 글자를 자동 번역 (translate.js)
   const lang = useLang()
   useEffect(() => { syncLangFromAccount(me) }, [me])
+  // 앱을 닫아도 새 메시지 알림이 오도록 이 휴대폰의 푸시 주소를 서버에 올린다
+  useEffect(() => { registerPush(supabase, me.id) }, [me.id])
   useEffect(() => { if (lang === 'zh') startUiTranslation(); else stopUiTranslation() }, [lang])
   const [profiles, setProfiles] = useState({})
   const [rooms, setRooms] = useState([])
@@ -283,7 +285,7 @@ function Workspace({ me }) {
         notify({
           title: room?.type === 'dm' ? `${p?.name || ''} (1:1)` : room?.type === 'notice' ? `[공지] ${room.name}` : room?.name || '큐엠톡',
           body: `${p?.name || ''}: ` + (mentioned ? '(나를 언급) ' : repliedToMe ? '(답장) ' : '') + what,
-          roomId: m.room_id, initial: (p?.name || 'Q')[0], color: d?.color, ink: d?.ink,
+          msgId: m.id, roomId: m.room_id, initial: (p?.name || 'Q')[0], color: d?.color, ink: d?.ink,
           sender: p?.name || '', text: (mentioned ? '(나를 언급) ' : repliedToMe ? '(답장) ' : '') + what
         })
       })

@@ -2,7 +2,7 @@
 // 휴대폰(안드로이드)은 앞으로 2주 알림을 미리 예약하고, PC·아이폰은 앱이 켜져 있는 동안 1분마다 확인한다.
 import { useEffect, useRef, useState } from 'react'
 import { LocalNotifications } from '@capacitor/local-notifications'
-import { isAndroid, notify, askNotifyPermission } from './platform.js'
+import { isAndroid, notify, askNotifyPermission, CHAT_CHANNEL, NOTIFY_SOUND } from './platform.js'
 import { SOLO, ds, pd, addDays } from './util.js'
 import { vendorOf } from './biz.js'
 
@@ -39,7 +39,7 @@ export function useOrderAlarms(orders, uid) {
       const now = Date.now()
       const want = orderAlarms(live.current, uid)
         .filter((a) => a.when > now && a.when < now + 14 * 86400e3)
-        .map((a) => ({ id: nid(a.key), title: a.title, body: a.body, channelId: 'chat', schedule: { at: new Date(a.when), allowWhileIdle: true }, extra: { view: 'more' }, group: 'uptalk-order' }))
+        .map((a) => ({ id: nid(a.key), title: a.title, body: a.body, channelId: CHAT_CHANNEL, sound: NOTIFY_SOUND, schedule: { at: new Date(a.when), allowWhileIdle: true }, extra: { view: 'more' }, group: 'uptalk-order' }))
       if (want.length && !(await askNotifyPermission())) return
       const old = JSON.parse(localStorage.getItem('qm-order-ids') || '[]')
       if (old.length) await LocalNotifications.cancel({ notifications: old.map((id) => ({ id })) }).catch(() => {})

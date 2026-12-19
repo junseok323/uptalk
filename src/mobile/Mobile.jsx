@@ -21,7 +21,7 @@ import { AdminTag } from '../AdminDialog.jsx'
 import { HOLIDAYS, holidayOf, dayKind } from '../holidays.js'
 import { IcAlbum, IcCamera, IcFile, IcPlace, IcMic, IcCal, IcPoll, IcClock } from './icons.jsx'
 import { MEAS_URL } from '../TopBar.jsx'
-import { APK_URL, WEB_URL, IOS_URL, isNative, isIOSApp, isIOS, isStandalone, isWebApp, webNotifyState, askWebNotify, checkWebUpdate, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl, widget, onAppLink, canAutoUpdate, autoUpdate, applyUi, uiReady, installApk, onShare, nativeLevel, readClip } from '../platform.js'
+import { APK_URL, WEB_URL, IOS_URL, isNative, isIOSApp, isIOS, isStandalone, isWebApp, webNotifyState, askWebNotify, checkWebUpdate, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl, widget, onAppLink, canAutoUpdate, autoUpdate, applyUi, uiReady, installApk, onShare, nativeLevel, readClip, unregisterPush } from '../platform.js'
 import { SystemBars, SystemBarsStyle } from '@capacitor/core'
 import mark from '../qm-mark.png'
 import { REQUEST_ROOM } from '../TopBar.jsx'
@@ -1146,7 +1146,7 @@ function More({ me, profiles, rooms, isAdmin, isManager, update, theme, toggleTh
           {webNotif && <button onClick={async () => setWebNotif(await askWebNotify())}>알림<small>{webNotif === 'granted' ? '켜짐 · 앱을 내려놓은 직후 새 메시지를 알려줘요' : webNotif === 'denied' ? '꺼짐 · 아이폰 설정 > 알림 > 큐엠톡에서 켜 주세요' : '눌러서 알림 켜기'}</small></button>}
           {isIOS && isWebApp && !webNotif && <div className="it">알림<small>{isStandalone ? 'iOS 16.4 이상에서 알림을 받을 수 있어요' : '홈 화면에 추가한 큐엠톡에서 알림을 켤 수 있어요'}</small></div>}
           {installUrl && <button onClick={share}>동료에게 설치 링크 보내기<small>{installUrl.replace('https://', '')}{isWebApp ? ' · 아이폰은 사파리로 열어 홈 화면에 추가' : ''}</small></button>}
-          <button className="out" onClick={() => supabase.auth.signOut()}>로그아웃</button>
+          <button className="out" onClick={() => unregisterPush(supabase).finally(() => supabase.auth.signOut())}>로그아웃</button>
         </div>
       </div>
       {phone && <PhoneSheet me={me} profile={my} onClose={() => setPhone(false)} />}

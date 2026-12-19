@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { supabase } from './supabase.js'
-import { isAndroid, notify, askNotifyPermission } from './platform.js'
+import { isAndroid, notify, askNotifyPermission, CHAT_CHANNEL, NOTIFY_SOUND } from './platform.js'
 import { HOLIDAYS } from './holidays.js'
 import { SOLO, ds, pd, addDays } from './util.js'
 
@@ -84,7 +84,7 @@ export function useDutyAlarms(duties, uid) {
       const now = Date.now()
       const want = myAlarms(live.current, uid, new Date(), new Date(now + 14 * 86400e3))
         .filter((a) => a.when > now)
-        .map((a) => ({ id: nid(`${a.t.id}:${a.date}:${a.time}`), ...text(a.t, a.time), channelId: 'chat', schedule: { at: a.when, allowWhileIdle: true }, extra: { view: 'more' }, group: 'uptalk-duty' }))
+        .map((a) => ({ id: nid(`${a.t.id}:${a.date}:${a.time}`), ...text(a.t, a.time), channelId: CHAT_CHANNEL, sound: NOTIFY_SOUND, schedule: { at: a.when, allowWhileIdle: true }, extra: { view: 'more' }, group: 'uptalk-duty' }))
       if (want.length && !(await askNotifyPermission())) return
       const old = JSON.parse(localStorage.getItem('qm-duty-ids') || '[]')
       if (old.length) await LocalNotifications.cancel({ notifications: old.map((id) => ({ id })) }).catch(() => {})

@@ -1,4 +1,5 @@
 import { supabase } from './supabase.js'
+import { unregisterPush } from './platform.js'
 import { ChatIcon, CalIcon, HashIcon, MegaIcon, UserIcon, UsersIcon } from './Icons.jsx'
 import { teamOf } from './Dialogs.jsx'
 import { REQUEST_ROOM } from './TopBar.jsx'
@@ -280,7 +281,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
         <button className="mebtn" onClick={onProfile} title="내 프로필, 사진 바꾸기"><Avatar p={myProfile} online /></button>
         <div className="who">{myProfile?.name ?? ''}{isAdmin && <AdminTag />}<small>{deptOf(myProfile)?.name ?? ''}</small></div>
         {isAdmin && <button className="link" onClick={onAdmin} title="가입자 목록 보고 관리하기">가입자 관리</button>}
-        <button className="link" onClick={() => supabase.auth.signOut()}>로그아웃</button>
+        <button className="link" onClick={() => unregisterPush(supabase).finally(() => supabase.auth.signOut())}>로그아웃</button>
       </div>
     </aside>
   )

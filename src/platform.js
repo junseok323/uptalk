@@ -4,6 +4,7 @@ import { LocalNotifications } from '@capacitor/local-notifications'
 import { App as CapApp } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
 import { desktop } from './util.js'
+import qmSound from './qm_baby.ogg?inline'
 
 export const isAndroid = Capacitor.getPlatform() === 'android'
 // 아이폰 정식 앱 (Capacitor, ios/ 폴더)
@@ -53,6 +54,11 @@ export function onNotifyAction(fn) {
   return () => hs.forEach((h) => h.then((x) => x.remove()))
 }
 
+// 알림 채널 (안드로이드). 채널 소리는 만든 뒤 못 바꿔서, 큐엠 목소리 알림음으로 바꾸며 새 채널을 쓴다
+export const CHAT_CHANNEL = 'chat_voice'
+// 큐엠 목소리 알림음: 안드로이드 res/raw/qm_baby.ogg, 아이폰 앱 번들 qm_baby.wav, PC 는 src/qm_baby.ogg (화면 파일에 들어간다)
+export const NOTIFY_SOUND = 'qm_baby.wav'
+
 let notifId = 1
 let notifReady = null
 // 안드로이드 13 이상은 알림 권한을 한 번 물어본다
@@ -63,8 +69,9 @@ export function askNotifyPermission() {
     .then((p) => p.display === 'granted')
     .then(async (ok) => {
       if (ok && isAndroid) {
+        await LocalNotifications.deleteChannel({ id: 'chat' }).catch(() => {})
         await LocalNotifications.createChannel({
-          id: 'chat', name: '채팅·업무 알림', importance: 5, visibility: 1, vibration: true, lights: true, lightColor: '#FFC000'
+          id: CHAT_CHANNEL, name: '채팅·업무 알림', importance: 5, visibility: 1, vibration: true, lights: true, lightColor: '#FFC000', sound: NOTIFY_SOUND
         }).catch(() => {})
       }
       return ok
@@ -79,7 +86,12 @@ export async function notify(n) {
   try {
     if (n.roomId && JSON.parse(localStorage.getItem('qm-room-mute') || '[]').includes(n.roomId) && !String(n.body || '').includes('(나를 언급)')) return
   } catch {}
-  if (desktop) return desktop.notify(n)
+  if (desktop) {
+    // PC: 알림이 실제로 떴으면(창을 보고 있지 않으면) 큐엠 목소리를 들려준다. 예전 PC 앱은 결과를 안 돌려줘서 소리 없이 기본음
+    const shown = await desktop.notify(n)
+    if (shown === true) playNotifySound()
+    return
+  }
   if (!isNative) {
     // 웹앱(아이폰 홈 화면 앱 등): 알림을 허용했으면 화면을 안 보고 있을 때 알린다
     if (webNotifyState() !== 'granted' || document.visibilityState === 'visible') return
@@ -89,7 +101,7 @@ export async function notify(n) {
   if (!(await askNotifyPermission())) return
   if (QmNotify) {
     return QmNotify.show({
-      title: String(n.title || '큐엠톡').slice(0, 80), body: String(n.body || '').slice(0, 300),
+      msgId: n.msgId ? String(n.msgId) : '', title: String(n.title || '큐엠톡').slice(0, 80), body: String(n.body || '').slice(0, 300),
       sender: n.sender || '', text: String(n.text ?? n.body ?? '').slice(0, 300),
       roomId: n.roomId ? String(n.roomId) : '', view: n.view || '', initial: n.initial || '', color: n.color || '', ink: n.ink || ''
     }).catch(() => {})
@@ -97,8 +109,48 @@ export async function notify(n) {
   notifId = (notifId % 100000) + 1
   const extra = { roomId: n.roomId || null, view: n.view || null }
   await LocalNotifications.schedule({
-    notifications: [{ id: notifId, title: String(n.title || '큐엠톡').slice(0, 80), body: String(n.body || '').slice(0, 200), channelId: 'chat', extra, group: 'uptalk' }]
+    notifications: [{ id: notifId, title: String(n.title || '큐엠톡').slice(0, 80), body: String(n.body || '').slice(0, 200), channelId: CHAT_CHANNEL, sound: NOTIFY_SOUND, extra, group: 'uptalk' }]
   }).catch(() => {})
+}
+
+// PC 알림음 (같은 소리가 겹치지 않게 1.5초에 한 번)
+let lastSound = 0
+export function playNotifySound() {
+  if (Date.now() - lastSound < 1500) return
+  lastSound = Date.now()
+  try { const a = new Audio(qmSound); a.volume = 0.9; a.play().catch(() => {}) } catch {}
+}
+
+// ── 앱을 닫아도 오는 푸시 (안드로이드: Firebase Cloud Messaging) ──
+// 이 휴대폰의 푸시 주소를 서버(push_tokens)에 올려 두면, 새 메시지가 오면 Edge Function 'push' 가 이 주소로 보낸다.
+// sb: supabase 클라이언트. 로그인 뒤 한 번 부른다. Firebase 설정 없이 만든 앱이면 아무것도 안 한다
+const PUSH_KEY = 'qm-push-token'
+export async function registerPush(sb, userId) {
+  if (!QmNotify || !userId) return
+  try {
+    if (!(await askNotifyPermission())) return
+    const { token } = await QmNotify.pushToken()
+    if (!token) return
+    const { error } = await sb.from('push_tokens').upsert({ token, user_id: userId, updated_at: new Date().toISOString() })
+    if (!error) localStorage.setItem(PUSH_KEY, token)
+  } catch {}
+}
+// 로그아웃 전에 부른다: 이 휴대폰으로 다른 사람 메시지 알림이 가지 않게
+export async function unregisterPush(sb) {
+  const token = localStorage.getItem(PUSH_KEY)
+  if (!token) return
+  localStorage.removeItem(PUSH_KEY)
+  await sb.from('push_tokens').delete().eq('token', token).then(() => {}, () => {})
+}
+// 알림 끈 방 목록을 앱 본체에 알려 둔다 (앱이 꺼져 있을 때 온 푸시도 따르게). 화면을 내릴 때마다 맞춘다
+if (QmNotify && typeof document !== 'undefined') {
+  const sync = () => {
+    let rooms = []
+    try { rooms = JSON.parse(localStorage.getItem('qm-room-mute') || '[]').map(String) } catch {}
+    QmNotify.setMuted({ rooms }).catch(() => {})
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') sync() })
+  sync()
 }
 
 export function onNotifyTap(cb) {
