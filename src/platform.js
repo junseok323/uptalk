@@ -47,6 +47,8 @@ export const APK_URL = `https://github.com/${REPO}/releases/download/android/upt
 const QmNotify = isAndroid ? registerPlugin('QmNotify') : null
 // 그 방을 보면 알림창에 쌓인 그 방 알림을 지운다
 export const clearRoomNotify = (roomId) => QmNotify?.clear({ roomId: String(roomId) }).catch(() => {})
+// 업무·캘린더 화면을 열면 알림창에 남은 업무·일정 알림을 지운다 (홈 화면 아이콘 숫자도 같이 줄어든다)
+export const clearViewNotify = (view) => QmNotify?.clearView?.({ view: String(view) }).catch(() => {})
 // 알림의 답장/읽음 버튼: fn('reply'|'read', { roomId, text })
 export function onNotifyAction(fn) {
   if (!QmNotify) return () => {}

@@ -333,7 +333,7 @@ header .sp,.btn.sp{flex:none}
 .alarms{display:grid;flex:none}
 .alarm{display:flex;align-items:center;gap:10px;padding:7px 14px;font-size:13.5px;background:var(--card);border-bottom:1px solid var(--line);color:var(--ink)}
 .alarm .dot{width:8px;height:8px;border-radius:50%;background:var(--acc);flex:none}
-.alarm.hot{background:#e5534b1f}
+.alarm.hot{background:linear-gradient(#e5534b1f,#e5534b1f),var(--card)} /* 휴대폰에서는 화면 위에 떠 있어서 아래 글자가 비치지 않게 */
 .alarm.hot .dot{background:#e5534b;animation:qmBlink 1s ease-in-out infinite}
 .alarm .at{flex:1;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .alarm .ab{padding:3px 10px;background:var(--ink);color:var(--bg);font-size:12.5px}

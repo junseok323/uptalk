@@ -34,6 +34,9 @@
 .mob .tabs button.on::before{content:"";position:absolute;top:-1px;left:30%;right:30%;height:3px;border-radius:0 0 3px 3px;background:var(--acc)}
 .mob .tabs i{position:absolute;top:3px;left:calc(50% + 6px);font-style:normal;background:var(--danger);color:#fff;font-size:10.5px;font-weight:700;border-radius:var(--r2);padding:0 5px;min-width:18px;line-height:17px}
 .mob .tabs i.soft{background:var(--acc);color:var(--on-acc)}
+/* 안 읽은 메시지는 빨강, 확인할 업무는 초록 */
+.mob .tabs i.msg{background:#e53935;color:#fff}
+.mob .tabs i.task{background:#1e9e4a;color:#fff}
 
 /* 채팅방 목록 */
 .row-room{display:flex;align-items:center;gap:12px;width:100%;padding:10px 18px;text-align:left}
@@ -240,6 +243,7 @@
 .mtask.hot{border-left:3px solid var(--acc)}
 .mob-alerts{position:fixed;left:0;right:0;top:var(--safe-area-inset-top,env(safe-area-inset-top,0px));z-index:50;display:flex;flex-direction:column}
 .mob-alerts:empty{display:none}
+.mob-alerts .alarms{box-shadow:0 2px 8px #0005}
 .mtask .tacts{display:flex;gap:6px;margin-top:6px}
 .mtask .tacts:empty{display:none}
 .mtask .ta{border:1px solid var(--line);padding:4px 14px;font-size:14px;min-height:34px;border-radius:var(--r)}
