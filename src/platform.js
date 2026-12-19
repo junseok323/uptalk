@@ -38,8 +38,8 @@ export async function checkWebUpdate() {
     return (await r.json()).build > __UI_BUILD__
   } catch { return null }
 }
-// 아이폰 앱 설치 링크 (TestFlight 공개 링크 또는 앱스토어 주소). 정해지면 넣는다. 비어 있으면 아이폰 앱에서 '설치 링크 보내기'를 숨긴다
-export const IOS_URL = ''
+// 아이폰 앱 설치 링크 (TestFlight 공개 링크, 직원 그룹). 앱스토어로 옮기면 바꾼다
+export const IOS_URL = 'https://testflight.apple.com/join/y5tdyzjc'
 export const APK_URL = `https://github.com/${REPO}/releases/download/android/uptalk.apk`
 
 // 카톡처럼 보이는 메시지 알림 (android/.../QmNotifyPlugin.java)
@@ -265,11 +265,13 @@ if (isIOS && typeof window !== 'undefined' && window.visualViewport) {
   fit()
 }
 
-// 현장 사진을 폰 갤러리에 저장 (안드로이드 앱 native 12 이상). 결과 { ok, error }
-const QmPhoto = isAndroid ? registerPlugin('QmPhoto') : null
+// 현장 사진을 폰 갤러리에 저장. 결과 { ok, error }
+// 안드로이드: native 12 이상 (android/.../QmPhotoPlugin.java). 아이폰: ios/App/App/CapacitorView.swift 의 QmPhotoPlugin
+const QmPhoto = isNative ? registerPlugin('QmPhoto') : null
+const OLD_APP = '앱을 새 버전으로 업데이트해야 갤러리에 저장돼요'
 export async function saveToGallery(file, album, name) {
-  if (!QmPhoto) return { ok: false, error: isIOS ? '아이폰은 아직 갤러리 저장을 못 해요' : '앱에서만 돼요' }
-  if ((await nativeLevel()) < 12) return { ok: false, error: '앱을 새 버전으로 업데이트해야 갤러리에 저장돼요' }
+  if (!QmPhoto) return { ok: false, error: '앱에서만 돼요' }
+  if (isAndroid && (await nativeLevel()) < 12) return { ok: false, error: OLD_APP }
   const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(file) })
-  return QmPhoto.save({ data, album, name, mime: file.type || 'image/jpeg' }).catch((e) => ({ ok: false, error: e?.message || String(e) }))
+  return QmPhoto.save({ data, album, name, mime: file.type || 'image/jpeg' }).catch((e) => ({ ok: false, error: e?.code === 'UNIMPLEMENTED' ? OLD_APP : e?.message || String(e) }))
 }

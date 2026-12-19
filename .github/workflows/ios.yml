@@ -1,6 +1,7 @@
 name: 아이폰 앱 만들기
 
 # main 에서 package.json 의 version 이 바뀌면 아이폰 앱을 빌드해 TestFlight 로 올린다 (직원 아이폰은 TestFlight/앱스토어가 업데이트).
+# 올린 빌드는 처리되면 "직원" 그룹(TestFlight 공개 링크)에 자동으로 넣고 베타 심사에 제출한다.
 # claude/* 브랜치에 push 하면 서명 없이 시뮬레이터용으로만 빌드해서 코드가 깨지지 않았는지 확인한다.
 #
 # 저장소 Settings > Secrets and variables > Actions 에 넣어 둘 값 (애플 개발자 가입 후):
@@ -27,6 +28,9 @@ jobs:
   build:
     # arm64 Mac 은 자리가 모자라 시작을 못 하는 일이 잦아 Intel Mac 을 쓴다
     runs-on: macos-15-intel
+    outputs:
+      upload: ${{ steps.ver.outputs.upload }}
+      v: ${{ steps.ver.outputs.v }}
     env:
       HAS_KEYS: ${{ secrets.ASC_KEY_P8 != '' && secrets.APPLE_TEAM_ID != '' }}
     steps:
@@ -106,3 +110,23 @@ jobs:
           test "${PIPESTATUS[0]}" -eq 0
           rm -f "$KEY"
           echo "TestFlight 에 $V ($GITHUB_RUN_NUMBER) 를 올렸어요. App Store Connect 에서 처리되면(10~30분) 테스터에게 보여요."
+
+  # 올린 빌드가 처리되면 '직원' 그룹(공개 링크)에 넣고 베타 심사에 제출한다. 기다리는 일이라 값싼 리눅스에서 돌린다
+  distribute:
+    needs: build
+    if: needs.build.outputs.upload == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: 직원 그룹에 넣고 베타 심사 제출
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          VERSION: ${{ needs.build.outputs.v }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: node scripts/testflight-distribute.mjs
