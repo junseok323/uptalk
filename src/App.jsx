@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, configured } from './supabase.js'
 import { desktop, today, SOLO } from './util.js'
-import { deptOf, DEPTS } from './config.js'
+import { deptOf, DEPTS, isPerson } from './config.js'
 import Login from './Login.jsx'
 import Sidebar from './Sidebar.jsx'
 import Chat from './Chat.jsx'
@@ -601,8 +601,18 @@ function Workspace({ me }) {
   const noFilesCol = (e) => e && (e.code === 'PGRST204' || e.code === '42703') && /files/.test(e.message || '')
   const addTask = async (t0) => {
     const t = await withFiles(t0)
-    let r = await supabase.from('tasks').insert({ ...t, created_by: me.id })
-    if (noFilesCol(r.error)) { const { files, ...rest } = t; r = await supabase.from('tasks').insert({ ...rest, created_by: me.id }); setError('업무는 보냈지만 사진은 못 붙였어요. 서버 설정(SQL)이 아직이에요.') }
+    // 팀 업무: 팀원(나 빼고)마다 한 건씩, 같은 묶음 id(g)와 팀 이름(tm)을 붙인다. 먼저 수락한 사람이 맡는다 (서버 019)
+    let rows = [{ ...t, created_by: me.id }]
+    if (String(t.assignee).startsWith('team:')) {
+      const d = DEPTS.find((x) => x.color === t.assignee.slice(5))
+      const mates = Object.values(profiles).filter((p) => isPerson(p) && p.color === d?.color && p.id !== me.id)
+      if (!d || !mates.length) return setError('그 팀에 업무를 받을 사람이 없어요.')
+      const g = Math.random().toString(36).slice(2, 10).padEnd(8, '0')
+      const title = withState({ title: t.title }, { g, tm: d.name })
+      rows = mates.map((p) => ({ ...t, title, assignee: p.id, created_by: me.id }))
+    }
+    let r = await supabase.from('tasks').insert(rows)
+    if (noFilesCol(r.error)) { r = await supabase.from('tasks').insert(rows.map(({ files, ...rest }) => rest)); setError('업무는 보냈지만 사진은 못 붙였어요. 서버 설정(SQL)이 아직이에요.') }
     fail(r.error); loadTasks()
   }
   // 업무 상태: accept(수락) → done(완료, 확인 창) / undo(되돌리기) / check(지시자 확인) / rework(보완 요청)

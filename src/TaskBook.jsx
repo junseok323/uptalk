@@ -1,6 +1,6 @@
 // 내 업무 관리: 진행 중(내 업무·내가 지시한 업무)과 완료 기록(달별)을 한곳에서 본다. PC 화면과 휴대폰 업무 탭이 함께 쓴다
 import { useState } from 'react'
-import { parseTask, urgency, dueLabel } from './taskmeta.js'
+import { parseTask, urgency, dueLabel, foldTeam } from './taskmeta.js'
 import { byMonth } from './biz.js'
 import { TagChip } from './TaskLog.jsx'
 import { FLOW } from './tasklog.js'
@@ -12,12 +12,12 @@ const doneAt = (t) => parseTask(t).completedAt || (t.due ? new Date(t.due) : t.c
 // 진행 중으로 보이는 업무: 안 끝났거나, 내가 지시했고 끝났는데 아직 [확인] 안 한 것
 export const openOf = (tasks, me) => ({
   mine: tasks.filter((t) => t.assignee === me.id && !t.done).sort(sortOpen),
-  given: tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id && (!t.done || !parseTask(t).checked) && !isFail(t)).sort(sortOpen)
+  given: foldTeam(tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id && (!t.done || !parseTask(t).checked) && !isFail(t)).sort(sortOpen))
 })
 // 실패한 업무: 실패 처리됐거나 (z), 기한 하루가 지나도록 안 끝난 지시 업무. 지시한 업무 목록에서 빠지고 [실패] 칸으로 간다
 const isFail = (t) => { const p = parseTask(t); return p.failMarked || p.failed }
-export const failsOf = (tasks, me) => tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id && isFail(t))
-  .sort((a, b) => (parseTask(b).failedAt?.getTime() ?? parseTask(b).dueAt?.getTime() ?? 0) - (parseTask(a).failedAt?.getTime() ?? parseTask(a).dueAt?.getTime() ?? 0))
+export const failsOf = (tasks, me) => foldTeam(tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id && isFail(t))
+  .sort((a, b) => (parseTask(b).failedAt?.getTime() ?? parseTask(b).dueAt?.getTime() ?? 0) - (parseTask(a).failedAt?.getTime() ?? parseTask(a).dueAt?.getTime() ?? 0)))
 
 export default function TaskBook({ me, tasks, profiles, onTask, onEdit, onDel, seg: seg0 = 'mine', mobile, tl, onLog, onWeekly }) {
   const [seg, setSeg] = useState(seg0)
@@ -30,7 +30,8 @@ export default function TaskBook({ me, tasks, profiles, onTask, onEdit, onDel, s
   const row = (t, kind) => {
     const pt = parseTask(t)
     const lv = urgency(t)
-    const who = t.assignee === me.id ? (t.created_by && t.created_by !== me.id ? `${profiles[t.created_by]?.name ?? ''} 지시` : '내 일') : `담당 ${profiles[t.assignee]?.name ?? ''}`
+    const who = (t.assignee === me.id ? (t.created_by && t.created_by !== me.id ? `${profiles[t.created_by]?.name ?? ''} 지시` : '내 일') : t._team ? `${pt.team} 팀 ${t._team}명 · 아직 아무도 안 맡음` : `담당 ${profiles[t.assignee]?.name ?? ''}`)
+      + (pt.team && !t._team ? ` · ${pt.team} 팀 업무` : '')
     const st = kind === 'fail' ? <b className="rej">{t.done ? '실패 · 늦게 완료' : pt.failMarked ? '실패' : '실패 예정 (기한 하루 지남)'}{pt.failMarked ? (pt.failAcked ? ' · 인정함' : ' · 인정 안 함') : ''}</b>
       : pt.status === 'rejected' ? <b className="rej">{kind === 'mine' ? '거절함' : '거절'}{pt.rejectReason ? `: ${pt.rejectReason}` : ''}</b>
       : pt.status === 'wait' ? '수락 대기' : pt.status === 'done' ? (pt.cancelled ? '취소됨' : pt.checked ? '확인됨' : '완료') : pt.rework ? '보완 요청' : '진행 중'

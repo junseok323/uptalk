@@ -79,6 +79,7 @@ export function TaskDialog({ me, profiles, assignee: preset, task, onClose, onSa
   const inDept = (d) => people.filter((p) => p.color === d.color)
   const pickKind = (k, n) => { setKind(k); if (n) setDue(plusDays(n)) }
   const other = assignee !== me.id
+  const teamOf = assignee.startsWith('team:') ? DEPTS.find((d) => d.color === assignee.slice(5)) : null
   const urgent = kind === 'urgent'
   const save = () => {
     if (!title.trim()) return false
@@ -95,7 +96,7 @@ export function TaskDialog({ me, profiles, assignee: preset, task, onClose, onSa
     return onSave({ title: buildTitle(title.trim(), memo.trim(), atOf(due), false), due: due || null, assignee, ...att })
   }
   return (
-    <Modal title={task ? '업무 수정' : other ? `${profiles[assignee]?.name ?? ''}님에게 업무 지시` : '업무 추가 · 지시'} ok={task ? '저장' : other ? (urgent ? '긴급 지시하기' : '지시하기') : '추가'} onClose={onClose}
+    <Modal title={task ? '업무 수정' : teamOf ? `${teamOf.name} 팀 업무 지시` : other ? `${profiles[assignee]?.name ?? ''}님에게 업무 지시` : '업무 추가 · 지시'} ok={task ? '저장' : other ? (urgent ? '긴급 지시하기' : '지시하기') : '추가'} onClose={onClose}
       onSubmit={save}>
       <div className={`tdrop ${over ? 'over' : ''}`} {...drops}>
       <label>할 일<input id="task-title" className="f" required autoFocus maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: ○○교 계측 보고서 작성" /></label>
@@ -109,6 +110,9 @@ export function TaskDialog({ me, profiles, assignee: preset, task, onClose, onSa
           </div>)}
       {!task && !preset && (
         <label>담당자<select id="task-assignee" className="f" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
+          <optgroup label="팀 전체 (한 명이 수락해서 맡아요)">
+            {DEPTS.map((d) => inDept(d).some((p) => p.id !== me.id) && <option key={'t' + d.color} value={`team:${d.color}`}>{d.name} 전체 ({inDept(d).filter((p) => p.id !== me.id).length}명)</option>)}
+          </optgroup>
           {DEPTS.map((d) => inDept(d).length > 0 && (
             <optgroup key={d.name} label={d.name}>
               {inDept(d).map((p) => <option key={p.id} value={p.id}>{p.id === me.id ? `${p.name} (나)` : p.name}</option>)}
@@ -116,6 +120,7 @@ export function TaskDialog({ me, profiles, assignee: preset, task, onClose, onSa
           ))}
         </select></label>
       )}
+      {teamOf && <p className="muted small" style={{ margin: 0 }}>{teamOf.name} 팀원 모두에게 가고, 먼저 수락한 한 명이 맡아서 끝내요. 아무도 수락하지 않고 기한이 하루 지나면 팀원 모두 실패예요.</p>}
       {!task && <><div>
         <span className="lbl">마감</span>
         <div className="chips">

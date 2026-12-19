@@ -39,14 +39,17 @@ export function useTaskAlarms(me, tasks, profiles) {
       const sent = loadSent()
       const ids = new Set(tasks.map((t) => t.id))
       const fresh = []
+      const teamSeen = new Set()
       for (const t of tasks) {
         if (t.done || parseTask(t).status === 'rejected') continue
         const mine = t.assignee === me.id
         const gave = t.created_by === me.id && !mine
         if (!mine && !gave) continue
+        const grp = gave && parseTask(t).status === 'wait' ? parseTask(t).group : ''
+        if (grp) { if (teamSeen.has(grp)) continue; teamSeen.add(grp) } // 아무도 안 맡은 팀 업무는 묶음에서 한 번만 알린다
         if (gave && parseTask(t).status === 'wait' && Date.now() - new Date(t.created_at) > 30 * 60000 && !sent.has(`${t.id}:na`)) {
           sent.add(`${t.id}:na`)
-          notify({ title: `${profiles[t.assignee]?.name ?? ''}님이 아직 업무를 수락하지 않았어요`, body: parseTask(t).title, initial: '!', view: 'tasks' })
+          notify({ title: grp ? `${parseTask(t).team} 팀에서 아직 아무도 업무를 맡지 않았어요` : `${profiles[t.assignee]?.name ?? ''}님이 아직 업무를 수락하지 않았어요`, body: parseTask(t).title, initial: '!', view: 'tasks' })
         }
         const step = alertStep(t)
         if (!step) continue
@@ -65,7 +68,7 @@ export function useTaskAlarms(me, tasks, profiles) {
         const { title, urgent } = parseTask(t)
         const over = step.left < 0
         const head = gave
-          ? `${profiles[t.assignee]?.name ?? ''}님 업무 ${leftText(step.left).replace('마감이 ', '마감 ')}`
+          ? `${parseTask(t).group && parseTask(t).status === 'wait' ? parseTask(t).team + ' 팀' : (profiles[t.assignee]?.name ?? '') + '님'} 업무 ${leftText(step.left).replace('마감이 ', '마감 ')}`
           : `${urgent ? '긴급 업무 · ' : ''}${leftText(step.left)}`
         const d = deptOf(profiles[t.created_by])
         notify({ title: head, body: title, initial: urgent || over ? '!' : '⏱', color: urgent || over ? '#d93025' : d?.color, ink: '#fff', view: 'tasks' })
@@ -299,18 +302,19 @@ export function TaskAsk({ tasks, profiles, onAccept, onReject }) {
     <dialog ref={ref} className="taskask" onCancel={(e) => e.preventDefault()}>
       <div className={`tk-head ${pt.urgent ? 'hot' : ''}`}>
         <span className="tk-ico" aria-hidden>{pt.urgent ? '!' : '📋'}</span>
-        <div><b>{pt.urgent ? '긴급 업무가 도착했어요' : '업무가 도착했어요'}</b><small>{who}님이 지시 · {new Date(t.created_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}{tasks.length > 1 ? ` · 1 / ${tasks.length}건` : ''}</small></div>
+        <div><b>{pt.team ? `${pt.urgent ? '긴급 ' : ''}${pt.team} 팀 업무가 도착했어요` : pt.urgent ? '긴급 업무가 도착했어요' : '업무가 도착했어요'}</b><small>{who}님이 지시 · {new Date(t.created_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}{tasks.length > 1 ? ` · 1 / ${tasks.length}건` : ''}</small></div>
       </div>
       <div className="tk-body">
         <p className="tk-title">{pt.title}</p>
         {pt.memo && <p className="tk-memo">{pt.memo}</p>}
         <TaskFiles files={t.files} />
         <p className="tk-due">마감 {dueLabel(t)}</p>
+        {pt.team && <p className="tk-memo">팀원 모두에게 간 업무예요. 먼저 수락한 한 명이 맡아서 끝내요. 아무도 맡지 않고 기한이 하루 지나면 팀원 모두 실패예요.</p>}
       </div>
       {rej === null ? (
         <div className="tk-acts">
           <button type="button" className="btn ghost" onClick={() => setRej('')}>거절</button>
-          <button type="button" className="btn" autoFocus onClick={() => { onAccept(t); done() }}>수락</button>
+          <button type="button" className="btn" autoFocus onClick={() => { onAccept(t); done() }}>{pt.team ? '내가 맡기' : '수락'}</button>
         </div>
       ) : (
         <form className="tk-rej" onSubmit={(e) => { e.preventDefault(); onReject(t, rej.trim()); setRej(null); done() }}>

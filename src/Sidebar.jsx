@@ -5,7 +5,7 @@ import { teamOf } from './Dialogs.jsx'
 import { REQUEST_ROOM } from './TopBar.jsx'
 import Avatar from './Avatar.jsx'
 import { today } from './util.js'
-import { parseTask, urgency, dueLabel } from './taskmeta.js'
+import { parseTask, urgency, dueLabel, foldTeam } from './taskmeta.js'
 import { deptOf, isPerson } from './config.js'
 import { AdminTag } from './AdminDialog.jsx'
 import { TagChip } from './TaskLog.jsx'
@@ -56,7 +56,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
   }, [needLast, me.id])
   const mine = tasks.filter((t) => t.assignee === me.id && !t.done) // 끝난 업무는 [내 업무 관리]에서
     .sort((a, b) => a.done - b.done || (parseTask(a).dueAt ?? Infinity) - (parseTask(b).dueAt ?? Infinity))
-  const given = tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id && !(t.done && parseTask(t).checked))
+  const given = foldTeam(tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id && !(t.done && parseTask(t).checked)))
     .sort((a, b) => a.done - b.done || (parseTask(a).dueAt ?? Infinity) - (parseTask(b).dueAt ?? Infinity)) // 기한 지난 것부터
   const myProfile = profiles[me.id]
 
@@ -238,7 +238,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
         : <p className="empty">맡은 업무가 없어요</p>}
       {given.length > 0 && <>
         <h2><FoldH k="given" n={given.length}>내가 지시한 업무</FoldH></h2>
-        {!folds.has('given') && given.map((t) => <Task key={t.id} t={t} gave who={`담당 ${profiles[t.assignee]?.name ?? ''}`} />)}
+        {!folds.has('given') && given.map((t) => <Task key={t.id} t={t} gave who={t._team ? `${parseTask(t).team} 팀 ${t._team}명 · 아무도 안 맡음` : `담당 ${profiles[t.assignee]?.name ?? ''}`} />)}
       </>}
 
       <h2><FoldH k="online">접속 중 {onlineList.length}명</FoldH></h2>
