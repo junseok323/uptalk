@@ -35,11 +35,15 @@ import java.util.Map;
  * - 위에서 내려오는 알림(중요도 높음), 진동, 잠금화면 표시
  * - 보낸 사람 첫 글자 동그라미(부서 색), 답장/읽음 버튼
  * - 누르면 qmtalk://room/방ID 로 그 방이 열린다
+ * - 메시지는 빨강, 업무·일정은 초록으로 채널과 색을 나눈다 (홈 화면 아이콘 숫자는 폰이 하나로 합쳐 그린다)
  */
 @CapacitorPlugin(name = "QmNotify")
 public class QmNotifyPlugin extends Plugin {
 
     static final String CHANNEL = "qm_msg";
+    static final String TASK_CHANNEL = "qm_task";
+    static final int MSG_COLOR = 0xFFE53935;  // 메시지 알림: 빨강
+    static final int TASK_COLOR = 0xFF1E9E4A; // 업무·일정 알림: 초록
     static final String GROUP = "qm_msgs";
     static final String KEY_REPLY = "reply";
     static QmNotifyPlugin instance;
@@ -56,9 +60,19 @@ public class QmNotifyPlugin extends Plugin {
     static void ensureChannel(Context ctx) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
+        if (nm.getNotificationChannel(TASK_CHANNEL) == null) {
+            NotificationChannel t = new NotificationChannel(TASK_CHANNEL, "업무·일정 알림", NotificationManager.IMPORTANCE_HIGH);
+            t.setDescription("업무 지시, 마감 임박·지남, 일정 알림");
+            t.enableVibration(true);
+            t.setVibrationPattern(new long[] { 0, 300, 150, 300 });
+            t.enableLights(true);
+            t.setLightColor(TASK_COLOR);
+            t.setLockscreenVisibility(NotificationCompat.VISIBILITY_PRIVATE);
+            nm.createNotificationChannel(t);
+        }
         if (nm.getNotificationChannel(CHANNEL) != null) return;
         NotificationChannel ch = new NotificationChannel(CHANNEL, "메시지 알림", NotificationManager.IMPORTANCE_HIGH);
-        ch.setDescription("새 메시지, 업무, 부르기 알림");
+        ch.setDescription("새 메시지, 부르기 알림");
         ch.enableVibration(true);
         ch.setVibrationPattern(new long[] { 0, 180, 120, 180 });
         ch.enableLights(true);
@@ -116,14 +130,17 @@ public class QmNotifyPlugin extends Plugin {
         String key = roomId.isEmpty() ? (view.isEmpty() ? "etc" : view) : roomId;
         int id = idOf(key);
         String path = !roomId.isEmpty() ? "room/" + roomId : !view.isEmpty() ? view : "";
+        // 방 알림은 메시지(빨강), 방 없는 알림(업무, 마감, 일정)은 업무(초록) 채널로
+        boolean msg = !roomId.isEmpty();
 
-        NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, CHANNEL)
+        NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, msg ? CHANNEL : TASK_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_uptalk)
-            .setColor(0xFFFFC000)
+            .setColor(msg ? MSG_COLOR : TASK_COLOR).setColorized(false)
+            .setSubText(msg ? "메시지" : "tasks".equals(view) ? "업무" : "cal".equals(view) ? "일정" : null)
             .setLargeIcon(icon)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setCategory(msg ? NotificationCompat.CATEGORY_MESSAGE : NotificationCompat.CATEGORY_REMINDER)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setGroup(GROUP)
             .setContentIntent(openIntent(ctx, path, id));
@@ -167,6 +184,7 @@ public class QmNotifyPlugin extends Plugin {
             // 여러 방 알림을 하나로 묶는 요약
             nm.notify(1, new NotificationCompat.Builder(ctx, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_uptalk).setColor(0xFFFFC000)
+                .setNumber(0)
                 .setContentTitle("큐엠톡").setGroup(GROUP).setGroupSummary(true).setAutoCancel(true)
                 .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
                 .setContentIntent(openIntent(ctx, "", 1)).build());
@@ -182,7 +200,29 @@ public class QmNotifyPlugin extends Plugin {
         String roomId = call.getString("roomId", "");
         history.remove(roomId);
         NotificationManagerCompat.from(getContext()).cancel(idOf(roomId));
+        tidy(getContext());
         call.resolve();
+    }
+
+    /** 업무 탭(또는 캘린더 탭)을 열면 남아 있는 업무·일정 알림을 지운다. 아이콘의 숫자도 같이 사라진다 */
+    @PluginMethod
+    public void clearView(PluginCall call) {
+        String view = call.getString("view", "");
+        NotificationManagerCompat nm = NotificationManagerCompat.from(getContext());
+        nm.cancel(idOf(view.isEmpty() ? "etc" : view));
+        if ("tasks".equals(view)) nm.cancel(idOf("etc"));
+        tidy(getContext());
+        call.resolve();
+    }
+
+    /** 묶음 안에 남은 알림이 없으면 묶음 요약도 지운다 */
+    static void tidy(Context ctx) {
+        try {
+            NotificationManager nm = ctx.getSystemService(NotificationManager.class);
+            for (android.service.notification.StatusBarNotification s : nm.getActiveNotifications())
+                if (s.getId() != 1 && GROUP.equals(s.getNotification().getGroup())) return;
+            nm.cancel(1);
+        } catch (Exception ignored) {}
     }
 
     /** 알림에서 답장/읽음을 누르면 앱(화면 코드)에 알려 준다 */
@@ -200,5 +240,6 @@ public class QmNotifyPlugin extends Plugin {
             history.remove(roomId);
         }
         NotificationManagerCompat.from(ctx).cancel(idOf(roomId));
+        tidy(ctx);
     }
 }

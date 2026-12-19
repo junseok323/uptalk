@@ -11,7 +11,7 @@ import MiniCal from './MiniCal.jsx'
 import { teamOf, TaskDialog, OrderDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog } from './Dialogs.jsx'
 import UpdateBar from './UpdateBar.jsx'
 import Mobile, { useMobile } from './mobile/Mobile.jsx'
-import { notify, onScreen, isAndroid, isIOS, clearRoomNotify, onNotifyAction } from './platform.js'
+import { notify, onScreen, isAndroid, isIOS, clearRoomNotify, clearViewNotify, onNotifyAction } from './platform.js'
 import TopBar, { WindowButton } from './TopBar.jsx'
 import WhatsNew from './WhatsNew.jsx'
 import TipTicker, { PC_TIPS, recentNotices } from './Tips.jsx'
@@ -339,14 +339,14 @@ function Workspace({ me }) {
           const name = (id) => live.current.profiles[id]?.name || '동료'
           if (p.new.created_by === me.id && p.new.assignee !== me.id) {
             if (a.status !== 'rejected' && b.status === 'rejected') notify({ title: `${name(p.new.assignee)}님이 업무를 거절했어요`, body: b.title + (b.rejectReason ? ` · ${b.rejectReason}` : ''), initial: '!', color: '#d93025', ink: '#fff', view: 'tasks' })
-            if ((a.status === 'wait' || a.status === 'rejected') && b.status === 'doing') notify({ title: `${name(p.new.assignee)}님이 업무를 수락했어요`, body: b.title, initial: '✓' })
-            if (!old.done && p.new.done) notify({ title: `${name(p.new.assignee)}님이 업무를 끝냈어요`, body: `${b.title} · 확인해 주세요`, initial: '✓' })
+            if ((a.status === 'wait' || a.status === 'rejected') && b.status === 'doing') notify({ title: `${name(p.new.assignee)}님이 업무를 수락했어요`, body: b.title, initial: '✓', view: 'tasks' })
+            if (!old.done && p.new.done) notify({ title: `${name(p.new.assignee)}님이 업무를 끝냈어요`, body: `${b.title} · 확인해 주세요`, initial: '✓', view: 'tasks' })
           }
           if (p.new.assignee === me.id && old.assignee !== me.id && p.new.created_by !== me.id) {
             notify({ title: `${name(p.new.created_by)}님이 업무를 다시 지시했어요`, body: b.title, initial: '!', view: 'tasks' })
           }
           if (p.new.assignee === me.id && p.new.created_by !== me.id && !a.rework && b.rework) {
-            notify({ title: `${name(p.new.created_by)}님이 보완을 요청했어요`, body: b.title, initial: '!', color: '#d93025', ink: '#fff' })
+            notify({ title: `${name(p.new.created_by)}님이 보완을 요청했어요`, body: b.title, initial: '!', color: '#d93025', ink: '#fff', view: 'tasks' })
           }
         }
       })
@@ -446,6 +446,7 @@ function Workspace({ me }) {
 
   const totalUnread = Object.entries(unread).filter(([k]) => rooms.some((r) => r.id === k)).reduce((a, [, b]) => a + b, 0)
   useEffect(() => { desktop?.badge(totalUnread) }, [totalUnread])
+  useEffect(() => { if (view === 'tasks' || view === 'cal') clearViewNotify(view) }, [view])
 
   // 공지·1:1 메시지를 10분 넘게 안 읽고 있으면 한 번 더 알린다 (방마다 한 번)
   const unreadSince = useRef({})
