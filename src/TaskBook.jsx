@@ -29,7 +29,7 @@ export default function TaskBook({ me, tasks, profiles, onTask, onEdit, onDel, s
       : pt.status === 'wait' ? '수락 대기' : pt.status === 'done' ? (pt.cancelled ? '취소됨' : pt.checked ? '확인됨' : '완료') : pt.rework ? '보완 요청' : '진행 중'
     return (
       <div key={t.id} className={`bk ${t.done ? 'done' : ''} ${lv || ''}`}>
-        <div className="bt">{pt.urgent && !t.done && <em className="urg">긴급</em>}{!t.done && <TagChip log={tl?.tagOf(t.id)} onClick={() => onLog?.(t)} />}{!t.done && (() => { const q = tl?.askOf?.(t); return q && <TagChip log={{ tag: FLOW[q.kind].label + (q.user_id !== me.id ? ' · 답 필요' : ''), color: FLOW[q.kind].color, note: q.note }} onClick={() => onLog?.(t)} /> })()}{pt.title}</div>
+        <div className="bt">{pt.failed && <em className="urg fail" title={pt.failMarked ? '실패 처리된 업무' : '기한이 하루 넘게 지났어요'}>실패</em>}{pt.urgent && !t.done && <em className="urg">긴급</em>}{!t.done && <TagChip log={tl?.tagOf(t.id)} onClick={() => onLog?.(t)} />}{!t.done && (() => { const q = tl?.askOf?.(t); return q && <TagChip log={{ tag: FLOW[q.kind].label + (q.user_id !== me.id ? ' · 답 필요' : ''), color: FLOW[q.kind].color, note: q.note }} onClick={() => onLog?.(t)} /> })()}{pt.title}</div>
         {pt.memo && <small className="desc">{pt.memo}</small>}
         <TaskFiles files={t.files} />
         <small className={lv && !t.done ? 'late' : ''}>
@@ -46,6 +46,9 @@ export default function TaskBook({ me, tasks, profiles, onTask, onEdit, onDel, s
             <button className="ta pri" onClick={() => onTask('check', t)}>확인</button>
             <button className="ta" onClick={() => onTask('rework', t)}>보완 요청</button>
           </>}
+          {kind === 'given' && !t.done && !pt.cancelled && pt.status !== 'rejected' && (pt.failMarked
+            ? <button className="ta" onClick={() => onTask('unfail', t)}>실패 취소</button>
+            : <button className="ta bad" title="지금 바로 실패로 처리하고 담당자에게 알려요" onClick={() => onTask('fail', t)}>실패</button>)}
           {kind === 'done' && t.assignee === me.id && <button className="ta" onClick={() => onTask('undo', t)}>되돌리기</button>}
           {tl?.ready && onLog && (!t.done || (tl.logs[t.id] || []).length > 0) && <button className="ta" onClick={() => onLog(t)}>{t.done ? '기록 보기' : '상황 기록'}{(tl.logs[t.id] || []).length ? ` ${(tl.logs[t.id] || []).length}` : ''}</button>}
           {t.created_by === me.id && !t.done && onEdit && <button className="ta" onClick={() => onEdit(t)}>수정</button>}

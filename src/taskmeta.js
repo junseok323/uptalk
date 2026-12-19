@@ -7,6 +7,7 @@ import { pd, fmt } from './util.js'
 const STATE = /\n⁂([^\n]*)$/
 const META = /\n?⏱(\S+?)(!?)$/
 export const END_HOUR = 18
+export const FAIL_AFTER = 24 * 3600e3 // 기한 뒤 이만큼 지나면 실패
 const enc = (d) => Math.floor(d / 1000).toString(36)
 const safeDec = (v) => { try { return decodeURIComponent(v) } catch { return v } }
 const dec = (v) => (v && v !== '1' ? new Date(parseInt(v, 36) * 1000) : null)
@@ -29,15 +30,22 @@ export function parseTask(t) {
   else if (t.due) { dueAt = pd(t.due); dueAt.setHours(END_HOUR, 0, 0, 0) }
   const self = !t.created_by || t.created_by === t.assignee
   const acceptedAt = dec(st.a) || (self ? new Date(t.created_at || Date.now()) : null)
+  const cancelled = st.x === '1', rejected = !!st.r && !acceptedAt
+  // 실패: 지시받은 업무가 기한 하루가 지나도록 안 끝났거나, 지시자·관리자가 [실패]를 눌렀을 때 (z=0 은 실패 취소)
+  // 서버(017)가 30분마다 z 를 붙이고 담당자에게 알린다. 붙기 전에도 화면에는 실패로 보인다
+  const failedAt = st.z && st.z !== '0' ? dec(st.z) : null
+  const failed = !t.done && !cancelled && !rejected && (st.z ? st.z !== '0'
+    : !self && !!dueAt && Date.now() - dueAt.getTime() > FAIL_AFTER)
   return {
     title, memo: rest.join(' '), dueAt, urgent: !!(m && m[2]),
     self, acceptedAt, completedAt: dec(st.c), rework: st.f === '1', checked: st.k === '1',
-    rejectedAt: dec(st.r), rejectReason: st.m ? safeDec(st.m) : '', cancelled: st.x === '1',
+    rejectedAt: dec(st.r), rejectReason: st.m ? safeDec(st.m) : '', cancelled,
+    failed, failedAt, failMarked: !!st.z && st.z !== '0',
     status: t.done ? 'done' : st.r && !acceptedAt ? 'rejected' : acceptedAt ? 'doing' : 'wait'
   }
 }
 
-// 상태 바꾸기: patch = { a: Date|null, c: Date|null, f: bool, k: bool, r: Date|null(거절), m: string|null(거절 사유), x: bool(지시자가 취소) }
+// 상태 바꾸기: patch = { a: Date|null, c: Date|null, f: bool, k: bool, r: Date|null(거절), m: string|null(거절 사유), x: bool(지시자가 취소), z: Date|'0'|null(실패) }
 export function withState(t, patch) {
   const { text, due, st } = split(t.title)
   const n = { ...st }
