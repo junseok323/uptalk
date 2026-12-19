@@ -596,7 +596,8 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
 
   const submit = (e) => {
     e.preventDefault()
-    const v = text.trim()
+    // 한글 입력 중(글자 조합 중)에는 화면 상태가 늦게 따라오는 키보드가 있어서, 입력칸에 실제로 적힌 글을 보낸다
+    const v = (ta.current?.value ?? text).trim()
     if (!v) return
     actions.send({ body: v, reply_to: reply?.id ?? null })
     setText(''); setReply(null); setMention(null); setEmoji(false)
@@ -797,6 +798,9 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
             <textarea
               ref={ta} rows={1} value={text} placeholder="메시지 입력"
               onChange={onType}
+              // 삼성 키보드 등은 한글 첫 글자를 조합하는 동안 입력 이벤트를 늦게 보낸다 → 보내기 버튼이 안 켜지던 문제
+              onCompositionUpdate={(e) => { const el = e.target; setTimeout(() => { if (el.value !== text) onType({ target: el }) }, 0) }}
+              onCompositionEnd={(e) => onType(e)}
               onFocus={() => { setEmoji(false); setTimeout(() => { stick.current = true; toEnd() }, 250) }}
               onBlur={() => setTimeout(() => setPill(false), 200)}
               onTouchStart={holdStart} onTouchMove={holdEnd} onTouchEnd={holdEnd}
@@ -808,7 +812,9 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
             {pill && <button type="button" className="mpill" onMouseDown={(e) => e.preventDefault()} onClick={doPaste}>붙여넣기</button>}
             <button type="button" className={`ib ${emoji ? 'on' : ''}`} aria-label="이모지" onClick={() => setEmoji((x) => !x)}><SmileIcon /></button>
             {text.trim() || !navigator.mediaDevices
-              ? <button className="send" aria-label="보내기" disabled={!text.trim()}><SendIcon /></button>
+              ? <button className="send" aria-label="보내기" disabled={!text.trim()}
+                  // 누르는 순간 입력칸에서 포커스가 빠지면 키보드가 내려가며 버튼 위치가 바뀌어 눌림이 빗나간다 → 키보드를 그대로 둔다
+                  onMouseDown={(e) => e.preventDefault()}><SendIcon /></button>
               : <button type="button" className="send mic" aria-label="음성 메시지 녹음" onClick={recStart}><MicIcon /></button>}
           </form>
           {rec && (
