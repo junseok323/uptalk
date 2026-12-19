@@ -241,9 +241,10 @@ export default function Mobile(p) {
   const totalUnread = rooms.reduce((a, r) => a + (unread[r.id] || 0), 0)
   // 업무 탭 초록 숫자: 내가 할 업무 + 내가 지시했는데 마감이 지난 업무
   const myOpen = p.tasks.filter((t) => {
-    if (t.done || parseTask(t).status === 'rejected') return false
+    const x = parseTask(t)
+    if (t.done || x.status === 'rejected' || x.cancelled) return false
     if (t.assignee === me.id) return true
-    const due = parseTask(t).dueAt
+    const due = x.dueAt
     return t.created_by === me.id && due && new Date(due) < Date.now()
   }).length
   const room = rooms.find((r) => r.id === roomId)

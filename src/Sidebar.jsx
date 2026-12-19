@@ -140,7 +140,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
     return (
       <div className={`task ${t.done ? 'done' : ''} ${lv ? 'lv-' + lv : ''}`} onDoubleClick={() => t.created_by === me.id && !t.done && onEditTask?.(t)}>
         <span className="tbody">
-          <span className="tt">{late && <em className="tag-over">기한 지남</em>}{pt.urgent && !t.done && <em className="tag-urgent">긴급</em>}{!t.done && <TagChip log={tl?.tagOf(t.id)} onClick={() => onLog?.(t)} />}{!t.done && (() => { const q = tl?.askOf?.(t); return q && <TagChip log={{ tag: FLOW[q.kind].label + (q.user_id !== me.id ? ' · 답 필요' : ''), color: FLOW[q.kind].color, note: q.note }} onClick={() => onLog?.(t)} /> })()}{pt.title}</span>
+          <span className="tt">{pt.failed ? <em className="tag-over fail">실패</em> : late && <em className="tag-over">기한 지남</em>}{pt.urgent && !t.done && <em className="tag-urgent">긴급</em>}{!t.done && <TagChip log={tl?.tagOf(t.id)} onClick={() => onLog?.(t)} />}{!t.done && (() => { const q = tl?.askOf?.(t); return q && <TagChip log={{ tag: FLOW[q.kind].label + (q.user_id !== me.id ? ' · 답 필요' : ''), color: FLOW[q.kind].color, note: q.note }} onClick={() => onLog?.(t)} /> })()}{pt.title}</span>
           {pt.memo && <small>{pt.memo}</small>}
           <TaskFiles files={t.files} />
           <small>{state}{who && <>{who} · </>}<b className="cd">{dueLabel(t, now)}</b></small>
@@ -150,6 +150,9 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
             {!gave && pt.status === 'done' && <button className="ta ghost" onClick={() => onTask('undo', t)}>되돌리기</button>}
             {!gave && pt.status === 'rejected' && <button className="ta" onClick={() => onTask('accept', t)}>다시 수락</button>}
             {gave && pt.status === 'rejected' && <button className="ta pri" title="담당자에게 다시 수락을 받아요" onClick={() => onTask('reassign', t)}>다시 지시</button>}
+            {gave && !t.done && !pt.cancelled && pt.status !== 'rejected' && (pt.failMarked
+              ? <button className="ta ghost" onClick={() => onTask('unfail', t)}>실패 취소</button>
+              : late && <button className="ta ghost" title="지금 바로 실패로 처리하고 담당자에게 알려요" onClick={() => onTask('fail', t)}>실패</button>)}
             {gave && pt.status === 'done' && <>
               <button className="ta pri" onClick={() => onTask('check', t)}>확인</button>
               <button className="ta ghost" onClick={() => onTask('rework', t)}>보완 요청</button>

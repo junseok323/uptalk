@@ -618,6 +618,18 @@ function Workspace({ me }) {
     if (kind === 'undo') return saveTask(t, { c: null, k: false }, false)
     if (kind === 'check') return saveTask(t, { k: true })
     if (kind === 'rework') return setDialog({ type: 'confirm', title: '보완 요청', text: `"${name}" 업무를 다시 담당자에게 돌려보낼까요?`, ok: '보완 요청', run: () => saveTask(t, { c: null, k: false, f: true }, false) })
+    if (kind === 'fail') return setDialog({ type: 'confirm', title: '업무 실패', text: `"${name}" 업무를 지금 실패로 처리할까요? ${profiles[t.assignee]?.name ?? '담당자'}님에게 1:1 메시지로 알려요.`, ok: '실패 처리', run: () => failTask(t, true) })
+    if (kind === 'unfail') return setDialog({ type: 'confirm', title: '실패 취소', text: `"${name}" 업무의 실패를 취소할까요? 다시 자동으로 실패되지 않아요.`, ok: '실패 취소', run: () => failTask(t, false) })
+  }
+  // 실패 처리·취소: 서버 함수(017)가 상태를 바꾸고 담당자에게 1:1 메시지를 보낸다. 서버 설정 전이면 내가 지시한 업무만 표시만 바꾼다
+  const failTask = async (t, on) => {
+    const { error } = await supabase.rpc('fail_task', { p_id: t.id, p_fail: on })
+    if (!error) return loadTasks()
+    if ((error.code === 'PGRST202' || error.code === '42883') && t.created_by === me.id) {
+      await saveTask(t, { z: on ? new Date() : '0' })
+      return setError('실패로 표시했지만 담당자에게 메시지는 못 보냈어요. 서버 설정(SQL 017)이 아직이에요.')
+    }
+    fail(error)
   }
   // 업무 흐름 (상황 기록 창): 못 함·연장 요청·질문 → 연장 승인/거절·답변·다시 지시·취소. 모두 기록(task_logs)에 남고 상대에게 알림
   const taskFlow = async (kind, t, { note = '', meta = null } = {}) => {
@@ -631,12 +643,13 @@ function Workspace({ me }) {
       const p2 = (n) => String(n).padStart(2, '0')
       const d = `${at.getFullYear()}-${p2(at.getMonth() + 1)}-${p2(at.getDate())}`
       const plain = at.getHours() === END_HOUR && at.getMinutes() === 0 && !pt.urgent
-      setTasks((all) => all.map((x) => (x.id === t.id ? { ...x, title: rebuildTitle(t, pt.title, pt.memo, plain ? null : at, pt.urgent), due: d } : x)))
-      fail((await supabase.from('tasks').update({ title: rebuildTitle(t, pt.title, pt.memo, plain ? null : at, pt.urgent), due: d }).eq('id', t.id)).error)
+      const title = withState({ title: rebuildTitle(t, pt.title, pt.memo, plain ? null : at, pt.urgent) }, { z: null }) // 기한이 늘면 실패도 풀린다
+      setTasks((all) => all.map((x) => (x.id === t.id ? { ...x, title, due: d } : x)))
+      fail((await supabase.from('tasks').update({ title, due: d }).eq('id', t.id)).error)
       return
     }
     if (kind === 'reassign' && meta?.to) {
-      const title = withState(t, { a: null, c: null, r: null, m: null, f: false, k: false, x: false })
+      const title = withState(t, { a: null, c: null, r: null, m: null, f: false, k: false, x: false, z: null })
       fail((await supabase.from('tasks').update({ assignee: meta.to, title, done: false }).eq('id', t.id)).error)
       loadTasks()
     }
@@ -770,7 +783,7 @@ function Workspace({ me }) {
       {dialog?.type === 'vendors' && <VendorDialog me={me} isManager={isManager} biz={biz} onClose={() => setDialog(dialog.back || null)} />}
       {dialog?.type === 'order2' && <OrderForm me={me} profiles={profiles} biz={biz} order={dialog.order} onClose={close} />}
       {dialog?.type === 'tasklog' && <TaskLogDialog me={me} task={tasks.find((x) => x.id === dialog.task.id) || dialog.task} profiles={profiles} tl={tl} onClose={close} onFlow={taskFlow} />}
-      {dialog?.type === 'weekly' && <WeeklyDialog me={me} isManager={isManager} tasks={tasks} profiles={profiles} onClose={close} />}
+      {dialog?.type === 'weekly' && <WeeklyDialog me={me} isManager={isManager} tasks={tasks} profiles={profiles} onFail={failTask} onClose={close} />}
       {dialog?.type === 'cats' && <CategoryManager me={me} isManager={isManager} cats={cats} onSave={saveCat} onDelete={delCat} onClose={() => setDialog(dialog.back || null)} />}
       {dialog?.type === 'cat' && <CategoryDialog cat={dialog.cat} onClose={() => setDialog(dialog.back || null)}
         onSave={(c) => saveCat(dialog.cat?.id, c)}

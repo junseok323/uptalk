@@ -922,6 +922,7 @@ dialog.taskask::backdrop{background:#000a;backdrop-filter:blur(2px)}
 .bk .rej{color:#d93025}
 .bk.done .bt{color:var(--mute)}
 .bk .urg{font-style:normal;background:#d93025;color:#fff;font-size:11px;padding:1px 6px;border-radius:6px;margin-right:6px}
+.bk .urg.fail,.tag-over.fail{background:#7a1c17;color:#fff;animation:none}
 .months{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
 .months button{border:1px solid var(--line);border-radius:14px;padding:3px 12px;font-size:13px;background:var(--card);color:var(--ink)}
 .months button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -1106,3 +1107,11 @@ body.splitting iframe{pointer-events:none}
 .langpick .seg2 button.on{background:var(--acc,#ffc000);color:#1e1e1e;font-weight:700}
 .langpick small{flex-basis:100%}
 .trkey{border:1px solid var(--line,#3a3d44);border-radius:10px;padding:10px;margin-bottom:10px;display:flex;flex-direction:column;gap:6px}
+.weekly .wundone tr.click{cursor:pointer}
+.weekly .wundone tr.click:hover td{background:var(--hover,rgba(127,127,127,.08))}
+.weekly .wundone .wsubrow td{text-align:left;padding:4px 6px 10px}
+.weekly .wlate li b .urg{font-style:normal;background:#7a1c17;color:#fff;font-size:10.5px;padding:0 5px;border-radius:5px;margin-right:5px}
+.weekly .wlate li span .link{margin-left:8px;font-size:12px}
+.weekly .wlate li span .link.bad{color:#e5534b;font-weight:700}
+.weekly .wsend{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 12px}
+.weekly .wsend small{color:var(--muted,#8a8d93);font-size:12px;flex:1;min-width:180px}
