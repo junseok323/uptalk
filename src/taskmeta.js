@@ -40,12 +40,12 @@ export function parseTask(t) {
     title, memo: rest.join(' '), dueAt, urgent: !!(m && m[2]),
     self, acceptedAt, completedAt: dec(st.c), rework: st.f === '1', checked: st.k === '1',
     rejectedAt: dec(st.r), rejectReason: st.m ? safeDec(st.m) : '', cancelled,
-    failed, failedAt, failMarked: !!st.z && st.z !== '0',
+    failed, failedAt, failMarked: !!st.z && st.z !== '0', failAcked: dec(st.y), // y = 담당자가 [실패 인정]을 누른 시각
     status: t.done ? 'done' : st.r && !acceptedAt ? 'rejected' : acceptedAt ? 'doing' : 'wait'
   }
 }
 
-// 상태 바꾸기: patch = { a: Date|null, c: Date|null, f: bool, k: bool, r: Date|null(거절), m: string|null(거절 사유), x: bool(지시자가 취소), z: Date|'0'|null(실패) }
+// 상태 바꾸기: patch = { a: Date|null, c: Date|null, f: bool, k: bool, r: Date|null(거절), m: string|null(거절 사유), x: bool(지시자가 취소), z: Date|'0'|null(실패), y: Date|null(실패 인정) }
 export function withState(t, patch) {
   const { text, due, st } = split(t.title)
   const n = { ...st }
@@ -130,3 +130,6 @@ export function alertStep(t, now = Date.now()) {
   return passed.length ? { key: `b${Math.min(...passed)}`, left } : null
 }
 export const leftText = (left) => (left < 0 ? `마감이 ${dur(-left * MIN)} 지났어요` : `마감까지 ${dur(left * MIN)} 남았어요`)
+
+// 실패 포인트: 내가 담당이었고 실패 처리된(z) 업무 수. 실패 취소(z=0)하면 빠진다
+export const failPoints = (tasks, uid) => (tasks || []).filter((t) => t.assignee === uid && parseTask(t).failMarked).length

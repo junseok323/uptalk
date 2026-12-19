@@ -326,3 +326,36 @@ export function TaskAsk({ tasks, profiles, onAccept, onReject }) {
     </dialog>
   )
 }
+
+// 실패 인정: 내 업무가 실패 처리되면 담당자가 직접 [실패 인정]을 누를 때까지 닫히지 않는 경고창
+export function FailAck({ tasks, profiles, points, onAck }) {
+  const ref = useRef(null)
+  const t = tasks[0]
+  useEffect(() => {
+    const d = ref.current
+    if (!d) return
+    if (t && !d.open) d.showModal()
+    if (!t && d.open) d.close()
+  }, [t])
+  if (!t) return null
+  const pt = parseTask(t)
+  const who = profiles[t.created_by]?.name ?? '지시자'
+  return (
+    <dialog ref={ref} className="taskask failack" onCancel={(e) => e.preventDefault()}>
+      <div className="tk-head hot">
+        <span className="tk-ico" aria-hidden>✕</span>
+        <div><b>업무 실패</b><small>{who}님이 지시한 업무{tasks.length > 1 ? ` · 1 / ${tasks.length}건` : ''}</small></div>
+      </div>
+      <div className="tk-body">
+        <p className="fa-warn">당신은 업무를 실패했으며,<br />이는 실패 포인트에 추가됩니다.</p>
+        <p className="tk-title">{pt.title}</p>
+        <p className="tk-due">마감 {pt.dueAt ? pt.dueAt.toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-'}{pt.failedAt ? ` · 실패 ${pt.failedAt.toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ''}</p>
+        <p className="fa-rule">아무리 당신이 업무를 했더라도<br />보고하지 않은 업무는 실패입니다.</p>
+        <p className="fa-pts">현재 실패 포인트 <b>{points}점</b></p>
+      </div>
+      <div className="tk-acts">
+        <button type="button" className="btn danger" onClick={() => onAck(t)}>실패 인정</button>
+      </div>
+    </dialog>
+  )
+}

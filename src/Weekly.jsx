@@ -64,6 +64,12 @@ export function WeeklyDialog({ me, isManager, tasks, profiles, onFail, onClose }
     })
   }
   useEffect(loadLog, [isManager, wk]) // eslint-disable-line react-hooks/exhaustive-deps
+  // 실패 포인트 (서버 018 fail_points: 전체 기간. 없으면 앱에 불러온 업무로 센다)
+  const [srvPts, setSrvPts] = useState(null)
+  useEffect(() => {
+    if (!isManager) return
+    supabase.rpc('fail_points').then(({ data, error }) => { if (!error) setSrvPts(Object.fromEntries((data || []).map((x) => [x.user_id, { pts: x.points, open: x.unacked }]))) })
+  }, [isManager])
   const sendAll = async () => {
     setSending(true); setSendMsg('')
     const { data, error } = await supabase.rpc('weekly_undone_send')
@@ -106,6 +112,11 @@ export function WeeklyDialog({ me, isManager, tasks, profiles, onFail, onClose }
       </span>
     </li>
   )
+  const ptsOf = (u) => srvPts ? srvPts[u] || { pts: 0, open: 0 } : (() => {
+    const mine = (tasks || []).filter((t) => t.assignee === u).map(parseTask).filter((p) => p.failMarked)
+    return { pts: mine.length, open: mine.filter((p) => !p.failAcked).length }
+  })()
+  const ptsRows = uids.map((u) => ({ u, ...ptsOf(u) })).filter((r) => r.pts).sort((a, b) => b.pts - a.pts || name(a.u).localeCompare(name(b.u), 'ko'))
   const lates = rows.flatMap((r) => r.late.map((x) => ({ ...x, uid: r.uid }))).sort((a, b) => a.p.dueAt - b.p.dueAt).slice(0, 30)
   return (
     <Modal title={`주간 리포트 · ${fmt(ds(wk.start))} ~ ${fmt(ds(addDays(wk.end, -1)))}`} ok="확인" onClose={onClose} onSubmit={onClose} hideCancel wide>
@@ -137,6 +148,16 @@ export function WeeklyDialog({ me, isManager, tasks, profiles, onFail, onClose }
             </div>
           </> : <p className="wsub">지시받고 안 한 업무가 없어요.</p>}
         </>}
+        {isManager && <>
+          <h4>실패 포인트 · 직원별 (누적)</h4>
+          {ptsRows.length ? (
+            <table className="wtable">
+              <thead><tr><th>이름</th><th>실패 포인트</th><th>실패 인정 안 함</th></tr></thead>
+              <tbody>{ptsRows.map((r) => <tr key={r.u}><td>{name(r.u)}</td><td className="bad">{r.pts}점</td><td className={r.open ? 'bad' : ''}>{r.open ? `${r.open}건` : '-'}</td></tr>)}</tbody>
+            </table>
+          ) : <p className="wsub">실패 포인트가 있는 직원이 없어요.</p>}
+        </>}
+        {!isManager && ptsOf(me.id).pts > 0 && <p className="wsub">내 실패 포인트 <b className="bad">{ptsOf(me.id).pts}점</b></p>}
         {!isManager && undone.length > 0 && <>
           <h4>지시받고 아직 안 한 업무</h4>
           <ul className="wlate">{undone.map((x) => undoneLine(x, false))}</ul>

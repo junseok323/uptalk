@@ -30,8 +30,8 @@ import { useOrderAlarms } from './orderalarm.js'
 import { useLang, syncLangFromAccount, startUiTranslation, stopUiTranslation } from './translate.js'
 import { WeeklyDialog, useWeeklyPrompt } from './Weekly.jsx'
 import NoticeBoard, { ACK, pendingNotices, rememberAck, ackedHere, parseNotice, noticeTime, NoticePopup, repeatText } from './Notice.jsx'
-import { useTaskAlarms, AlarmBar, AcceptBar, TaskAsk, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
-import { parseTask, dueLabel, withState, rebuildTitle, END_HOUR } from './taskmeta.js'
+import { useTaskAlarms, AlarmBar, AcceptBar, TaskAsk, FailAck, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
+import { parseTask, dueLabel, withState, rebuildTitle, END_HOUR, failPoints } from './taskmeta.js'
 import { isMuted, toggleRoomPref, useRoomPrefs } from './roomprefs.js'
 import { flushSched } from './sched.js'
 import { useEventReminders } from './reminders.js'
@@ -645,13 +645,13 @@ function Workspace({ me }) {
       const p2 = (n) => String(n).padStart(2, '0')
       const d = `${at.getFullYear()}-${p2(at.getMonth() + 1)}-${p2(at.getDate())}`
       const plain = at.getHours() === END_HOUR && at.getMinutes() === 0 && !pt.urgent
-      const title = withState({ title: rebuildTitle(t, pt.title, pt.memo, plain ? null : at, pt.urgent) }, { z: null }) // 기한이 늘면 실패도 풀린다
+      const title = withState({ title: rebuildTitle(t, pt.title, pt.memo, plain ? null : at, pt.urgent) }, { z: null, y: null }) // 기한이 늘면 실패도 풀린다
       setTasks((all) => all.map((x) => (x.id === t.id ? { ...x, title, due: d } : x)))
       fail((await supabase.from('tasks').update({ title, due: d }).eq('id', t.id)).error)
       return
     }
     if (kind === 'reassign' && meta?.to) {
-      const title = withState(t, { a: null, c: null, r: null, m: null, f: false, k: false, x: false, z: null })
+      const title = withState(t, { a: null, c: null, r: null, m: null, f: false, k: false, x: false, z: null, y: null })
       fail((await supabase.from('tasks').update({ assignee: meta.to, title, done: false }).eq('id', t.id)).error)
       loadTasks()
     }
@@ -776,6 +776,8 @@ function Workspace({ me }) {
   }
   const dialogs = (
     <>
+      <FailAck tasks={tasks.filter((t) => t.assignee === me.id && (() => { const p = parseTask(t); return p.failMarked && !p.failAcked })())} profiles={profiles}
+        points={failPoints(tasks, me.id)} onAck={(t) => saveTask(t, { y: new Date() })} />
       <TaskAsk tasks={tasks.filter((t) => t.assignee === me.id && parseTask(t).status === 'wait')} profiles={profiles}
         onAccept={(t) => taskAction('accept', t)} onReject={(t, why) => taskAction('reject', t, why)} />
       {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} draft={dialog.draft} date={dialog.date} endDate={dialog.endDate} cats={cats} profiles={profiles}

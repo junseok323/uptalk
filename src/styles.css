@@ -1115,3 +1115,13 @@ body.splitting iframe{pointer-events:none}
 .weekly .wlate li span .link.bad{color:#e5534b;font-weight:700}
 .weekly .wsend{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 12px}
 .weekly .wsend small{color:var(--muted,#8a8d93);font-size:12px;flex:1;min-width:180px}
+dialog.failack{border:2px solid #d93025}
+.failack .tk-head{background:#d930252e}
+.failack .tk-head b{font-size:19px;color:#d93025;letter-spacing:.02em}
+.failack .fa-warn{margin:0 0 6px;font-size:17px;font-weight:800;line-height:1.45;color:#d93025}
+.failack .fa-rule{margin:8px 0 0;padding:10px 12px;border-radius:10px;background:#d930251a;border-left:4px solid #d93025;font-size:14px;font-weight:700;line-height:1.5}
+.failack .fa-pts{margin:4px 0 0;font-size:13px;color:var(--mute)}
+.failack .fa-pts b{color:#d93025;font-size:15px}
+.failack .tk-acts .btn{min-width:140px;font-weight:800}
+.failack .tk-acts .btn.danger{background:#d93025;color:#fff;border-color:#d93025}
+.weekly b.bad{color:#e5534b}
