@@ -1,6 +1,8 @@
 // 새 메시지 → 받을 사람들 휴대폰에 FCM 푸시 (앱을 꺼 두어도 알림)
 // DB 트리거(005_push.sql)가 { id } 만 보내고, 여기서 메시지를 다시 읽어 확인한다 (가짜 호출 방지: 2분 넘은 메시지는 무시)
 // 비밀값: FCM_SERVICE_ACCOUNT (Firebase 서비스 계정 JSON 전체). SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY 는 Supabase 가 자동으로 넣어 준다
+// 배포: supabase functions deploy push --no-verify-jwt (DB 트리거가 로그인 없이 부르므로 JWT 확인을 끈다)
+// Firebase 프로젝트: qmtalk-5f219 (안드로이드 앱 설정 파일은 android/app/google-services.json)
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const SA = JSON.parse(Deno.env.get('FCM_SERVICE_ACCOUNT') ?? '{}')
