@@ -29,7 +29,7 @@ import { shrinkImage, getLocation, locBody, parseLoc, startRecording } from './m
 import { ShareSheet } from './share.jsx'
 import { vendorOf } from '../biz.js'
 import { OrderBook } from '../Biz.jsx'
-import TaskBook from '../TaskBook.jsx'
+import TaskBook, { openOf } from '../TaskBook.jsx'
 import SitePhotos from './sitephotos.jsx'
 import TipTicker, { MOBILE_TIPS, showTips, recentNotices } from '../Tips.jsx'
 import { HIDE } from '../Chat.jsx'
@@ -241,14 +241,11 @@ export default function Mobile(p) {
 
   const openRoom = (id) => { setRoomId(id); setPanel(false); setInRoom(true) }
   const totalUnread = rooms.reduce((a, r) => a + (unread[r.id] || 0), 0)
-  // 업무 탭 초록 숫자: 내가 할 업무 + 내가 지시했는데 마감이 지난 업무
-  const myOpen = p.tasks.filter((t) => {
-    const x = parseTask(t)
-    if (t.done || x.status === 'rejected' || x.cancelled) return false
-    if (t.assignee === me.id) return true
-    const due = x.dueAt
-    return t.created_by === me.id && due && new Date(due) < Date.now()
-  }).length
+  // 업무 탭 초록 숫자: 진행 중인 업무만 (업무 화면의 '내 업무' + '지시한 업무' 숫자와 같다). 실패한 업무는 세지 않는다
+  const myOpen = (() => {
+    const { mine, given } = openOf(p.tasks, me)
+    return mine.filter((t) => { const x = parseTask(t); return !x.failed && !x.failMarked }).length + given.length
+  })()
   const room = rooms.find((r) => r.id === roomId)
 
   const wide = useWide()

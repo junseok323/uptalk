@@ -45,6 +45,7 @@ export function useTaskAlarms(me, tasks, profiles) {
         const mine = t.assignee === me.id
         const gave = t.created_by === me.id && !mine
         if (!mine && !gave) continue
+        if (gave && (parseTask(t).failed || parseTask(t).failMarked)) continue // 실패로 넘어간 업무는 지시한 사람에게 더 알리지 않는다 ([실패] 칸에서 본다)
         const grp = gave && parseTask(t).status === 'wait' ? parseTask(t).group : ''
         if (grp) { if (teamSeen.has(grp)) continue; teamSeen.add(grp) } // 아무도 안 맡은 팀 업무는 묶음에서 한 번만 알린다
         if (gave && parseTask(t).status === 'wait' && Date.now() - new Date(t.created_at) > 30 * 60000 && !sent.has(`${t.id}:na`)) {
