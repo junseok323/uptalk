@@ -984,7 +984,7 @@ function Workspace({ me }) {
                 <svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="2" /></svg>
               </button>
               <div><h1>내 업무 관리</h1><p>진행 중인 업무와 달별 완료 기록</p></div>
-              <button className="btn sp" onClick={() => setDialog({ type: 'task', assignee: me.id })}>업무 추가</button>
+              <button className="btn sp" onClick={() => setDialog({ type: 'task' })}>업무 추가</button>
             </header>
             <div className="pagebody"><TaskBook onWeekly={() => setDialog({ type: 'weekly' })} me={me} tasks={tasks} profiles={profiles} onTask={taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={delTask} tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })} /></div>
           </>
