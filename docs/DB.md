@@ -9,6 +9,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 | 3 | `supabase/migrations/003_messages.sql` | 답장, 수정, 파일·사진, 이모지 반응 |
 | 6 | `supabase/migrations/006_gcal.sql` | 구글 캘린더 연결 (iCal 비공개 주소를 DB 가 받아 옴, http 확장) |
 | 9 | `supabase/migrations/009_duty.sql` | 당번 (커피·재활용 등 순번 명단과 알림 시각) |
+| 20 | `supabase/migrations/020_bot.sql` | 계측봇 계정, `bot_keys`(열쇠 해시), `rpc('bot_post', { p_key, p_body })` 로 전체채팅방에 글 올리기 |
 | 7 | `supabase/migrations/007_admin.sql` | 관리자(`admins`), 가입자 관리 함수 `admin_*` |
 
 ## 로그인

@@ -113,10 +113,11 @@ const whenText = (iso) => {
   return `${d.getMonth() + 1}/${d.getDate()} ${timeText(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`)}`
 }
 
-// 본문 안의 링크와 @멘션을 표시
+// 본문 안의 링크와 @멘션, **굵게** 를 표시
 function Body({ text, names, myName }) {
-  const parts = text.split(/(https?:\/\/[^\s]+|@[^\s@]+)/g)
+  const parts = text.split(/(\*\*[^*\n]+\*\*|https?:\/\/[^\s]+|@[^\s@]+)/g)
   return parts.map((p, i) => {
+    if (/^\*\*[^*\n]+\*\*$/.test(p)) return <strong key={i}>{p.slice(2, -2)}</strong>
     if (/^https?:\/\//.test(p)) return <a key={i} href={p} target="_blank" rel="noreferrer">{p}</a>
     if (p.startsWith('@') && names.has(p.slice(1))) return <span key={i} className={`mention ${p.slice(1) === myName ? 'tome' : ''}`}>{p}</span>
     return p

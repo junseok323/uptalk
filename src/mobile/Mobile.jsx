@@ -489,8 +489,9 @@ const MicIcon = () => (
 )
 
 function Body({ text, names, myName }) {
-  return text.split(/(https?:\/\/[^\s]+|www\.[^\s]+|[\w.+-]+@[\w-]+\.[\w.]+|0\d{1,2}-?\d{3,4}-?\d{4}|@[^\s@]+)/g).map((x, i) => {
+  return text.split(/(\*\*[^*\n]+\*\*|https?:\/\/[^\s]+|www\.[^\s]+|[\w.+-]+@[\w-]+\.[\w.]+|0\d{1,2}-?\d{3,4}-?\d{4}|@[^\s@]+)/g).map((x, i) => {
     if (!x) return null
+    if (/^\*\*[^*\n]+\*\*$/.test(x)) return <strong key={i}>{x.slice(2, -2)}</strong>
     if (/^https?:\/\//.test(x)) return <a key={i} href={x} onClick={(e) => { e.preventDefault(); openUrl(x) }}>{x}</a>
     if (/^www\./.test(x)) return <a key={i} href={'https://' + x} onClick={(e) => { e.preventDefault(); openUrl('https://' + x) }}>{x}</a>
     if (/^[\w.+-]+@[\w-]+\.[\w.]+$/.test(x)) return <a key={i} href={'mailto:' + x} onClick={(e) => { e.preventDefault(); openUrl('mailto:' + x) }}>{x}</a>
