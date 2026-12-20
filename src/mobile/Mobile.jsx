@@ -1054,6 +1054,7 @@ function Tasks({ me, tasks, profiles, actions, setDialog, biz, onOrders, tl }) {
               {DEPTS.map((d) => {
                 const ps = Object.values(profiles).filter((x) => x.id !== me.id && isPerson(x) && deptOf(x)?.name === d.name && (!pick || x.name.includes(pick))).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
                 return ps.length > 0 && <div key={d.name}><h4>{d.name}</h4>
+                  {!pick && <button onClick={() => { setPick(null); setDialog({ type: 'task', assignee: `team:${d.color}` }) }}><span data-notr className="av" style={{ background: d.color, color: d.ink }}>팀</span><b>{d.name} 전체</b><small>{ps.length}명 · 먼저 수락한 한 명이 맡아요</small></button>}
                   {ps.map((x) => <button key={x.id} onClick={() => { setPick(null); setDialog({ type: 'task', assignee: x.id }) }}><Avatar p={x} /><b>{x.name}</b><small>{d.name}</small></button>)}
                 </div>
               })}
