@@ -380,7 +380,7 @@ function RoomList({ me, msgs, rooms: allRooms, members, unread, profiles, last, 
         <button className="ib" aria-label="1:1 대화 시작" onClick={() => setDialog({ type: 'dm' })}><UserIcon /></button>
         <button className="ib" aria-label="채팅방 만들기" onClick={() => setDialog({ type: 'room', roomType: 'project' })}><PlusIcon /></button>
       </Top>
-      {quick && <QuickBar />}
+      {quick && <QuickBar me={me} />}
       <TipTicker which="mobile" tips={MOBILE_TIPS} notices={recentNotices(allRooms, msgs, onOpen)} />
       <div className="rfil">
         <button className={only ? '' : 'on'} onClick={() => setOnly(false)}>전체</button>
@@ -961,7 +961,7 @@ function Cal({ events, cats, feeds, profiles, me, isManager, calSel, setCalSel, 
         <button className="today-b" onClick={() => { const n = new Date(); setMonth(new Date(n.getFullYear(), n.getMonth(), 1)); setCalSel(T) }}>오늘</button>
         <button className="ib" aria-label="다음 달" onClick={() => shift(1)}>›</button>
       </Top>
-      <QuickBar />
+      <QuickBar me={me} />
       <div className="chips">
         <button className={mineOnly ? 'on' : ''} onClick={() => setMineOnly((x) => !x)}>내 일정만</button>
         {cats?.map((c) => (
