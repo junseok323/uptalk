@@ -469,6 +469,12 @@ function RoomList({ me, msgs, rooms: allRooms, members, unread, profiles, last, 
               const ids = (members[opt.id] || []).map((m) => m.user_id).filter((id) => id !== me.id && isPerson(profiles[id]))
               return ids.length > 0 && <button onClick={() => { setDialog({ type: 'call', to: ids, group: roomName(opt) }); setOpt(null) }}>전원 부르기 ({ids.length}명 · 사장실·회의실로 오라고 알리기)</button>
             })()}
+            {(() => {
+              // 팀방: 그 팀 전체에 업무 지시 (먼저 수락한 한 명이 맡는다)
+              const d = DEPTS.find((x) => x.name === teamOf(opt))
+              const n = d ? Object.values(profiles).filter((p) => isPerson(p) && p.color === d.color && p.id !== me.id).length : 0
+              return n > 0 && <button onClick={() => { setDialog({ type: 'task', assignee: `team:${d.color}` }); setOpt(null) }}>{d.name} 업무 지시하기 ({n}명 · 먼저 수락한 한 명이 맡아요)</button>
+            })()}
             <button onClick={() => { togglePin(opt.id); setOpt(null) }}>{pin.has(opt.id) ? '고정 풀기' : '위로 고정'}</button>
             <button onClick={() => { toggleMute(opt.id); setOpt(null) }}>{mute.has(opt.id) ? '알림 켜기' : '알림 끄기 (나를 부르면 알림)'}</button>
             <button onClick={() => setOpt(null)}>닫기</button>
