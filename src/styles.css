@@ -568,6 +568,10 @@ header p{font-size:12.5px}
 .m.cont .rd{position:absolute;top:10px}
 .m.cont:not(.mine) .rd{left:calc(100% + 6px)}
 .m.mine.cont .rd{right:calc(100% + 6px)}
+/* 이어 보낸 말풍선: 안 읽음 숫자가 화면 끝이 아니라 말풍선 바로 옆에 붙고, 긴 말풍선이어도 숫자 자리(여백)가 남게 */
+.m.cont .mb:not(:has(.editbox)){flex:0 1 auto}
+.m.mine.cont .mb{margin-left:30px}
+.m.cont:not(.mine) .mb{margin-right:30px}
 .m.mine.cont .tools{right:auto;left:0}
 .tools{background:var(--bg);border:1px solid transparent}
 .m:hover .tools{border-color:var(--line)}
