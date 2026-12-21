@@ -18,7 +18,7 @@ const GearIcon = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor
 
 // 창 맨 위 얇은 막대: 계측프로그램, 현장 데이터, 창, 채팅 나누기, 화면 모드, [설정](업데이트·사진 받기·요청·바로가기·계정·언어)
 export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, profiles = {}, loadMsgs, onReact, isManager, onProfile }) {
-  const [theme, toggleTheme] = useTheme()
+  const [theme, , setTheme] = useTheme()
   const [toast, setToast] = useState('')
   const [asking, setAsking] = useState(false)
   const reqRoom = rooms.find((r) => r.name === REQUEST_ROOM && r.type === 'open')
@@ -118,12 +118,9 @@ export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, 
       <MeasButton me={me} top />
       <WindowButton />
       <SplitButton />
-      <button className="tb" onClick={toggleTheme} title="화면 모드 바꾸기 (회색 → 밝게 → 어둡게)">
-        {theme === 'light' ? <SunIcon /> : <MoonIcon />}{{ gray: '회색', light: '밝게', dark: '어둡게' }[theme]}
-      </button>
       <span className="tbwrap">
         <button className={`tb ${(latest || up) ? 'tb-new' : ''}`} onClick={(e) => { e.stopPropagation(); setMenu((x) => !x) }}
-          title={latest ? `새 버전 v${latest}이 나왔어요. 설정에서 받을 수 있어요` : '업데이트, 사진 받기, 계정·언어 설정'} aria-expanded={menu}>
+          title={latest ? `새 버전 v${latest}이 나왔어요. 설정에서 받을 수 있어요` : '업데이트, 사진 받기, 화면 색, 계정·언어 설정'} aria-expanded={menu}>
           <GearIcon />{up || (latest ? '새 버전' : '설정')}
         </button>
         {menu && (
@@ -150,6 +147,14 @@ export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, 
               </button>
             )}
             <div className="msep" />
+            <div className="langpick themepick">
+              <span>화면 색</span>
+              <div className="seg2">
+                {[['gray', '회색', <MoonIcon key="i" />], ['light', '밝게', <SunIcon key="i" />], ['dark', '어둡게', <MoonIcon key="i" />]].map(([v, n, ic]) => (
+                  <button type="button" key={v} className={theme === v ? 'on' : ''} onClick={() => setTheme(v)}>{ic}{n}</button>
+                ))}
+              </div>
+            </div>
             <LangPick />
           </div>
         )}
