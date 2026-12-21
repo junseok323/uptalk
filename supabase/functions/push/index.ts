@@ -51,9 +51,9 @@ Deno.serve(async (req) => {
       users = (await db.from('room_members').select('user_id').eq('room_id', m.room_id)).data?.map((x) => x.user_id) ?? []
     }
     users = users.filter((u) => u !== m.user_id)
-    if (!users.length) return new Response('nobody')
+    if (!users.length) { console.log(JSON.stringify({ id, result: 'nobody', room: room?.type })); return new Response('nobody') }
     const { data: toks } = await db.from('push_tokens').select('token,user_id').in('user_id', users)
-    if (!toks?.length) return new Response('no tokens')
+    if (!toks?.length) { console.log(JSON.stringify({ id, result: 'no tokens', room: room?.type, users: users.length })); return new Response('no tokens') }
 
     const name = sender?.name ?? ''
     const what = m.body?.startsWith('📍 위치 공유') ? '위치를 공유했어요'
@@ -66,16 +66,22 @@ Deno.serve(async (req) => {
     }
     const at = await accessToken()
     const dead: string[] = []
+    const log: string[] = []
     await Promise.all(toks.map(async (t) => {
       const r = await fetch(`https://fcm.googleapis.com/v1/projects/${SA.project_id}/messages:send`, {
         method: 'POST', headers: { Authorization: `Bearer ${at}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: { token: t.token, data, android: { priority: 'high', ttl: '86400s' } } })
       })
-      if (r.status === 404 || r.status === 400) { const e = await r.text(); if (/UNREGISTERED|INVALID_ARGUMENT/.test(e)) dead.push(t.token) }
+      const e = r.ok ? '' : await r.text()
+      log.push(`${t.user_id.slice(0, 8)}:${r.status}${e ? ':' + e.slice(0, 120) : ''}`)
+      if ((r.status === 404 || r.status === 400) && /UNREGISTERED|INVALID_ARGUMENT/.test(e)) dead.push(t.token)
     }))
     if (dead.length) await db.from('push_tokens').delete().in('token', dead)
+    // 발송 기록 (Supabase > Edge Functions > push > Logs). 누구에게 몇 대로 갔는지, 실패 이유
+    console.log(JSON.stringify({ id, room: room?.type, users: users.length, devices: toks.length, sent: log }))
     return new Response(`sent ${toks.length - dead.length}`)
   } catch (e) {
+    console.error('push error', String(e))
     return new Response(String(e), { status: 500 })
   }
 })
