@@ -10,19 +10,16 @@ const HAN = /[\u4e00-\u9fff]/
 export const hasKo = (s) => HANGUL.test(s || '')
 export const hasZh = (s) => HAN.test(s || '') && !HANGUL.test(s || '')
 
-// ── 내 언어 (로그인 계정에 저장, 기기에도 바로 반영) ──
+// ── 내 언어 (이 기기에만 저장. PC와 휴대폰이 서로 따로 정한다) ──
 const LANG = 'qm-lang'
 export const myLang = () => { try { return localStorage.getItem(LANG) === 'zh' ? 'zh' : 'ko' } catch { return 'ko' } }
 const subs = new Set()
 export async function setMyLang(l) {
   try { localStorage.setItem(LANG, l) } catch { /* 무시 */ }
   subs.forEach((f) => f(l))
-  await supabase.auth.updateUser({ data: { lang: l } }).catch(() => {})
 }
-export function syncLangFromAccount(user) {
-  const l = user?.user_metadata?.lang
-  if ((l === 'zh' || l === 'ko') && l !== myLang()) { try { localStorage.setItem(LANG, l) } catch { /* 무시 */ } subs.forEach((f) => f(l)) }
-}
+// 예전에는 계정에 언어를 적어 다른 기기도 따라 바뀌었다. 이제는 기기마다 따로라서 아무것도 하지 않는다
+export function syncLangFromAccount() {}
 export function useLang() {
   const [l, setL] = useState(myLang)
   useEffect(() => { subs.add(setL); return () => subs.delete(setL) }, [])
@@ -109,11 +106,16 @@ export function useMsgTranslation(text, lang) {
 // ── 화면 글자 전체를 중국어로 (DOM 의 한국어 글자를 번역해서 바꿔 끼운다) ──
 // 입력칸·채팅 본문(data-notr)은 건드리지 않는다. 원문은 기억해 두고 한국어로 돌아가면 되돌린다.
 const orig = new WeakMap()
+// 내가 바꿔 끼운 글자: 번역 결과에 이름 같은 한국어가 남으면 그걸 또 번역하고, 바꾼 것이 또 변화로 잡혀
+// 끝없이 반복되며 휴대폰 화면이 멈췄다. 내가 넣은 값은 다시 번역하지 않는다.
+const mine = new WeakMap()
+const mineAttr = new WeakMap()
 let obs = null, pending = new Set(), ptimer = null
 const SKIP = 'textarea,input,script,style,[data-notr],[contenteditable="true"]'
 function want(node) {
   const p = node.parentElement
   if (!p || p.closest(SKIP)) return false
+  if (mine.get(node) === node.nodeValue) return false
   return hasKo(node.nodeValue)
 }
 function visit(node) {
@@ -127,20 +129,34 @@ const origAttr = new WeakMap()
 function attr(el, a) {
   const v = el.getAttribute(a)
   if (!hasKo(v)) return
+  const my = mineAttr.get(el) || {}
+  if (my[a] === v) return
   const m = origAttr.get(el) || {}; m[a] = v; origAttr.set(el, m)
+  const set = (x) => { if (!x || x === v || !obs || el.getAttribute(a) !== v) return; my[a] = x; mineAttr.set(el, my); el.setAttribute(a, x) }
   const c = cached(v.trim(), 'zh')
-  if (c) el.setAttribute(a, c)
-  else translate(v.trim(), 'zh').then((x) => { if (x && obs && el.getAttribute(a) === v) el.setAttribute(a, x) })
+  if (c) set(c)
+  else translate(v.trim(), 'zh').then(set)
 }
+// 안전장치: 번역이 비정상적으로 끝없이 돌면(10초에 2만 번 넘게) 화면 번역을 끄고 한국어로 되돌린다
+let burst = 0, burstAt = 0
 function run() {
   ptimer = null
   const nodes = [...pending]; pending = new Set()
+  const now = Date.now()
+  if (now - burstAt > 10000) { burst = 0; burstAt = now }
+  burst += nodes.length
+  if (burst > 20000) { console.warn('화면 번역이 너무 많이 돌아 한국어로 되돌려요'); stopUiTranslation(); setMyLang('ko'); return }
   for (const n of nodes) {
     const src = n.nodeValue
     const t = src.trim()
     if (!t || !hasKo(t)) continue
     orig.set(n, src)
-    const done = (x) => { if (x && obs && n.nodeValue === src) n.nodeValue = src.replace(t, x) }
+    const done = (x) => {
+      if (!x || x === t || !obs || n.nodeValue !== src) return
+      const out = src.replace(t, x)
+      mine.set(n, out)
+      n.nodeValue = out
+    }
     const c = cached(t, 'zh')
     if (c) done(c); else translate(t, 'zh').then(done)
   }

@@ -27,7 +27,7 @@ import SplitView, { useSplitOn } from './SplitView.jsx'
 import { REQUEST_ROOM } from './TopBar.jsx'
 import { TaskLogDialog } from './TaskLog.jsx'
 import { useOrderAlarms } from './orderalarm.js'
-import { useLang, syncLangFromAccount, startUiTranslation, stopUiTranslation } from './translate.js'
+import { useLang, startUiTranslation, stopUiTranslation } from './translate.js'
 import { WeeklyDialog, useWeeklyPrompt } from './Weekly.jsx'
 import NoticeBoard, { ACK, pendingNotices, rememberAck, ackedHere, parseNotice, noticeTime, NoticePopup, repeatText } from './Notice.jsx'
 import { useTaskAlarms, AlarmBar, AcceptBar, TaskAsk, FailAck, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
@@ -84,7 +84,6 @@ function cachePut(rid, list) {
 function Workspace({ me }) {
   // 화면 언어: 중국어면 화면 글자를 자동 번역 (translate.js)
   const lang = useLang()
-  useEffect(() => { syncLangFromAccount(me) }, [me])
   // 앱을 닫아도 새 메시지 알림이 오도록 이 휴대폰의 푸시 주소를 서버에 올린다
   useEffect(() => { registerPush(supabase, me.id) }, [me.id])
   useEffect(() => { if (lang === 'zh') startUiTranslation(); else stopUiTranslation() }, [lang])
