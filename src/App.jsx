@@ -459,6 +459,18 @@ function Workspace({ me }) {
 
   const totalUnread = Object.entries(unread).filter(([k]) => rooms.some((r) => r.id === k)).reduce((a, [, b]) => a + b, 0)
   useEffect(() => { desktop?.badge(totalUnread) }, [totalUnread])
+  // 작업표시줄 큐엠 아이콘 오른쪽 클릭 목록: 안 읽은 방 먼저, 그다음 최근에 대화한 방
+  const lastAt = (r) => { const a = msgs[r.id]; if (!a?.length) return 0; return Math.max(Date.parse(a[0].created_at) || 0, Date.parse(a[a.length - 1].created_at) || 0) }
+  const jumpRooms = rooms
+    .filter((r) => r.type !== 'notice' && r.name !== REQUEST_ROOM)
+    .map((r) => ({ id: r.id, title: roomName(r), unread: unread[r.id] || 0, at: lastAt(r) }))
+    .filter((r) => r.unread > 0 || r.at > 0)
+    .sort((a, b) => (b.unread > 0) - (a.unread > 0) || b.at - a.at)
+    .slice(0, 10)
+  const jumpKey = JSON.stringify(jumpRooms.map((r) => [r.id, r.title, r.unread]))
+  useEffect(() => { desktop?.jumpList?.(jumpRooms.map(({ id, title, unread }) => ({ id, title, unread }))) }, [jumpKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  // 따로 띄운 방 창은 작업표시줄 미리보기에 방 이름이 보이게
+  useEffect(() => { if (SOLO) { const r = rooms.find((x) => x.id === SOLO); if (r) document.title = roomName(r) } }, [rooms, roomName])
   useEffect(() => { if (view === 'tasks' || view === 'cal') clearViewNotify(view) }, [view])
 
   // 공지·1:1 메시지를 10분 넘게 안 읽고 있으면 한 번 더 알린다 (방마다 한 번)

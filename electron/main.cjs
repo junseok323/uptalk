@@ -4,6 +4,8 @@ const path = require('path')
 const { autoUpdater } = require('electron-updater')
 
 const DEV_URL = process.env.VITE_DEV_SERVER_URL
+// 화면 밖에 둔 채팅방 창(작업표시줄 미리보기용)도 계속 그려지게: 가려진 창 그리기 멈춤을 끈다
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
 let win = null
 let tray = null
 let quitting = false
@@ -29,11 +31,11 @@ if (!app.requestSingleInstanceLock()) {
 app.setAppUserModelId('com.company.uptalk') // Windows 알림에 앱 이름이 뜨도록
 try { if (process.platform === 'win32' && app.isPackaged) app.setAsDefaultProtocolClient('qmtalk') } catch {}
 function handleLink(url) {
-  const m = String(url).match(/^qmtalk:\/\/(open|reply|read)\/([^/?#]*)/)
+  const m = String(url).match(/^qmtalk:\/\/(open|reply|read|chat)\/([^/?#]*)/)
   if (!m) return showWindow()
   const rid = decodeURIComponent(m[2])
   if (m[1] === 'open') openRoom(rid)
-  else if (m[1] === 'reply') openPopout(rid) // 작은 창으로 바로 답장
+  else if (m[1] === 'reply' || m[1] === 'chat') openPopout(rid) // 작은 창으로 바로 답장 / 작업표시줄 채팅 목록에서 고른 방
   else win?.webContents.send('mark-read', rid)
 }
 
@@ -142,6 +144,7 @@ function createTrayMenu() {
     { label: '큐엠톡 열기', click: showWindow },
     { label: '업데이트 확인', click: () => checkUpdates(true) },
     { label: 'PC 절전 막기 (켜져 있는 동안)', type: 'checkbox', checked: noSleep, click: (mi) => setNoSleep(mi.checked) },
+    { label: '새 메시지 온 방을 작업표시줄에 따로 띄우기', type: 'checkbox', checked: autoChats, click: (mi) => setAutoChats(mi.checked) },
     { type: 'separator' },
     { label: '종료', click: () => { quitting = true; app.quit() } }
   ]))
@@ -153,7 +156,7 @@ function createTrayMenu() {
 const SHELL_API = 2
 // 프로그램(electron/ 폴더) 자체를 바꿀 때만 올린다. 이 숫자가 올라간 릴리스만 설치 파일로 업데이트하고,
 // 나머지는 화면만 바꿔서 창이 닫히지 않는다.
-const SHELL_BUILD = 19
+const SHELL_BUILD = 20
 const UI_BASE = 'https://github.com/junseok323/uptalk/releases/latest/download/'
 const uiDir = () => path.join(app.getPath('userData'), 'ui')
 const newer = (a, b) => {
@@ -332,21 +335,44 @@ ipcMain.handle('win:overlay', (e, { color, symbol } = {}) => {
 const pops = new Map() // roomId -> BrowserWindow
 const boundsFile = () => path.join(app.getPath('userData'), 'popout-bounds.json')
 const readBounds = () => { try { return JSON.parse(fs.readFileSync(boundsFile(), 'utf8')) } catch { return {} } }
-function openPopout(roomId) {
+// quiet: 새 메시지가 와서 저절로 띄우는 창. 화면을 가리지 않게 화면 밖에 두고 작업표시줄에서만 분홍색으로 깜빡인다
+// (카카오톡처럼 큐엠 아이콘에 마우스를 올리면 방마다 미리보기가 보임). 직원이 그 미리보기를 누르면 원래 자리로 온다
+const OFF = -20000
+function openPopout(roomId, quiet = false) {
   if (!roomId) return
   const had = pops.get(roomId)
-  if (had && !had.isDestroyed()) { if (had.isMinimized()) had.restore(); had.show(); had.focus(); return }
+  if (had && !had.isDestroyed()) {
+    if (quiet) { if (!had.isFocused()) had.flashFrame(true); return }
+    if (had.isMinimized()) had.restore(); had.show(); had.focus(); return
+  }
   const b = readBounds()[roomId] || {}
   const p = new BrowserWindow({
-    width: b.width || 420, height: b.height || 640, x: b.x, y: b.y, minWidth: 340, minHeight: 400,
+    width: b.width || 420, height: b.height || 640, x: quiet ? OFF : b.x, y: quiet ? OFF : b.y, minWidth: 340, minHeight: 400,
     title: '큐엠톡', icon: icon(), autoHideMenuBar: true, show: false, backgroundColor: '#2f3136',
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#26282c', symbolColor: '#d4d5d8', height: 34 },
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
   })
   if (process.platform === 'win32') { try { p.setAppDetails({ appId: 'com.company.uptalk', appIconPath: iconFile(), appIconIndex: 0 }) } catch {} }
-  p.once('ready-to-show', () => p.show())
+  if (quiet) {
+    p.qmQuiet = true
+    p.once('ready-to-show', () => { p.showInactive(); p.flashFrame(true) })
+    // 미리보기를 눌러 이 창으로 오면 화면 안 원래 자리로 옮긴다
+    p.on('focus', () => {
+      p.flashFrame(false)
+      if (!p.qmQuiet) return
+      p.qmQuiet = false
+      const nb = readBounds()[roomId]
+      const wa = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
+      const w = nb?.width || 420, h = nb?.height || 640
+      const onScreenB = nb && screen.getAllDisplays().some((d) => nb.x >= d.workArea.x - 50 && nb.x < d.workArea.x + d.workArea.width - 50 && nb.y >= d.workArea.y - 10 && nb.y < d.workArea.y + d.workArea.height - 50)
+      p.setBounds(onScreenB ? nb : { width: w, height: h, x: Math.round(wa.x + (wa.width - w) / 2), y: Math.round(wa.y + (wa.height - h) / 2) })
+    })
+  } else {
+    p.once('ready-to-show', () => p.show())
+    p.on('focus', () => p.flashFrame(false))
+  }
   p.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' } })
-  const save = () => { try { const all = readBounds(); all[roomId] = p.getNormalBounds(); fs.writeFileSync(boundsFile(), JSON.stringify(all)) } catch {} }
+  const save = () => { if (p.qmQuiet) return; try { const all = readBounds(); all[roomId] = p.getNormalBounds(); fs.writeFileSync(boundsFile(), JSON.stringify(all)) } catch {} }
   p.on('resized', save); p.on('moved', save)
   p.on('focus', () => applyOpacity(p)); p.on('blur', () => applyOpacity(p))
   p.on('closed', () => pops.delete(roomId))
@@ -354,6 +380,73 @@ function openPopout(roomId) {
   if (DEV_URL) p.loadURL(DEV_URL + '#pop=' + roomId)
   else p.loadFile(uiFile(), { hash: 'pop=' + roomId })
 }
+// ---------- 작업표시줄 큐엠 아이콘 오른쪽 클릭 목록(점프 목록): 최근 채팅방 ----------
+// 카카오톡처럼 아이콘에서 바로 방을 고르면 그 방이 작은 창으로 따로 뜬다 → 그 창은 아이콘에 마우스를 올리면 미리보기로 보인다
+let jumpKey = '', jumpTimer = null
+function applyJumpList(list) {
+  if (process.platform !== 'win32' || !app.isPackaged) return
+  let removed = []
+  try { removed = (app.getJumpListSettings().removedItems || []).map((x) => x.args) } catch {}
+  const items = (Array.isArray(list) ? list : [])
+    .filter((r) => r && r.id)
+    .map((r) => {
+      const n = Math.max(0, Number(r.unread) || 0)
+      const name = String(r.title || '채팅방').replace(/[\r\n]+/g, ' ').slice(0, 60)
+      return {
+        type: 'task', program: process.execPath, args: 'qmtalk://chat/' + encodeURIComponent(String(r.id)),
+        title: n > 0 ? `${name}  (${n > 99 ? '99+' : n})` : name,
+        description: n > 0 ? `안 읽은 메시지 ${n}개 · 눌러서 열기` : '눌러서 채팅방 열기',
+        iconPath: iconFile(), iconIndex: 0
+      }
+    })
+    .filter((it) => !removed.includes(it.args)) // 직원이 목록에서 직접 뺀 방은 다시 넣으면 Windows 가 거부한다
+    .slice(0, 12)
+  const key = JSON.stringify(items.map((i) => [i.args, i.title]))
+  if (key === jumpKey) return
+  jumpKey = key
+  try {
+    app.setJumpList(items.length ? [{ type: 'custom', name: '채팅', items }] : null)
+  } catch {}
+}
+// 새 메시지가 온 방은 작은 창을 저절로 띄워 작업표시줄에서 분홍색으로 깜빡이게 한다 (설정에서 끌 수 있음)
+const autoFile = () => path.join(app.getPath('userData'), 'taskbar-chats.json')
+let autoChats = true
+try { autoChats = JSON.parse(fs.readFileSync(autoFile(), 'utf8')).on !== false } catch {}
+function setAutoChats(v) {
+  autoChats = !!v
+  try { fs.writeFileSync(autoFile(), JSON.stringify({ on: autoChats })) } catch {}
+  if (!autoChats) for (const p of pops.values()) if (!p.isDestroyed() && p.qmQuiet) p.close()
+  if (tray) createTrayMenu()
+  return autoChats
+}
+ipcMain.handle('autochats:get', () => autoChats)
+ipcMain.handle('autochats:set', (_e, v) => setAutoChats(v))
+let lastUnread = null // 처음 받은 목록(켜기 전에 쌓인 안 읽음)으로는 창을 띄우지 않는다
+function syncAutoChats(list) {
+  const now = {}
+  for (const r of Array.isArray(list) ? list : []) if (r && r.id) now[r.id] = Math.max(0, Number(r.unread) || 0)
+  const prev = lastUnread
+  lastUnread = now
+  if (!prev) return
+  for (const [id, p] of pops) {
+    // 메인 창 등 다른 곳에서 읽었으면, 아직 한 번도 안 본 자동 창은 닫는다
+    if (!p.isDestroyed() && p.qmQuiet && !now[id]) p.close()
+  }
+  if (!autoChats) return
+  for (const [id, n] of Object.entries(now)) {
+    if (n <= (prev[id] || 0)) continue
+    // 지금 그 방을 메인 창에서 보고 있으면 띄우지 않는다
+    if (win && win.isFocused()) continue
+    const quietOpen = [...pops.values()].filter((p) => !p.isDestroyed() && p.qmQuiet).length
+    if (!pops.get(id) && quietOpen >= 8) continue // 너무 많이 뜨지 않게
+    openPopout(id, true)
+  }
+}
+ipcMain.handle('jumplist', (_e, list) => {
+  syncAutoChats(list)
+  clearTimeout(jumpTimer)
+  jumpTimer = setTimeout(() => applyJumpList(list), 1500) // 메시지가 몰려 올 때 너무 자주 바꾸지 않게
+})
 // ---------- 공지 확인 창: "읽음"을 누를 때까지 화면 맨 위에 떠 있는다 ----------
 const noticeWins = new Map() // messageId -> BrowserWindow
 function layoutNotices() {
@@ -770,6 +863,9 @@ app.whenReady().then(() => {
   }
   createWindow()
   createTray(); applyNoSleep()
+  // 꺼져 있을 때 작업표시줄 채팅 목록에서 방을 고르면 그 주소를 받아 켜진다
+  const link = process.argv.find((a) => String(a).startsWith('qmtalk://'))
+  if (link) handleLink(link)
   checkUpdates(); checkUi()
   // 3분마다, 그리고 창을 다시 볼 때마다 새 버전 확인
   setInterval(() => { checkUi(); checkUpdates() }, 3 * 60 * 1000)

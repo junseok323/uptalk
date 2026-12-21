@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('desktop', {
     return () => ipcRenderer.removeListener('open-room', h)
   },
   badge: (count) => ipcRenderer.invoke('badge', count),
+  jumpList: (list) => ipcRenderer.invoke('jumplist', list), // 작업표시줄 아이콘 오른쪽 클릭 채팅 목록 [{ id, title, unread }]
   version: () => ipcRenderer.invoke('app:ui-version'),
   createShortcut: () => ipcRenderer.invoke('shortcut:create'),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
@@ -19,6 +20,8 @@ contextBridge.exposeInMainWorld('desktop', {
   setWindow: (o) => ipcRenderer.invoke('win:set', o), // { opacity, dim, pin }
   setOverlay: (o) => ipcRenderer.invoke('win:overlay', o),
   popout: (roomId) => ipcRenderer.invoke('win:popout', roomId), // 채팅방을 따로 띄우기
+  getAutoChats: () => ipcRenderer.invoke('autochats:get'), // 새 메시지 온 방을 작업표시줄에 따로 띄우기 켜짐 여부
+  setAutoChats: (v) => ipcRenderer.invoke('autochats:set', v),
   getNoSleep: () => ipcRenderer.invoke('power:get'), // PC 절전 막기 켜짐 여부
   setNoSleep: (v) => ipcRenderer.invoke('power:set', v),
   saveFile: (o) => ipcRenderer.invoke('file:save', o), // { dir, name, url } → { ok, path } | { ok:false, error }
