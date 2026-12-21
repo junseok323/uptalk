@@ -27,7 +27,7 @@ export const teamOf = (tasks, me, profiles) => {
   return tasks.filter((t) => { const p = parseTask(t); return p.group && p.team === dept && p.acceptedAt && !t.done && !p.cancelled && t.assignee !== me.id && t.created_by !== me.id }).sort(sortOpen)
 }
 
-export default function TaskBook({ me, tasks, profiles, onTask, onEdit, onDel, seg: seg0 = 'mine', mobile, tl, onLog, onWeekly }) {
+export default function TaskBook({ me, isAdmin, tasks, profiles, onTask, onEdit, onDel, seg: seg0 = 'mine', mobile, tl, onLog, onWeekly }) {
   const [seg, setSeg] = useState(seg0)
   const [mon, setMon] = useState(null)
   const { mine, given } = openOf(tasks, me)
@@ -64,12 +64,12 @@ export default function TaskBook({ me, tasks, profiles, onTask, onEdit, onDel, s
             <button className="ta" onClick={() => onTask('rework', t)}>보완 요청</button>
           </>}
           {((kind === 'given' && !t.done) || kind === 'fail') && !pt.cancelled && pt.status !== 'rejected' && (pt.failMarked
-            ? <button className="ta" onClick={() => onTask('unfail', t)}>실패 취소</button>
+            ? isAdmin && <button className="ta" onClick={() => onTask('unfail', t)}>실패 취소</button>
             : <button className="ta bad" title="지금 바로 실패로 처리하고 담당자에게 알려요" onClick={() => onTask('fail', t)}>실패</button>)}
           {kind === 'done' && t.assignee === me.id && <button className="ta" onClick={() => onTask('undo', t)}>되돌리기</button>}
           {tl?.ready && onLog && (!t.done || (tl.logs[t.id] || []).length > 0) && <button className="ta" onClick={() => onLog(t)}>{t.done ? '기록 보기' : '상황 기록'}{(tl.logs[t.id] || []).length ? ` ${(tl.logs[t.id] || []).length}` : ''}</button>}
           {t.created_by === me.id && !t.done && onEdit && <button className="ta" onClick={() => onEdit(t)}>수정</button>}
-          {kind !== 'team' && onDel && (t.created_by === me.id || t.assignee === me.id) && <button className="ta" onClick={() => onDel(t.id)}>삭제</button>}
+          {kind !== 'team' && onDel && (t.created_by === me.id || t.assignee === me.id) && (!pt.failMarked || isAdmin) && <button className="ta" onClick={() => onDel(t.id)}>삭제</button>}
         </span>
       </div>
     )

@@ -642,6 +642,7 @@ function Workspace({ me }) {
     if (kind === 'check') return saveTask(t, { k: true })
     if (kind === 'rework') return setDialog({ type: 'confirm', title: '보완 요청', text: `"${name}" 업무를 다시 담당자에게 돌려보낼까요?`, ok: '보완 요청', run: () => saveTask(t, { c: null, k: false, f: true }, false) })
     if (kind === 'fail') return setDialog({ type: 'confirm', title: '업무 실패', text: `"${name}" 업무를 지금 실패로 처리할까요? ${profiles[t.assignee]?.name ?? '담당자'}님에게 1:1 메시지로 알려요.`, ok: '실패 처리', run: () => failTask(t, true) })
+    if (kind === 'unfail' && !isAdmin) return setError('실패 취소는 관리자만 할 수 있어요.')
     if (kind === 'unfail') return setDialog({ type: 'confirm', title: '실패 취소', text: `"${name}" 업무의 실패를 취소할까요? 다시 자동으로 실패되지 않아요.`, ok: '실패 취소', run: () => failTask(t, false) })
   }
   // 실패 처리·취소: 서버 함수(017)가 상태를 바꾸고 담당자에게 1:1 메시지를 보낸다. 서버 설정 전이면 내가 지시한 업무만 표시만 바꾼다
@@ -666,12 +667,13 @@ function Workspace({ me }) {
       const p2 = (n) => String(n).padStart(2, '0')
       const d = `${at.getFullYear()}-${p2(at.getMonth() + 1)}-${p2(at.getDate())}`
       const plain = at.getHours() === END_HOUR && at.getMinutes() === 0 && !pt.urgent
-      const title = withState({ title: rebuildTitle(t, pt.title, pt.memo, plain ? null : at, pt.urgent) }, { z: null, y: null }) // 기한이 늘면 실패도 풀린다
+      const title = withState({ title: rebuildTitle(t, pt.title, pt.memo, plain ? null : at, pt.urgent) }, isAdmin ? { z: null, y: null } : {}) // 기한이 늘어도 실패 기록은 남는다 (관리자가 연장하면 풀린다)
       setTasks((all) => all.map((x) => (x.id === t.id ? { ...x, title, due: d } : x)))
       fail((await supabase.from('tasks').update({ title, due: d }).eq('id', t.id)).error)
       return
     }
     if (kind === 'reassign' && meta?.to) {
+      if (pt.failMarked && !isAdmin) return setError('실패한 업무는 관리자만 다른 사람에게 넘길 수 있어요.')
       const title = withState(t, { a: null, c: null, r: null, m: null, f: false, k: false, x: false, z: null, y: null })
       fail((await supabase.from('tasks').update({ assignee: meta.to, title, done: false }).eq('id', t.id)).error)
       loadTasks()
@@ -683,7 +685,11 @@ function Workspace({ me }) {
     if (noFilesCol(r.error)) { const { files, ...rest } = f; r = await supabase.from('tasks').update(rest).eq('id', id); setError('사진은 못 붙였어요. 서버 설정(SQL)이 아직이에요.') }
     fail(r.error); loadTasks()
   }
-  const delTask = async (id) => { fail((await supabase.from('tasks').delete().eq('id', id)).error); loadTasks() }
+  const delTask = async (id) => {
+    const t = tasks.find((x) => x.id === id)
+    if (t && parseTask(t).failMarked && !isAdmin) return setError('실패한 업무는 관리자만 지울 수 있어요.')
+    fail((await supabase.from('tasks').delete().eq('id', id)).error); loadTasks()
+  }
 
   const room = rooms.find((r) => r.id === roomId)
   const roomMembers = members[roomId] || []
@@ -810,7 +816,7 @@ function Workspace({ me }) {
       {dialog?.type === 'vendors' && <VendorDialog me={me} isManager={isManager} biz={biz} onClose={() => setDialog(dialog.back || null)} />}
       {dialog?.type === 'order2' && <OrderForm me={me} profiles={profiles} biz={biz} order={dialog.order} onClose={close} />}
       {dialog?.type === 'tasklog' && <TaskLogDialog me={me} task={tasks.find((x) => x.id === dialog.task.id) || dialog.task} profiles={profiles} tl={tl} onClose={close} onFlow={taskFlow} />}
-      {dialog?.type === 'weekly' && <WeeklyDialog me={me} isManager={isManager} tasks={tasks} profiles={profiles} onFail={failTask} onClose={close} />}
+      {dialog?.type === 'weekly' && <WeeklyDialog me={me} isManager={isManager} isAdmin={isAdmin} tasks={tasks} profiles={profiles} onFail={failTask} onClose={close} />}
       {dialog?.type === 'cats' && <CategoryManager me={me} isManager={isManager} cats={cats} onSave={saveCat} onDelete={delCat} onClose={() => setDialog(dialog.back || null)} />}
       {dialog?.type === 'cat' && <CategoryDialog cat={dialog.cat} onClose={() => setDialog(dialog.back || null)}
         onSave={(c) => saveCat(dialog.cat?.id, c)}
@@ -991,7 +997,7 @@ function Workspace({ me }) {
               <MeasButton me={me} />
               <button className="btn sp" style={{ marginLeft: 0 }} onClick={() => setDialog({ type: 'task' })}>업무 추가</button>
             </header>
-            <div className="pagebody"><TaskBook onWeekly={() => setDialog({ type: 'weekly' })} me={me} tasks={tasks} profiles={profiles} onTask={taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={delTask} tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })} /></div>
+            <div className="pagebody"><TaskBook onWeekly={() => setDialog({ type: 'weekly' })} isAdmin={isAdmin} me={me} tasks={tasks} profiles={profiles} onTask={taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={delTask} tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })} /></div>
           </>
         )}
         {view === 'orders' && (
