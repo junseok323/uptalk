@@ -11,7 +11,7 @@ import { AdminTag } from './AdminDialog.jsx'
 import { TagChip } from './TaskLog.jsx'
 import { FLOW } from './tasklog.js'
 import { TaskFiles } from './Attach.jsx'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import mark from './qm-mark-white.png'
 import { useRoomPrefs, toggleRoomPref } from './roomprefs.js'
 import { dutyOn } from './duty.js'
@@ -167,8 +167,40 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
     )
   }
 
+  // 왼쪽 목록에서 방을 누른 뒤 ↑/↓ 키로 위·아래 방으로 옮겨 간다 (목록에 보이는 순서대로, 아직 대화방이 없는 사람은 건너뛴다)
+  const navOrder = [
+    ...shown('notice', notice), ...shown('notice', openRooms), ...shown('team', teams), ...shown('project', project),
+    ...dmPeople.filter((p) => !folds.has('dm') || unread[dmWith[p.id]?.id] > 0).map((p) => dmWith[p.id]).filter(Boolean),
+    ...shown('dm', dmRooms).filter((r) => !dmPeople.some((p) => dmWith[p.id] === r)),
+  ].map((r) => r.id)
+  const asideRef = useRef(null)
+  const navRef = useRef({})
+  navRef.current = { order: navOrder, view, roomId, go }
+  useEffect(() => {
+    let inSide = false // 마지막으로 누른 곳이 왼쪽 목록일 때만 화살표를 쓴다 (채팅 화면 스크롤은 그대로)
+    const down = (e) => { inSide = !!asideRef.current?.contains(e.target) }
+    const key = (e) => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+      if (!inSide || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return
+      const a = document.activeElement
+      if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return
+      if (document.querySelector('dialog[open], [role="dialog"], [role="menu"]')) return
+      const { order, view, roomId, go } = navRef.current
+      if (view !== 'chat') return
+      const i = order.indexOf(roomId)
+      if (i < 0) return
+      const j = i + (e.key === 'ArrowDown' ? 1 : -1)
+      if (j < 0 || j >= order.length) return
+      e.preventDefault()
+      go('chat', order[j])
+      setTimeout(() => asideRef.current?.querySelector('.nav.on')?.scrollIntoView({ block: 'nearest' }), 0)
+    }
+    window.addEventListener('mousedown', down, true); window.addEventListener('keydown', key)
+    return () => { window.removeEventListener('mousedown', down, true); window.removeEventListener('keydown', key) }
+  }, [])
+
   return (
-    <aside>
+    <aside ref={asideRef}>
       <div className="brand"><span className="logo"><img src={mark} alt="QM" /></span><span className="bt">큐엠톡<small>QUALIFIED MEASUREMENT</small></span></div>
       <button className={`nav ${view === 'chat' ? 'on-soft' : ''}`} onClick={() => go('chat')}><ChatIcon />채팅{totalUnread > 0 && <span className="n">{totalUnread > 99 ? '99+' : totalUnread}</span>}</button>
       {/* 안 읽은 대화: 보낸 사람(1:1 은 상대, 단체방은 마지막으로 보낸 사람) 동그라미에 안 읽은 수. 누르면 그 방으로 */}
