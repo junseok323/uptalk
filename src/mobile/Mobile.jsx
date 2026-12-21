@@ -1039,7 +1039,7 @@ function Cal({ events, cats, feeds, profiles, me, isManager, calSel, setCalSel, 
   )
 }
 
-function Tasks({ me, tasks, profiles, actions, setDialog, biz, onOrders, tl }) {
+function Tasks({ me, tasks, profiles, actions, setDialog, biz, onOrders, tl, isAdmin }) {
   const [pick, setPick] = useState(null) // + 를 누르면 먼저 담당자 고르기 (검색어)
   const [, tick] = useState(0)
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 60000); return () => clearInterval(t) }, [])
@@ -1051,7 +1051,7 @@ function Tasks({ me, tasks, profiles, actions, setDialog, biz, onOrders, tl }) {
       <div className="scroll">
         <div className="measrow"><MeasButton me={me} mobile /></div>
         <SitePhotos me={me} profiles={profiles} />
-        <TaskBook mobile onWeekly={() => setDialog({ type: 'weekly' })} isAdmin={p.isAdmin} me={me} tasks={tasks} profiles={profiles} onTask={actions.taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={actions.delTask} tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })} />
+        <TaskBook mobile onWeekly={() => setDialog({ type: 'weekly' })} isAdmin={isAdmin} me={me} tasks={tasks} profiles={profiles} onTask={actions.taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={actions.delTask} tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })} />
       </div>
       <button className="fab" aria-label="업무 추가" onClick={() => setPick('')}><PlusIcon /></button>
       {pick != null && (
