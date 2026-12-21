@@ -6,7 +6,7 @@ import { REQUEST_ROOM } from './TopBar.jsx'
 import Avatar from './Avatar.jsx'
 import { today } from './util.js'
 import { parseTask, urgency, dueLabel, foldTeam } from './taskmeta.js'
-import { deptOf, isPerson } from './config.js'
+import { deptOf, isPerson, DEPTS } from './config.js'
 import { AdminTag } from './AdminDialog.jsx'
 import { TagChip } from './TaskLog.jsx'
 import { FLOW } from './tasklog.js'
@@ -268,7 +268,11 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
           {(() => {
             const r = rooms.find((x) => x.id === rmenu.id)
             const ids = r && r.type !== 'dm' ? (members[r.id] || []).map((m) => m.user_id).filter((id) => id !== me.id && isPerson(profiles[id])) : []
-            if (ids.length) return <button role="menuitem" onClick={() => { onCall(ids, roomName(r)); setRmenu(null) }}>전원 부르기 ({ids.length}명)</button>
+            const d = teamOf(r) && DEPTS.find((x) => x.name === teamOf(r))
+            const mates = d ? Object.values(profiles).filter((p) => isPerson(p) && p.color === d.color && p.id !== me.id).length : 0
+            const teamBtn = mates > 0 && <button role="menuitem" onClick={() => { onAssign(`team:${d.color}`); setRmenu(null) }}>{d.name} 업무 지시하기</button>
+            if (ids.length) return <><button role="menuitem" onClick={() => { onCall(ids, roomName(r)); setRmenu(null) }}>전원 부르기 ({ids.length}명)</button>{teamBtn}</>
+            if (teamBtn) return teamBtn
             // 1:1 대화: 그 사람 부르기·업무 지시
             const o = r?.type === 'dm' ? (members[r.id] || []).find((m) => m.user_id !== me.id)?.user_id : null
             return o && <>
