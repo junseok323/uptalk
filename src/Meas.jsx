@@ -1,4 +1,4 @@
-// [계측 데이터 보기]: 누르면 바로 계측 점검을 요청하고, 계측 점검 PC가 전체 현장을 훑은 결과를 보여 준다.
+// [현장 데이터 즉시 확인]: 누르면 바로 계측 점검을 요청하고, 계측 점검 PC가 전체 현장을 훑은 결과를 보여 준다.
 // 결과는 전체채팅방에도 올라간다. PC에서는 '이 PC를 계측 점검 PC로 쓰기'와 계측 사이트 로그인도 여기서 한다.
 import { useEffect, useState } from 'react'
 import { Modal } from './Dialogs.jsx'
@@ -9,13 +9,15 @@ const Gauge = () => (
   <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><path d="M3 15l4-5 3 3 4-6 3 4" /><path d="M3 3v14h14" /></svg>
 )
 
-export function MeasButton({ me, mobile }) {
+export function MeasButton({ me, mobile, top, quick }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      {mobile
-        ? <button className="measbtn" onClick={() => setOpen(true)}><Gauge /><b>계측 데이터 보기</b><small>전체 현장을 지금 바로 점검해서 알려 드려요</small></button>
-        : <button className="btn ghost" style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setOpen(true)} title="전체 현장을 지금 바로 점검하고 전체채팅방에 올려요"><Gauge /> 계측 데이터 보기</button>}
+      {top ? <button className="tb tb-meas" onClick={() => setOpen(true)} title="전체 현장 계측 데이터를 지금 바로 점검하고 전체채팅방에 올려요"><Gauge />현장 데이터 즉시 확인</button>
+        : quick ? <button onClick={() => setOpen(true)}><Gauge />데이터 확인</button>
+        : mobile
+        ? <button className="measbtn" onClick={() => setOpen(true)}><Gauge /><b>현장 데이터 즉시 확인</b><small>전체 현장을 지금 바로 점검해서 알려 드려요</small></button>
+        : <button className="btn ghost" style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setOpen(true)} title="전체 현장을 지금 바로 점검하고 전체채팅방에 올려요"><Gauge /> 현장 데이터 즉시 확인</button>}
       {open && <MeasDialog me={me} onClose={() => setOpen(false)} />}
     </>
   )
@@ -31,7 +33,7 @@ function MeasDialog({ me, onClose }) {
   useEffect(() => { if (row?.status !== 'pending') return; const t = setInterval(() => setWaited((x) => x + 1), 1000); return () => clearInterval(t) }, [row?.status])
   const st = row?.status
   return (
-    <Modal title="계측 데이터 보기" ok="닫기" hideCancel wide onClose={onClose} onSubmit={() => true}>
+    <Modal title="현장 데이터 즉시 확인" ok="닫기" hideCancel wide onClose={onClose} onSubmit={() => true}>
       {err ? <p className="small" style={{ margin: 0, color: '#e5534b' }}>{err}</p>
         : !row || st === 'pending' ? <div className="measwait">
             <span className="spin" aria-hidden />
@@ -67,7 +69,7 @@ function MeasPcSetting() {
     <details className="measpc" open={on && login === false}>
       <summary className="small">계측 점검 PC 설정 {on ? (login === false ? '· 로그인 필요' : '· 이 PC가 맡고 있어요') : ''}</summary>
       <label className="inline small"><input type="checkbox" checked={on} onChange={(e) => toggle(e.target.checked)} /> 이 PC를 계측 점검 PC로 쓰기 (회사에서 한 대만 켜 두세요)</label>
-      <p className="muted small" style={{ margin: 0 }}>누가 [계측 데이터 보기]를 누르면 이 PC의 큐엠톡이 계측 사이트를 조회만 해서 결과를 전체채팅방에 올려요. 이 PC에서 큐엠톡이 켜져 있어야 하고, 계측 사이트에 한 번 로그인해 두어야 해요.</p>
+      <p className="muted small" style={{ margin: 0 }}>누가 [현장 데이터 즉시 확인]을 누르면 이 PC의 큐엠톡이 계측 사이트를 조회만 해서 결과를 전체채팅방에 올려요. 이 PC에서 큐엠톡이 켜져 있어야 하고, 계측 사이트에 한 번 로그인해 두어야 해요.</p>
       {on && <p className="small" style={{ margin: 0 }}>
         <button type="button" className="btn ghost small" onClick={doLogin}>계측 사이트 로그인</button>{' '}
         {login === true ? <span style={{ color: '#2e9e5b' }}>로그인돼 있어요</span> : login === false ? <span style={{ color: '#e5534b' }}>로그인이 필요해요. 버튼을 눌러 뜬 창에서 직접 로그인한 뒤 창을 닫아 주세요.</span> : null}

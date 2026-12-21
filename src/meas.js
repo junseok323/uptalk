@@ -84,7 +84,7 @@ export function measReport(res, prev, who) {
   if (d.fixed.length) notes.push(`지난 점검 때 끊겼던 ${d.fixed.length}개 채널은 다시 들어오고 있어요.`)
   if (!notes.length) notes.push(over.length || gapSites.length ? '지난 점검 기록이 없어 신규 여부는 다음 점검부터 알려드려요.' : '특이사항 없어요.')
   L.push('※ ' + notes.slice(0, 2).join(' '))
-  L.push('자세한 내용은 큐엠톡 업무 › 계측 데이터 보기에서 볼 수 있어요.')
+  L.push('자세한 내용은 큐엠톡 [현장 데이터 즉시 확인]에서 볼 수 있어요.')
   return L.join('\n')
 }
 
@@ -152,7 +152,7 @@ export function useMeasWorker(me, post, notify) {
         try { res = await desktop.measCheck() } catch (e) { res = { ok: false, error: e?.message || String(e) } } finally { off?.() }
         if (!res?.ok) {
           await upd({ status: 'failed', finished_at: new Date().toISOString(), error: String(res?.error || '점검 실패').slice(0, 300) })
-          notifyRef.current?.({ title: res?.login ? '계측 사이트 로그인이 필요해요' : '계측 점검을 못 했어요', body: res?.login ? '업무 화면 › 계측 데이터 보기 › [계측 사이트 로그인]에서 로그인해 주세요.' : String(res?.error || '').slice(0, 120), initial: '!' })
+          notifyRef.current?.({ title: res?.login ? '계측 사이트 로그인이 필요해요' : '계측 점검을 못 했어요', body: res?.login ? '[현장 데이터 즉시 확인] › 계측 점검 PC 설정 › [계측 사이트 로그인]에서 로그인해 주세요.' : String(res?.error || '').slice(0, 120), initial: '!' })
           continue
         }
         const prev = await lastDone()

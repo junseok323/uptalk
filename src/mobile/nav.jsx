@@ -7,6 +7,7 @@ import { IcGauge, IcNav, IcHome, IcOffice, IcMates } from './icons.jsx'
 import { today, ds, addDays } from '../util.js'
 import { supabase } from '../supabase.js'
 import { isPerson } from '../config.js'
+import { MeasButton } from '../Meas.jsx'
 
 // 캘린더 위 바로가기 줄: 계측프로그램 · 현장가기 · 복귀하기
 // 길안내는 폰에 깔린 내비 앱으로 넘긴다 (T맵, 카카오맵, 네이버지도, 구글지도). 고른 앱은 qm-nav 에 저장
@@ -98,10 +99,11 @@ async function go(app, dest, kind = 'site', stops = [], riders = []) {
   return openDest(app, navUrl(app, dest), app !== 'google' && navUrl('google', dest))
 }
 
-export function QuickBar() {
+export function QuickBar({ me }) {
   return (
     <div className="mquick">
       <button onClick={() => openUrl(MEAS_URL)}><IcGauge />계측프로그램</button>
+      {me && <MeasButton me={me} quick />}
       <button onClick={() => openNav('site')}><IcNav />현장가기</button>
       <button onClick={() => openNav('back')}><IcHome />복귀하기</button>
     </div>
