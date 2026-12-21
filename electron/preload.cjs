@@ -38,6 +38,15 @@ contextBridge.exposeInMainWorld('desktop', {
     ipcRenderer.on('notice-ack', h)
     return () => ipcRenderer.removeListener('notice-ack', h)
   },
+  // 계측 점검 PC: measCheck() → { ok, result } | { ok:false, login?, error }, measLogin() 은 로그인 창을 띄운다
+  measCheck: () => ipcRenderer.invoke('meas:check'),
+  measLogin: () => ipcRenderer.invoke('meas:login'),
+  measStatus: () => ipcRenderer.invoke('meas:status'),
+  onMeasProgress: (cb) => {
+    const h = (_e, p) => cb(p)
+    ipcRenderer.on('meas-progress', h)
+    return () => ipcRenderer.removeListener('meas-progress', h)
+  },
   onUpdate: (cb) => {
     const h = (_e, data) => cb(data)
     ipcRenderer.on('update', h)

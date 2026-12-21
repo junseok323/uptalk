@@ -31,6 +31,7 @@ import { vendorOf } from '../biz.js'
 import { OrderBook } from '../Biz.jsx'
 import TaskBook, { openOf } from '../TaskBook.jsx'
 import SitePhotos from './sitephotos.jsx'
+import { MeasButton } from '../Meas.jsx'
 import TipTicker, { MOBILE_TIPS, showTips, recentNotices } from '../Tips.jsx'
 import { HIDE } from '../Chat.jsx'
 import { QuickBar, NavSheet, NAV_APPS, navAppName, TripLog } from './nav.jsx'
@@ -1046,6 +1047,7 @@ function Tasks({ me, tasks, profiles, actions, setDialog, biz, onOrders, tl }) {
         <button className="ib txt" aria-label="발주" onClick={() => (biz?.ready ? onOrders() : setDialog({ type: 'order' }))}>발주</button>
       </Top>
       <div className="scroll">
+        <div className="measrow"><MeasButton me={me} mobile /></div>
         <SitePhotos me={me} profiles={profiles} />
         <TaskBook mobile onWeekly={() => setDialog({ type: 'weekly' })} me={me} tasks={tasks} profiles={profiles} onTask={actions.taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={actions.delTask} tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })} />
       </div>

@@ -153,7 +153,7 @@ function createTrayMenu() {
 const SHELL_API = 2
 // 프로그램(electron/ 폴더) 자체를 바꿀 때만 올린다. 이 숫자가 올라간 릴리스만 설치 파일로 업데이트하고,
 // 나머지는 화면만 바꿔서 창이 닫히지 않는다.
-const SHELL_BUILD = 18
+const SHELL_BUILD = 19
 const UI_BASE = 'https://github.com/junseok323/uptalk/releases/latest/download/'
 const uiDir = () => path.join(app.getPath('userData'), 'ui')
 const newer = (a, b) => {
@@ -486,6 +486,55 @@ ipcMain.handle('photo:open', (_e, o) => openPhotos(o || {}))
 
 // 현장 사진 받기: 회사 저장소(Supabase)의 파일을 이 PC의 폴더에 바로 저장한다 (같은 이름이 있으면 _1, _2 …)
 const FILE_HOST = 'https://tscojyhbyrzmnyvbpmyi.supabase.co/'
+// ---------- 계측 점검 (계측 점검 PC) ----------
+// 회사 계측 사이트를 이 PC 큐엠톡 안의 숨은 창에서 열어 조회만 한다 (GET, 버튼 클릭 없음).
+// 화면은 desktop.measCheck 가 있을 때만 이 기능을 쓰므로 SHELL_API 는 그대로 둔다.
+// 로그인은 [계측 사이트 로그인]으로 창을 띄워 직원이 직접 한다. 로그인 정보는 이 PC의 'persist:qms' 저장소에만 남는다.
+const MEAS = 'https://qms.synology.me'
+const { measCheck } = require('./meascheck.cjs')
+let measWin = null
+let measRun = null
+function measWindow() {
+  if (measWin && !measWin.isDestroyed()) return measWin
+  measWin = new BrowserWindow({
+    show: false, width: 1100, height: 820, title: '계측 사이트 로그인 (큐엠톡)', icon: icon(), autoHideMenuBar: true,
+    webPreferences: { partition: 'persist:qms', contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
+  })
+  measWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  measWin.on('close', (e) => { if (!quitting) { e.preventDefault(); measWin.hide() } })
+  return measWin
+}
+const measReady = (w) => { try { const u = new URL(w.webContents.getURL()); return u.origin === MEAS && u.pathname.startsWith('/site-list') } catch { return false } }
+ipcMain.handle('meas:login', async () => {
+  const w = measWindow()
+  await w.loadURL(MEAS + '/site-list').catch(() => {})
+  w.show(); w.focus()
+  return { ok: measReady(w) }
+})
+ipcMain.handle('meas:status', async () => {
+  const w = measWindow()
+  await w.loadURL(MEAS + '/site-list').catch(() => {})
+  return { ok: measReady(w) }
+})
+async function runMeas(sender) {
+  const w = measWindow()
+  try { await w.loadURL(MEAS + '/site-list') } catch (err) { return { ok: false, error: '계측 사이트를 열지 못했어요 (' + String(err?.message || err).slice(0, 100) + ')' } }
+  if (!measReady(w)) return { ok: false, login: true, error: '계측 점검 PC가 계측 사이트에 로그인돼 있지 않아요' }
+  const tick = setInterval(async () => {
+    try { const p = await w.webContents.executeJavaScript('window.__qmMeas || null'); if (p && !sender.isDestroyed()) sender.send('meas-progress', p) } catch {}
+  }, 2000)
+  try {
+    const result = await w.webContents.executeJavaScript(`(${measCheck.toString()})()`, true)
+    return { ok: true, result }
+  } catch (err) {
+    return { ok: false, error: String(err?.message || err).slice(0, 300) }
+  } finally { clearInterval(tick) }
+}
+ipcMain.handle('meas:check', (e) => {
+  if (!measRun) measRun = runMeas(e.sender).finally(() => { measRun = null })
+  return measRun
+})
+
 ipcMain.handle('file:save', async (_e, o) => {
   try {
     const { dir, name, url } = o || {}

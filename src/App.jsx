@@ -39,6 +39,8 @@ import { useDuties, useDutyAlarms } from './duty.js'
 import DutyDialog from './DutyDialog.jsx'
 import { useBiz } from './biz.js'
 import { usePhotoReceiver } from './photos.js'
+import { useMeasWorker } from './meas.js'
+import { MeasButton } from './Meas.jsx'
 import { VendorDialog, OrderForm, OrderBook } from './Biz.jsx'
 import TaskBook from './TaskBook.jsx'
 
@@ -771,6 +773,8 @@ function Workspace({ me }) {
   useEffect(() => { if (weeklyDue && !dialog) { setWeeklyDue(false); setDialog({ type: 'weekly' }) } }, [weeklyDue, dialog]) // eslint-disable-line react-hooks/exhaustive-deps
   const tl = useTaskLogs(me, tasks, profiles, fail) // 업무 진행 기록(태그·메모 이력)
   usePhotoReceiver(me, notify) // '사진 받는 PC'로 켠 PC: 현장 사진을 Synology Drive 폴더로
+  // '계측 점검 PC'로 켠 PC: [계측 데이터 보기] 요청을 맡아 점검하고 전체채팅방에 올린다
+  useMeasWorker(me, (body) => allRoom && sendTo(allRoom.id, { body }), notify)
   useDutyAlarms(duties, me.id) // 당번인 날 9시·13시·17시 "치워 주세요" 알림
   // 구글 캘린더에서 가져온 일정 (읽기 전용)을 캘린더 화면에만 겹쳐 보인다
   const gcal = useGcal(me)
@@ -984,7 +988,8 @@ function Workspace({ me }) {
                 <svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="2" /></svg>
               </button>
               <div><h1>내 업무 관리</h1><p>진행 중인 업무와 달별 완료 기록</p></div>
-              <button className="btn sp" onClick={() => setDialog({ type: 'task' })}>업무 추가</button>
+              <MeasButton me={me} />
+              <button className="btn sp" style={{ marginLeft: 0 }} onClick={() => setDialog({ type: 'task' })}>업무 추가</button>
             </header>
             <div className="pagebody"><TaskBook onWeekly={() => setDialog({ type: 'weekly' })} me={me} tasks={tasks} profiles={profiles} onTask={taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={delTask} tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })} /></div>
           </>
