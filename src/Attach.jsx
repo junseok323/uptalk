@@ -14,12 +14,19 @@ export const capName = (x) => {
   return new File([x], `캡처-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${(x.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: x.type || 'image/png' })
 }
 // 감싼 영역에 붙여넣기·끌어다 놓기를 단다
+const overTimers = new WeakMap()
+const stopOver = (setOver) => { clearTimeout(overTimers.get(setOver)); setOver(false) }
 export function dropHandlers(add, setOver) {
   return {
     onPaste: (e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); add(fs.map(capName)) } },
-    onDragOver: (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } },
-    onDragLeave: (e) => { if (e.currentTarget === e.target) setOver(false) },
-    onDrop: (e) => { if (e.dataTransfer.files?.length) { e.preventDefault(); setOver(false); add([...e.dataTransfer.files]) } }
+    onDragOver: (e) => {
+      if (!e.dataTransfer.types.includes('Files')) return
+      e.preventDefault(); setOver(true)
+      // 빠르게 지나가 dragleave 를 놓쳐도 테두리가 남지 않게: 끌기가 멈추면 곧 지운다
+      clearTimeout(overTimers.get(setOver)); overTimers.set(setOver, setTimeout(() => setOver(false), 600))
+    },
+    onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) stopOver(setOver) },
+    onDrop: (e) => { if (e.dataTransfer.files?.length) { e.preventDefault(); stopOver(setOver); add([...e.dataTransfer.files]) } }
   }
 }
 
