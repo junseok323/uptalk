@@ -22,7 +22,7 @@ import { AdminTag } from '../AdminDialog.jsx'
 import { HOLIDAYS, holidayOf, dayKind } from '../holidays.js'
 import { IcAlbum, IcCamera, IcFile, IcPlace, IcMic, IcCal, IcPoll, IcClock } from './icons.jsx'
 import { MEAS_URL } from '../TopBar.jsx'
-import { APK_URL, WEB_URL, IOS_URL, isNative, isIOSApp, isIOS, isStandalone, isWebApp, webNotifyState, askWebNotify, checkWebUpdate, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl, widget, onAppLink, canAutoUpdate, autoUpdate, applyUi, uiReady, installApk, onShare, nativeLevel, readClip, unregisterPush } from '../platform.js'
+import { APK_URL, WEB_URL, IOS_URL, isNative, isIOSApp, isIOS, isStandalone, isWebApp, webNotifyState, askWebNotify, checkWebUpdate, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl, widget, onAppLink, canAutoUpdate, autoUpdate, applyUi, uiReady, installApk, onShare, nativeLevel, readClip, unregisterPush, shareOut } from '../platform.js'
 import { SystemBars, SystemBarsStyle } from '@capacitor/core'
 import mark from '../qm-mark.png'
 import { REQUEST_ROOM } from '../TopBar.jsx'
@@ -683,6 +683,16 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
     onContextMenu: (e) => { e.preventDefault(); setMenu(m) }
   })
 
+  // 큐엠톡 메시지(글·사진·파일, 사진 묶음은 모두)를 카톡으로 내보내기
+  const toKakao = async (ms) => {
+    const text = ms.map((x) => x.body).filter(Boolean).join('\n')
+    const files = ms.filter((x) => x.file_url).map((x) => ({ url: x.file_url, name: x.file_name, type: x.file_type }))
+    if (files.length) flash('카톡으로 보낼 준비 중…')
+    const r = await shareOut({ text, files })
+    if (r.how === 'chooser') flash('카톡이 없어서 공유 목록을 띄웠어요.')
+    else if (r.how === 'copied') flash(isAndroid ? '복사했어요. 카톡에 붙여넣어 주세요. (앱을 업데이트하면 카톡으로 바로 보내져요)' : '복사했어요. 카톡에 붙여넣어 주세요.')
+    else if (!r.ok && r.error) flash('카톡으로 보내지 못했어요: ' + r.error)
+  }
   const showReads = room.type === 'project' || room.type === 'dm'
   const unreadIds = (m) => roomMembers.filter((x) => x.user_id !== m.user_id && new Date(x.last_read_at) < new Date(m.created_at)).map((x) => x.user_id)
   const unreadBy = (m) => unreadIds(m).length
@@ -877,6 +887,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
           </div>
           <div className="vbar" onClick={(e) => e.stopPropagation()}>
             <span>{profiles[viewer.user_id]?.name} · {hm(viewer.created_at)}{photos.length > 1 && vi >= 0 && <em className="vcount"> {vi + 1} / {photos.length}</em>}</span>
+            <button onClick={() => toKakao([viewer])}>카톡으로</button>
             <button onClick={() => openUrl(viewer.file_url)}>저장·공유</button>
             <button onClick={() => setViewer(null)}>닫기</button>
           </div>
@@ -889,6 +900,9 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
             <div className="sh-rx">{REACTS.map((e) => <button key={e} onClick={() => { actions.react(menu.id, e); setMenu(null) }}>{e}</button>)}</div>
             {canPost && <button onClick={() => { setReply(menu); setMenu(null); ta.current?.focus() }}>답장</button>}
             {menu.body && <button onClick={() => { navigator.clipboard?.writeText(menu.body).then(() => flash('복사했어요.'), () => {}); setMenu(null) }}>복사</button>}
+            {((menu.body && !parsePoll(menu.body)) || menu.file_url) && (
+              <button onClick={() => { const g = gal.heads.get(menu.id) || [menu]; setMenu(null); toKakao(g) }}>카톡으로 보내기{gal.heads.get(menu.id) && <small>사진 {gal.heads.get(menu.id).length}장 모두</small>}</button>
+            )}
             {menu.user_id === me.id && menu.body && !parsePoll(menu.body) && <button onClick={() => { setEditing({ id: menu.id, text: menu.body }); setMenu(null) }}>수정</button>}
             {menu.body && !parsePoll(menu.body) && (
               <button onClick={() => {
