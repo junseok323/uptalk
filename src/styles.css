@@ -1128,3 +1128,10 @@ dialog.failack{border:2px solid #d93025}
 .seg button.failtab{color:#d93025;font-weight:700}
 .tblist h4.tteam{margin:14px 2px 2px;font-size:13px;font-weight:700}
 .tblist h4.tteam small{margin-left:6px;color:var(--mute);font-weight:400;font-size:12px}
+/* 계측 데이터 보기 */
+.measwait{display:grid;gap:8px;justify-items:start}
+.measwait .spin{width:22px;height:22px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--acc);animation:qmSpin .8s linear infinite}
+@keyframes qmSpin{to{transform:rotate(360deg)}}
+.measbody{margin:0;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;font:inherit;font-size:14px;line-height:1.55;max-height:56vh;overflow:auto;padding:12px;border-radius:var(--r);background:var(--card,transparent);border:1px solid var(--line)}
+.measpc{border-top:1px solid var(--line);padding-top:10px;display:grid;gap:8px}
+.measpc summary{cursor:pointer;color:var(--mute)}
