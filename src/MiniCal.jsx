@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { WD, addDays, ds, fmt, pd, today } from './util.js'
 import { holidayOf, dayKind } from './holidays.js'
 
-export default function MiniCal({ me, events, cats, sel, setSel, onAdd, onOpen, onOpenBig }) {
+export default function MiniCal({ me, events, cats, sel, setSel, onAdd, onEdit, onOpen, onOpenBig }) {
   const T = today()
   const S = sel || T
   const [anchor, setAnchor] = useState(() => { const d = pd(S); return new Date(d.getFullYear(), d.getMonth(), 1) })
@@ -91,7 +91,8 @@ export default function MiniCal({ me, events, cats, sel, setSel, onAdd, onOpen, 
               className={`mcd ${d.getMonth() !== month ? 'out' : ''} ${k === T ? 'today' : ''} ${k === S ? 'sel' : ''} ${kind}`}
               onClick={() => setSel(k)} onDoubleClick={() => onAdd(k)}>
               {big ? <span className="dn">{d.getDate()}</span> : d.getDate()}
-              {big && evs.length > 0 && <span className="chips">{evs.slice(0, 3).map((e, i) => <i key={i} style={{ '--c': colorOf(e) }}>{e.title}</i>)}{evs.length > 3 && <em>+{evs.length - 3}</em>}</span>}
+              {big && evs.length > 0 && <span className="chips">{evs.slice(0, 3).map((e, i) => <i key={i} style={{ '--c': colorOf(e) }} title={e.created_by === me?.id ? '두 번 누르면 수정' : e.title}
+                onDoubleClick={(x) => { x.stopPropagation(); setSel(k); if (e.created_by === me?.id && onEdit) onEdit(e); else onOpen(k) }}>{e.title}</i>)}{evs.length > 3 && <em>+{evs.length - 3}</em>}</span>}
               {!big && evs.length > 0 && <span className="dots">{evs.slice(0, 3).map((e, i) => <i key={i} style={{ background: colorOf(e) }} />)}</span>}
             </button>
           )

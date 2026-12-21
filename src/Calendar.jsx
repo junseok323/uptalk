@@ -125,7 +125,7 @@ export default function Calendar({ me, events, cats, feeds, onGcal, profiles, is
                   const multi = e.end_date && e.end_date > e.date
                   return (
                     <button key={e.id + k} className={`e ${e.time && !multi ? 'timed' : 'bar'}`} style={{ '--c': colorOf(e) }}
-                      onClick={(x) => { x.stopPropagation(); setSel(k); onEdit(e) }} title={`${vendorOf(e.vendor_id) ? '[' + vendorOf(e.vendor_id) + '] ' : ''}${e.title}${e.location ? ' · ' + e.location : ''}`}>
+                      onClick={(x) => { x.stopPropagation(); setSel(k); onEdit(e) }} onDoubleClick={(x) => x.stopPropagation()} title={`${vendorOf(e.vendor_id) ? '[' + vendorOf(e.vendor_id) + '] ' : ''}${e.title}${e.location ? ' · ' + e.location : ''}`}>
                       {e.time && !multi && <i />}{e.time && !multi ? `${e.time} ` : ''}{vendorOf(e.vendor_id) && <span className="evd">{vendorOf(e.vendor_id)}</span>}{e.title}
                     </button>
                   )
