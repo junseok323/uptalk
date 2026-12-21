@@ -15,6 +15,7 @@ import { teamOf } from '../Dialogs.jsx'
 import { DevTag } from '../Sidebar.jsx'
 import { parseTask, urgency, dueLabel } from '../taskmeta.js'
 import { useTheme } from '../theme.js'
+import { useLang, setMyLang } from '../translate.js'
 import { WD, addDays, ds, fmt, hm, pd, today } from '../util.js'
 import { deptOf, DEPTS, isPerson } from '../config.js'
 import { AdminTag } from '../AdminDialog.jsx'
@@ -1077,6 +1078,7 @@ function Tasks({ me, tasks, profiles, actions, setDialog, biz, onOrders, tl }) {
 }
 
 function More({ me, profiles, rooms, isAdmin, isManager, update, theme, toggleTheme, online, onlineDev, setDialog, onDm, duties, setTab }) {
+  const lang = useLang()
   const [ver, setVer] = useState('')
   const [navApp, setNavApp] = useState(navAppName)
   const [trips, setTrips] = useState(false)
@@ -1152,6 +1154,7 @@ function More({ me, profiles, rooms, isAdmin, isManager, update, theme, toggleTh
           <button onClick={() => setTrips(true)}>출장 일지<small>현장가기·복귀하기 기록{isManager ? ' · 전체 직원 보기' : ''}</small></button>
           <button onClick={() => openUrl(MEAS_URL)}>계측프로그램 열기<small>회사 계측 프로그램을 브라우저로 열어요</small></button>
           <button className="tg" onClick={toggleTheme}>{theme === 'light' ? <SunIcon /> : <MoonIcon />}화면 모드<small>{{ gray: '짙은 회색', light: '밝은 화면', dark: '어두운 화면' }[theme] || theme} · 눌러서 바꾸기</small></button>
+          <button className="tg" data-notr onClick={() => setMyLang(lang === 'zh' ? 'ko' : 'zh')}>화면 언어 · 语言<small>{lang === 'zh' ? '中文 · 화면 글자와 채팅을 중국어로 번역해요 · 눌러서 한국어로' : '한국어 · 눌러서 中文(중국어)으로'}</small></button>
           {isAdmin && <button className="hl" onClick={() => setDialog({ type: 'admin' })}>가입자 관리<small>관리자 · 가입자 목록, 부서·전화번호 변경, 비밀번호 초기화, 정지</small></button>}
           {duties && <button className={duties.some((t) => dutyOn(t, today()) === me.id) ? 'hl' : ''} onClick={() => setDialog({ type: 'duty' })}>당번 (커피·재활용 등)<small>{duties.length ? duties.map((t) => { const id = dutyOn(t, today()); return `${t.emoji} ${t.name} ${id ? (id === me.id ? '나' : profiles[id]?.name ?? '') : '-'}` }).join(' · ') : '아직 정한 당번이 없어요'}</small></button>}
           <button onClick={() => setPhone(true)}>내 전화번호<small>{phoneOf(my) || '넣어 두면 동료가 내 프로필을 길게 눌러 바로 전화할 수 있어요'}</small></button>
