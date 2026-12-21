@@ -152,6 +152,8 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
   const [mention, setMention] = useState(null) // 입력 중인 @검색어
   const [upload, setUpload] = useState(null) // 올리는 중인 파일 이름
   const [drag, setDrag] = useState(false)
+  const dragT = useRef(null)
+  useEffect(() => () => clearTimeout(dragT.current), [])
   const [note, setNote] = useState('')
   const [readers, setReaders] = useState(null) // 읽음 현황을 펼친 메시지 id
   const [cap, setCap] = useState(null) // 캡처한 화면 dataURL
@@ -268,9 +270,15 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
   const T = today()
   return (
     <section className="chat"
-      onDragOver={(e) => { if (canPost && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDrag(true) } }}
-      onDragLeave={(e) => { if (e.currentTarget === e.target) setDrag(false) }}
-      onDrop={(e) => { e.preventDefault(); setDrag(false); if (canPost) sendFiles([...e.dataTransfer.files]) }}>
+      onDragOver={(e) => {
+        if (canPost && e.dataTransfer.types.includes('Files')) {
+          e.preventDefault(); setDrag(true)
+          // 다른 방으로 빠르게 지나가 dragleave 를 놓쳐도 테두리가 남지 않게: 끌기가 멈추면 곧 지운다
+          clearTimeout(dragT.current); dragT.current = setTimeout(() => setDrag(false), 600)
+        }
+      }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) { clearTimeout(dragT.current); setDrag(false) } }}
+      onDrop={(e) => { e.preventDefault(); clearTimeout(dragT.current); setDrag(false); if (canPost) sendFiles([...e.dataTransfer.files]) }}>
       <header>
         <button className="menu" aria-label="메뉴 열기" onClick={onMenu}>
           <svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="2" /></svg>
