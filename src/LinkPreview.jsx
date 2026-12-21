@@ -21,7 +21,8 @@ async function fetchPreview(url) {
   if (off || !supabase) return null
   if (!waiting.has(url)) {
     waiting.set(url, (async () => {
-      const { data, error } = await supabase.functions.invoke('og', { body: { url } })
+      // 공개 키로 부른다 (직원 로그인 토큰 형식과 상관없이 항상 통과)
+      const { data, error } = await supabase.functions.invoke('og', { body: { url }, headers: { Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}` } })
       if (error) {
         if (error.context?.status === 404) off = true
         // 사이트가 막았거나 없는 주소: 미리보기 없이 (다시 묻지 않게 빈 값으로 저장)
