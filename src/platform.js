@@ -284,6 +284,36 @@ export function onShare(fn) {
   return () => h.then((x) => x.remove())
 }
 
+// 큐엠톡 → 카톡으로 내보내기. files: [{ url, name, type }]
+// 안드로이드 앱(native 18+)은 카톡을 바로 열고 (카톡이 없으면 공유 목록), 아이폰·웹은 공유 목록에서 카톡을 고른다.
+// 결과 { ok, how: 'kakao' | 'chooser' | 'share' | 'copied', error }
+export const KAKAO_PKG = 'com.kakao.talk'
+export async function shareOut({ text = '', files = [] }) {
+  if (QmShare && (await nativeLevel()) >= 18) {
+    try {
+      const r = await QmShare.send({ text, files, pkg: KAKAO_PKG })
+      return { ok: true, how: r?.app === KAKAO_PKG ? 'kakao' : 'chooser' }
+    } catch (e) { return { ok: false, error: e?.message || String(e) } }
+  }
+  if (navigator.share) {
+    try {
+      const fs = []
+      for (const f of files) {
+        const blob = await (await fetch(f.url)).blob()
+        fs.push(new File([blob], f.name || 'file', { type: f.type || blob.type }))
+      }
+      const data = fs.length && navigator.canShare?.({ files: fs }) ? { files: fs, ...(text ? { text } : {}) } : { text: [text, ...files.map((f) => f.url)].filter(Boolean).join('\n') }
+      await navigator.share(data)
+      return { ok: true, how: 'share' }
+    } catch (e) {
+      if (e?.name === 'AbortError') return { ok: false }
+    }
+  }
+  // 공유를 못 하는 곳 (예전 안드로이드 앱, PC): 글(파일은 주소)을 복사해 두고 카톡에 붙여넣게
+  const t = [text, ...files.map((f) => f.url)].filter(Boolean).join('\n')
+  try { await navigator.clipboard.writeText(t); return { ok: true, how: 'copied' } } catch { return { ok: false, error: '복사하지 못했어요' } }
+}
+
 // 클립보드 읽기 (폰): { text } 또는 { file } (캡처한 사진). 못 읽으면 {}
 const QmClip = isAndroid ? registerPlugin('QmClip') : null
 export async function readClip() {
