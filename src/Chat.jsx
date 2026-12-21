@@ -6,6 +6,7 @@ import { ds, fmt, hm, pd, today } from './util.js'
 import { deptOf } from './config.js'
 import { uploadMany, sizeText } from './files.js'
 import { Thumb } from './Photo.jsx'
+import { LinkCard, VideoMsg, firstUrl } from './LinkPreview.jsx'
 import { galleries } from './gallery.js'
 import Gallery from './Gallery.jsx'
 import { CaptureDialog, useVoice, Lightbox } from './Media.jsx'
@@ -384,11 +385,12 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
                         <span className="pin">📍</span><span><b>위치 공유</b><small>카카오맵에서 열기</small></span>
                       </a>
                     ) : poll ? <Poll poll={poll} mid={m.id} rx={rx} me={me} profiles={profiles} onReact={onReact} />
-                      : m.body && <><p data-notr><Body text={m.body} names={names} myName={myName} /></p><MsgTr text={m.body} /></>}
+                      : m.body && <><p data-notr><Body text={m.body} names={names} myName={myName} /></p><MsgTr text={m.body} />{!m.file_url && firstUrl(m.body) && <LinkCard url={firstUrl(m.body)} />}</>}
                     {group ? <Gallery items={group} onOpen={(x) => setLb(photos.findIndex((y) => y.id === x.id))} />
                       : isImg && <button type="button" className="img" onClick={() => setLb(photos.findIndex((x) => x.id === m.id))} title="크게 보기"><Thumb url={m.file_url} alt={m.file_name} /></button>}
                     {m.file_url && m.file_type?.startsWith('audio/') && <div className="voice"><span>음성 메시지</span><audio controls preload="metadata" src={m.file_url} /></div>}
-                    {m.file_url && !isImg && !m.file_type?.startsWith('audio/') && (
+                    {m.file_url && m.file_type?.startsWith('video/') && <VideoMsg url={m.file_url} name={m.file_name} />}
+                    {m.file_url && !isImg && !m.file_type?.startsWith('audio/') && !m.file_type?.startsWith('video/') && (
                       <a className="file" href={m.file_url} target="_blank" rel="noreferrer">
                         <ClipIcon /><span><b>{m.file_name}</b><small>{sizeText(m.file_size)} · 열기·받기</small></span>
                       </a>

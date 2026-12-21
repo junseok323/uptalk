@@ -9,6 +9,7 @@ import { uploadMany, sizeText } from '../files.js'
 import { galleries } from '../gallery.js'
 import Gallery from '../Gallery.jsx'
 import { Thumb, FullPhoto } from '../Photo.jsx'
+import { LinkCard, VideoMsg, firstUrl } from '../LinkPreview.jsx'
 import { swipeHandlers } from '../Media.jsx'
 import { TodayBoard } from '../Today.jsx'
 import { teamOf } from '../Dialogs.jsx'
@@ -427,7 +428,7 @@ function RoomList({ me, msgs, rooms: allRooms, members, unread, profiles, last, 
                     <RoomIcon r={r} me={me} members={members} profiles={profiles} online={online} />
                     <span className="rt">
                       <b>{roomName(r)}{r.type === 'project' && <em>{(members[r.id] || []).length}</em>}{pin.has(r.id) && <span className="ic" title="위로 고정">📌</span>}{mute.has(r.id) && <span className="ic" title="알림 꺼짐">🔕</span>}</b>
-                      <small>{m ? `${who ? who + ': ' : ''}${m.event_id ? '📅 일정을 공유했습니다' : (parseLoc(m.body) && '📍 위치 공유') || m.body || (m.file_type?.startsWith('audio/') ? '🎤 음성 메시지' : m.file_type?.startsWith('image/') ? '📷 사진' : m.file_name ? `📎 ${m.file_name}` : '')}` : teamOf(r) ? `${teamOf(r)} 팀 채팅방` : r.description || '아직 메시지가 없어요'}</small>
+                      <small>{m ? `${who ? who + ': ' : ''}${m.event_id ? '📅 일정을 공유했습니다' : (parseLoc(m.body) && '📍 위치 공유') || m.body || (m.file_type?.startsWith('audio/') ? '🎤 음성 메시지' : m.file_type?.startsWith('image/') ? '📷 사진' : m.file_type?.startsWith('video/') ? '🎬 동영상' : m.file_name ? `📎 ${m.file_name}` : '')}` : teamOf(r) ? `${teamOf(r)} 팀 채팅방` : r.description || '아직 메시지가 없어요'}</small>
                     </span>
                     <span className="rm">
                       <time>{when(m?.created_at)}</time>
@@ -490,7 +491,7 @@ function RoomList({ me, msgs, rooms: allRooms, members, unread, profiles, last, 
 
 const REACTS = ['👍', '❤️', '😂', '😮', '🙏', '✅']
 const EMOJIS = ['😀', '😂', '😊', '😍', '🤔', '😅', '😭', '😡', '👍', '👏', '🙏', '💪', '🔥', '🎉', '✅', '❌', '⚠️', '📌', '📎', '📅', '☕', '🚗', '🏗️', '📏']
-const snippet = (m) => m ? ((parseLoc(m.body) && '위치 공유') || (parsePoll(m.body) && `투표: ${parsePoll(m.body).q}`) || m.body || (m.file_type?.startsWith('audio/') ? '음성 메시지' : m.file_type?.startsWith('image/') ? '사진' : m.file_name ? `파일: ${m.file_name}` : m.event_id ? '일정' : '')) : '삭제된 메시지'
+const snippet = (m) => m ? ((parseLoc(m.body) && '위치 공유') || (parsePoll(m.body) && `투표: ${parsePoll(m.body).q}`) || m.body || (m.file_type?.startsWith('audio/') ? '음성 메시지' : m.file_type?.startsWith('image/') ? '사진' : m.file_type?.startsWith('video/') ? '동영상' : m.file_name ? `파일: ${m.file_name}` : m.event_id ? '일정' : '')) : '삭제된 메시지'
 
 // 본문 안의 링크와 @멘션 표시
 const MicIcon = () => (
@@ -756,11 +757,12 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
                         <PollCard m={m} poll={parsePoll(m.body)} me={me} reactions={reactions} profiles={profiles} onReact={actions.react} />
                       ) : m.body && (parseLoc(m.body) ? (
                         <button className="mloc" onClick={() => openUrl(parseLoc(m.body).url)}><span className="pin"><IcPlace /></span><span><b>위치 공유</b><small>눌러서 지도 보기</small></span></button>
-                      ) : <><p data-notr><Body text={m.body} names={names} myName={myName} /></p><MsgTr text={m.body} /></>)}
+                      ) : <><p data-notr><Body text={m.body} names={names} myName={myName} /></p><MsgTr text={m.body} />{!m.file_url && firstUrl(m.body) && <LinkCard url={firstUrl(m.body)} onOpen={openUrl} className="lcard m" />}</>)}
                       {m.file_url && m.file_type?.startsWith('audio/') && <audio className="maud" controls preload="none" src={m.file_url} />}
                       {group ? <Gallery items={group} onOpen={setViewer} className="mgal" />
                         : isImg && <button className="mimg" onClick={() => setViewer(m)}><Thumb url={m.file_url} alt={m.file_name} /></button>}
-                      {m.file_url && !isImg && !m.file_type?.startsWith('audio/') && (
+                      {m.file_url && m.file_type?.startsWith('video/') && <VideoMsg url={m.file_url} name={m.file_name} className="vid m" />}
+                      {m.file_url && !isImg && !m.file_type?.startsWith('audio/') && !m.file_type?.startsWith('video/') && (
                         <button className="mfile" onClick={() => openUrl(m.file_url)}><ClipIcon /><span><b>{m.file_name}</b><small>{sizeText(m.file_size)} · 열기</small></span></button>
                       )}
                       {m.event_id && (ev ? (
