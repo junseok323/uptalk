@@ -927,7 +927,7 @@ function Workspace({ me }) {
 
   return (
     <div className="shell">
-    <TopBar me={me} rooms={rooms} version={version} msgs={msgs} reactions={reactions} profiles={profiles} loadMsgs={loadMsgs} onReact={react} isManager={isManager} />
+    <TopBar me={me} rooms={rooms} version={version} msgs={msgs} reactions={reactions} profiles={profiles} loadMsgs={loadMsgs} onReact={react} isManager={isManager} onProfile={() => setDialog({ type: 'profile' })} />
     <WhatsNew />
     <TipTicker which="pc" tips={PC_TIPS} notices={recentNotices(rooms, msgs, openRoom)} />
     <AlarmBar me={me} alarms={alarms} onDismiss={dismissAlarm} onDone={(t) => !t.done && taskAction('done', t)} />
