@@ -1154,3 +1154,11 @@ dialog.failack{border:2px solid #d93025}
 .setmenu .langpick{margin:2px 0 4px;padding:0 8px;font-size:12.5px;gap:6px}
 .setmenu .langpick>span{font-weight:400;color:var(--mute);flex-basis:100%}
 .setmenu .langpick .seg2 button{padding:4px 14px}
+/* 설치 링크 보내기: 기기 고르기 */
+.instpick{display:grid;gap:8px}
+.instk{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--ink);cursor:pointer}
+.instk:hover{border-color:var(--acc);background:var(--hov)}
+.instk .ik{font-size:24px;flex:none}
+.instk .it{display:grid;gap:2px;flex:1;min-width:0}
+.instk .it small{color:var(--mute);font-size:12px;line-height:1.4}
+.instk .ia{flex:none;font-size:12.5px;font-weight:700;color:var(--on-acc);background:var(--acc);padding:4px 10px;border-radius:999px}

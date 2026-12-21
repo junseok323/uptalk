@@ -29,6 +29,7 @@ import { shrinkImage, getLocation, locBody, parseLoc, startRecording } from './m
 import { ShareSheet } from './share.jsx'
 import { vendorOf } from '../biz.js'
 import { OrderBook } from '../Biz.jsx'
+import InstallShare from '../InstallShare.jsx'
 import TaskBook, { openOf } from '../TaskBook.jsx'
 import SitePhotos from './sitephotos.jsx'
 import { MeasButton } from '../Meas.jsx'
@@ -1085,6 +1086,7 @@ function More({ me, profiles, rooms, isAdmin, isManager, update, theme, toggleTh
   const [who, setWho] = useState(null) // 누른 사람: 업무 지시 / 1:1 대화
   const [req, setReq] = useState(null) // 업데이트 요청 글
   const [phone, setPhone] = useState(false)
+  const [inviting, setInviting] = useState(false)
   // PC 상단 막대와 같은 방식: '업데이트 요구사항' 전체방에 "[업데이트 요청] ..." 으로 남긴다
   const sendRequest = async () => {
     const text = req?.trim()
@@ -1102,7 +1104,6 @@ function More({ me, profiles, rooms, isAdmin, isManager, update, theme, toggleTh
   }
   useEffect(() => { appVersion().then(setVer); nativeLevel().then(setNat); if (isNative) askNotifyPermission().then(setNotif) }, [])
   const [webNotif, setWebNotif] = useState(webNotifyState)
-  const installUrl = isIOSApp ? IOS_URL : isWebApp ? WEB_URL : APK_URL
   const my = profiles[me.id]
   const people = Object.values(profiles).filter((x) => x.id !== me.id && online?.has(x.id) && deptOf(x) && isPerson(x)).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
   const check = async () => {
@@ -1124,12 +1125,6 @@ function More({ me, profiles, rooms, isAdmin, isManager, update, theme, toggleTh
     const next = await latestVersion()
     if (!next) return setChecking('확인하지 못했어요. 인터넷 연결을 확인해 주세요.')
     if (newer(next, ver)) { setChecking(''); openUrl(APK_URL) } else setChecking('최신 버전이에요.')
-  }
-  const share = async () => {
-    try {
-      if (navigator.share) await navigator.share({ title: '큐엠톡 설치', url: installUrl })
-      else { await navigator.clipboard.writeText(installUrl); setChecking('설치 링크를 복사했어요.') }
-    } catch {}
   }
   return (
     <>
@@ -1166,10 +1161,11 @@ function More({ me, profiles, rooms, isAdmin, isManager, update, theme, toggleTh
           {isNative && <div className="it">알림<small>{notif == null ? '' : notif ? '켜짐 · 앱을 쓰는 동안과 쓰고 나서 한동안 새 메시지를 알려줘요' : isIOSApp ? '꺼짐 · 아이폰 설정 > 큐엠톡 > 알림에서 켜 주세요' : '꺼짐 · 휴대폰 설정 > 앱 > 큐엠톡 > 알림에서 켜 주세요'}</small></div>}
           {webNotif && <button onClick={async () => setWebNotif(await askWebNotify())}>알림<small>{webNotif === 'granted' ? '켜짐 · 앱을 내려놓은 직후 새 메시지를 알려줘요' : webNotif === 'denied' ? '꺼짐 · 아이폰 설정 > 알림 > 큐엠톡에서 켜 주세요' : '눌러서 알림 켜기'}</small></button>}
           {isIOS && isWebApp && !webNotif && <div className="it">알림<small>{isStandalone ? 'iOS 16.4 이상에서 알림을 받을 수 있어요' : '홈 화면에 추가한 큐엠톡에서 알림을 켤 수 있어요'}</small></div>}
-          {installUrl && <button onClick={share}>동료에게 설치 링크 보내기<small>{installUrl.replace('https://', '')}{isWebApp ? ' · 아이폰은 사파리로 열어 홈 화면에 추가' : ''}</small></button>}
+          <button onClick={() => setInviting(true)}>동료에게 설치 링크 보내기<small>PC용·안드로이드·아이폰 중 골라서 보내요</small></button>
           <button className="out" onClick={() => unregisterPush(supabase).finally(() => supabase.auth.signOut())}>로그아웃</button>
         </div>
       </div>
+      {inviting && <InstallShare onClose={() => setInviting(false)} />}
       {phone && <PhoneSheet me={me} profile={my} onClose={() => setPhone(false)} />}
       {trips && <TripLog me={me} profiles={profiles} isManager={isManager} onClose={() => setTrips(false)} />}
       {req != null && (

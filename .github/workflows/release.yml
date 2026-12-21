@@ -38,6 +38,8 @@ jobs:
           gh release view "$V" >/dev/null 2>&1 || gh release create "$V" --draft --title "$V" --notes "업무톡 $V"
           # 화면 핫 업데이트용: ui.html(화면 한 파일) + ui.json(버전, 필요한 껍데기 버전)
           cp dist/index.html release/ui.html
+          # 이름이 바뀌지 않는 설치 파일 (동료에게 보내는 링크용: releases/latest/download/uptalk-setup.exe)
+          cp "release/uptalk-setup-${V#v}.exe" release/uptalk-setup.exe
           node -e "const fs=require('fs');const src=fs.readFileSync('electron/main.cjs','utf8');const api=+src.match(/SHELL_API = (\d+)/)[1];const sb=+src.match(/SHELL_BUILD = (\d+)/)[1];fs.writeFileSync('release/ui.json',JSON.stringify({version:require('./package.json').version,shellApi:api,shellBuild:sb}))"
           cat release/ui.json | tee -a build.log
           gh release upload "$V" release/*.exe release/*.blockmap release/latest.yml release/ui.html release/ui.json --clobber 2>&1 | tee -a build.log
