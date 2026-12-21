@@ -3,6 +3,7 @@ import { supabase } from './supabase.js'
 import { desktop } from './util.js'
 import { useTheme } from './theme.js'
 import { Modal } from './Dialogs.jsx'
+import InstallShare from './InstallShare.jsx'
 import { SunIcon, MoonIcon, DesktopIcon, SparkIcon, CameraIcon } from './Icons.jsx'
 import { usePhotoRecv, PhotoRecvDialog } from './PhotoRecv.jsx'
 import { LangPick } from './ProfileDialog.jsx'
@@ -80,6 +81,7 @@ export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, 
 
   // [설정] 톱니바퀴 메뉴
   const [menu, setMenu] = useState(false)
+  const [inviting, setInviting] = useState(false)
   const [photoOpen, setPhotoOpen] = useState(false)
   const photo = usePhotoRecv({ isManager, me })
   useEffect(() => {
@@ -137,6 +139,10 @@ export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, 
             )}
             <button className="mi" onClick={() => { setMenu(false); setAsking(true) }}><SparkIcon /><span>업데이트 요청하기</span></button>
             {desktop?.createShortcut && <button className="mi" onClick={() => { setMenu(false); shortcut() }}><DesktopIcon /><span>바탕화면 바로가기</span></button>}
+            <button className="mi" onClick={() => { setMenu(false); setInviting(true) }} title="PC용·휴대폰 앱 중 골라서 설치 링크를 보내요">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><path d="M8.5 11.5l3-3M7 9l-1.5 1.5a2.8 2.8 0 0 0 4 4L11 13M13 11l1.5-1.5a2.8 2.8 0 0 0-4-4L9 7" /></svg>
+              <span>동료에게 설치 링크 보내기</span><small>PC·휴대폰</small>
+            </button>
             {onProfile && (
               <button className="mi" onClick={() => { setMenu(false); onProfile() }}>
                 <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><circle cx="10" cy="7" r="3.2" /><path d="M3.5 17c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5" /></svg>
@@ -148,6 +154,7 @@ export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, 
           </div>
         )}
       </span>
+      {inviting && <InstallShare onClose={() => setInviting(false)} />}
       {photoOpen && <PhotoRecvDialog isManager={isManager} onClose={() => setPhotoOpen(false)} />}
       {asking && <RequestDialog onClose={() => setAsking(false)} onSend={sendRequest} room={reqRoom} msgs={reqRoom ? msgs[reqRoom.id] : null}
         reactions={reactions} profiles={profiles} me={me} isManager={isManager} onReact={onReact} />}
