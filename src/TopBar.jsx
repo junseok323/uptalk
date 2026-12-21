@@ -3,8 +3,9 @@ import { supabase } from './supabase.js'
 import { desktop } from './util.js'
 import { useTheme } from './theme.js'
 import { Modal } from './Dialogs.jsx'
-import { SunIcon, MoonIcon, DesktopIcon, SparkIcon } from './Icons.jsx'
-import { PhotoRecvButton } from './PhotoRecv.jsx'
+import { SunIcon, MoonIcon, DesktopIcon, SparkIcon, CameraIcon } from './Icons.jsx'
+import { usePhotoRecv, PhotoRecvDialog } from './PhotoRecv.jsx'
+import { LangPick } from './ProfileDialog.jsx'
 import { SplitButton } from './SplitView.jsx'
 import { MeasButton } from './Meas.jsx'
 
@@ -12,8 +13,10 @@ export const REQUEST_ROOM = '업데이트 요구사항'
 // 회사 계측 프로그램 (시놀로지)
 export const MEAS_URL = 'https://qms.synology.me/login'
 
-// 창 맨 위 얇은 막대: 업데이트 요청, 바탕화면 바로가기, 화면 모드
-export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, profiles = {}, loadMsgs, onReact, isManager }) {
+const GearIcon = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg>
+
+// 창 맨 위 얇은 막대: 계측프로그램, 현장 데이터, 창, 채팅 나누기, 화면 모드, [설정](업데이트·사진 받기·요청·바로가기·계정·언어)
+export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, profiles = {}, loadMsgs, onReact, isManager, onProfile }) {
   const [theme, toggleTheme] = useTheme()
   const [toast, setToast] = useState('')
   const [asking, setAsking] = useState(false)
@@ -75,6 +78,18 @@ export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, 
 
   const shortcut = async () => say((await desktop.createShortcut()).message)
 
+  // [설정] 톱니바퀴 메뉴
+  const [menu, setMenu] = useState(false)
+  const [photoOpen, setPhotoOpen] = useState(false)
+  const photo = usePhotoRecv({ isManager, me })
+  useEffect(() => {
+    if (!menu) return
+    const off = () => setMenu(false)
+    const esc = (e) => e.key === 'Escape' && off()
+    window.addEventListener('click', off); window.addEventListener('keydown', esc)
+    return () => { window.removeEventListener('click', off); window.removeEventListener('keydown', esc) }
+  }, [menu])
+
   // 요청은 "업데이트 요구사항" 전체방에 "[업데이트 요청] ..." 메시지로 남긴다 (없으면 방을 만든다)
   const sendRequest = async (text) => {
     let room = rooms.find((r) => r.name === REQUEST_ROOM && r.type === 'open')
@@ -95,21 +110,45 @@ export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, 
       <span className="tb-brand">큐엠톡{version && ` v${version}`}</span>
       {toast && <span className="tb-toast" role="status">{toast}</span>}
       <span className="sp" />
-      <button className={`tb ${latest && !up ? 'tb-new' : ''}`} onClick={updateNow} disabled={!!up} title={latest ? `새 버전 v${latest}이 나왔어요. 누르면 바로 바뀌어요` : '지금 바로 최신 버전으로 바꿔요'}>
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3v4h-4" /></svg>{up || (latest ? `새 버전 v${latest} 받기` : '업데이트')}
-      </button>
       <a className="tb tb-meas" href={MEAS_URL} target="_blank" rel="noreferrer" title="회사 계측 프로그램을 브라우저로 열어요">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><path d="M3 15l4-5 3 3 4-6 3 4" /><path d="M3 3v14h14" /></svg>계측프로그램 열기
       </a>
       <MeasButton me={me} top />
-      <PhotoRecvButton isManager={isManager} me={me} />
-      <button className="tb" onClick={() => setAsking(true)}><SparkIcon />업데이트 요청하기</button>
-      {desktop?.createShortcut && <button className="tb" onClick={shortcut}><DesktopIcon />바탕화면 바로가기</button>}
       <WindowButton />
       <SplitButton />
       <button className="tb" onClick={toggleTheme} title="화면 모드 바꾸기 (회색 → 밝게 → 어둡게)">
         {theme === 'light' ? <SunIcon /> : <MoonIcon />}{{ gray: '회색', light: '밝게', dark: '어둡게' }[theme]}
       </button>
+      <span className="tbwrap">
+        <button className={`tb ${(latest || up) ? 'tb-new' : ''}`} onClick={(e) => { e.stopPropagation(); setMenu((x) => !x) }}
+          title={latest ? `새 버전 v${latest}이 나왔어요. 설정에서 받을 수 있어요` : '업데이트, 사진 받기, 계정·언어 설정'} aria-expanded={menu}>
+          <GearIcon />{up || (latest ? '새 버전' : '설정')}
+        </button>
+        {menu && (
+          <div className="winmenu setmenu" onClick={(e) => e.stopPropagation()}>
+            <button className={`mi ${latest && !up ? 'hot' : ''}`} onClick={updateNow} disabled={!!up}>
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3v4h-4" /></svg>
+              <span>{up || (latest ? `새 버전 v${latest} 받기` : '업데이트')}</span><small>{version && `지금 v${version}`}</small>
+            </button>
+            {photo && (
+              <button className={`mi ${photo.on ? 'on' : ''}`} onClick={() => { setMenu(false); setPhotoOpen(true) }} title="휴대폰에서 찍은 현장 사진을 이 PC 폴더로 받아요">
+                <CameraIcon /><span>{photo.label}</span><small>{photo.state}</small>
+              </button>
+            )}
+            <button className="mi" onClick={() => { setMenu(false); setAsking(true) }}><SparkIcon /><span>업데이트 요청하기</span></button>
+            {desktop?.createShortcut && <button className="mi" onClick={() => { setMenu(false); shortcut() }}><DesktopIcon /><span>바탕화면 바로가기</span></button>}
+            {onProfile && (
+              <button className="mi" onClick={() => { setMenu(false); onProfile() }}>
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><circle cx="10" cy="7" r="3.2" /><path d="M3.5 17c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5" /></svg>
+                <span>계정 설정</span><small>사진·전화번호</small>
+              </button>
+            )}
+            <div className="msep" />
+            <LangPick />
+          </div>
+        )}
+      </span>
+      {photoOpen && <PhotoRecvDialog isManager={isManager} onClose={() => setPhotoOpen(false)} />}
       {asking && <RequestDialog onClose={() => setAsking(false)} onSend={sendRequest} room={reqRoom} msgs={reqRoom ? msgs[reqRoom.id] : null}
         reactions={reactions} profiles={profiles} me={me} isManager={isManager} onReact={onReact} />}
     </div>
