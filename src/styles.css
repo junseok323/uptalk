@@ -1135,3 +1135,18 @@ dialog.failack{border:2px solid #d93025}
 .measbody{margin:0;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;font:inherit;font-size:14px;line-height:1.55;max-height:56vh;overflow:auto;padding:12px;border-radius:var(--r);background:var(--card,transparent);border:1px solid var(--line)}
 .measpc{border-top:1px solid var(--line);padding-top:10px;display:grid;gap:8px}
 .measpc summary{cursor:pointer;color:var(--mute)}
+
+/* ── 맨 위 [설정] 톱니바퀴 메뉴 ── */
+.setmenu{width:250px;padding:6px;gap:2px}
+.setmenu .mi{display:flex;align-items:center;gap:9px;width:100%;padding:7px 8px;border-radius:6px;text-align:left;color:var(--ink);font-size:13px}
+.setmenu .mi:hover:not(:disabled){background:var(--hov,rgba(127,127,127,.12))}
+.setmenu .mi svg{width:16px;height:16px;flex:none}
+.setmenu .mi span{flex:1;white-space:nowrap}
+.setmenu .mi small{color:var(--mute);font-size:11.5px;white-space:nowrap}
+.setmenu .mi.on small,.setmenu .mi.on svg{color:var(--acc)}
+.setmenu .mi.hot{background:var(--acc);color:var(--on-acc);font-weight:700}
+.setmenu .mi.hot small{color:inherit;opacity:.8}
+.setmenu .msep{height:1px;background:var(--line);margin:4px 2px}
+.setmenu .langpick{margin:2px 0 4px;padding:0 8px;font-size:12.5px;gap:6px}
+.setmenu .langpick>span{font-weight:400;color:var(--mute);flex-basis:100%}
+.setmenu .langpick .seg2 button{padding:4px 14px}

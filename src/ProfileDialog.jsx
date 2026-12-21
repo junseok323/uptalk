@@ -97,7 +97,7 @@ export function PhoneAsk({ me, onClose, onSaved }) {
 }
 
 // 화면 언어 (한국어 / 中文). 중국어로 바꾸면 화면 글자와 채팅이 자동 번역된다
-function LangPick() {
+export function LangPick() {
   const lang = useLang()
   const [hasKey, setHasKey] = useState(null)
   useEffect(() => { apiKey().then((k) => setHasKey(!!k)) }, [])

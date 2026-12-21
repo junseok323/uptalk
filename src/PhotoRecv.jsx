@@ -1,13 +1,12 @@
 // PC: '현장 사진 받는 PC' 켜기·폴더 바꾸기. 켜 둔 PC가 휴대폰에서 찍은 재하시험·계측기기 사진을 날짜 폴더에 넣는다
 import { useEffect, useState } from 'react'
 import { Modal } from './Dialogs.jsx'
-import { CameraIcon } from './Icons.jsx'
 import { desktop } from './util.js'
 import { supabase } from './supabase.js'
 import { PHOTO_KINDS, recvConf, setRecvConf, canReceive, recvMode, pendingQuery, photoOwn, setPhotoOwn } from './photos.js'
 
-export function PhotoRecvButton({ isManager, me }) {
-  const [open, setOpen] = useState(false)
+// 맨 위 [설정] 메뉴에 보일 '사진 받기' 상태 (이 PC에서 받을 수 없으면 null)
+export function usePhotoRecv({ isManager, me }) {
   const [conf, setConf] = useState(recvConf)
   const [wait, setWait] = useState(0)
   useEffect(() => { const h = () => setConf(recvConf()); window.addEventListener('qm-photo-recv', h); return () => window.removeEventListener('qm-photo-recv', h) }, [])
@@ -21,17 +20,10 @@ export function PhotoRecvButton({ isManager, me }) {
   }, [mode, me?.id])
   if (!canReceive()) return null
   const label = mode === 'all' ? '사진 받기' : mode === 'own' ? '개별 저장' : isManager ? '사진 받기' : '개별 저장'
-  return (
-    <>
-      <button className={`tb ${mode !== 'off' ? 'on' : ''}`} onClick={() => setOpen(true)} title="휴대폰에서 찍은 현장 사진을 이 PC 폴더로 받아요">
-        <CameraIcon />{label} {mode !== 'off' ? (wait ? `· 대기 ${wait}` : '켜짐') : '꺼짐'}
-      </button>
-      {open && <PhotoRecvDialog isManager={isManager} onClose={() => setOpen(false)} />}
-    </>
-  )
+  return { on: mode !== 'off', wait, label, state: mode !== 'off' ? (wait ? `대기 ${wait}` : '켜짐') : '꺼짐' }
 }
 
-function PhotoRecvDialog({ isManager, onClose }) {
+export function PhotoRecvDialog({ isManager, onClose }) {
   const c0 = recvConf() || {}
   const [mode, setMode] = useState(recvMode(c0))
   const [err, setErr] = useState('')
