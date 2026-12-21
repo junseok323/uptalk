@@ -1049,7 +1049,7 @@ function Tasks({ me, tasks, profiles, actions, setDialog, biz, onOrders, tl }) {
       <div className="scroll">
         <div className="measrow"><MeasButton me={me} mobile /></div>
         <SitePhotos me={me} profiles={profiles} />
-        <TaskBook mobile onWeekly={() => setDialog({ type: 'weekly' })} me={me} tasks={tasks} profiles={profiles} onTask={actions.taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={actions.delTask} tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })} />
+        <TaskBook mobile onWeekly={() => setDialog({ type: 'weekly' })} isAdmin={p.isAdmin} me={me} tasks={tasks} profiles={profiles} onTask={actions.taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={actions.delTask} tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })} />
       </div>
       <button className="fab" aria-label="업무 추가" onClick={() => setPick('')}><PlusIcon /></button>
       {pick != null && (

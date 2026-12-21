@@ -49,7 +49,7 @@ export function undoneTasks(tasks, now = Date.now()) {
 
 const pct = (a, b) => (b ? Math.round((a / b) * 100) + '%' : '-')
 
-export function WeeklyDialog({ me, isManager, tasks, profiles, onFail, onClose }) {
+export function WeeklyDialog({ me, isManager, isAdmin, tasks, profiles, onFail, onClose }) {
   const wk = useMemo(() => lastWeek(), [])
   const [sentLog, setSentLog] = useState(null) // uid -> 보낸 시각 (이번 주), null = 볼 수 없음
   const [sending, setSending] = useState(false)
@@ -106,7 +106,7 @@ export function WeeklyDialog({ me, isManager, tasks, profiles, onFail, onClose }
     <li key={t.id}>
       <b>{p.failed && <em className="urg fail">실패</em>}{p.title}</b>
       <span>{who ? name(t.assignee) + ' · ' : ''}{name(t.created_by)} 지시 · {over ? `기한 ${fmt(ds(p.dueAt))} · ${days}일 지남` : `${days}일째 수락 안 함`}
-        {isManager && onFail && (armed === t.id
+        {isManager && onFail && (!p.failMarked || isAdmin) && (armed === t.id
           ? <button type="button" className="link bad" onClick={() => { setArmed(null); onFail(t, !p.failMarked) }}>{p.failMarked ? '실패 취소 확인' : '정말 실패 처리'}</button>
           : <button type="button" className={`link ${p.failMarked ? '' : 'bad'}`} title={p.failMarked ? '' : '지금 실패로 처리하고 담당자에게 1:1로 알려요'} onClick={() => setArmed(t.id)}>{p.failMarked ? '실패 취소' : '실패'}</button>)}
       </span>

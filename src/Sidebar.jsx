@@ -152,7 +152,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
             {!gave && pt.status === 'rejected' && <button className="ta" onClick={() => onTask('accept', t)}>다시 수락</button>}
             {gave && pt.status === 'rejected' && <button className="ta pri" title="담당자에게 다시 수락을 받아요" onClick={() => onTask('reassign', t)}>다시 지시</button>}
             {gave && !t.done && !pt.cancelled && pt.status !== 'rejected' && (pt.failMarked
-              ? <button className="ta ghost" onClick={() => onTask('unfail', t)}>실패 취소</button>
+              ? isAdmin && <button className="ta ghost" onClick={() => onTask('unfail', t)}>실패 취소</button>
               : late && <button className="ta ghost" title="지금 바로 실패로 처리하고 담당자에게 알려요" onClick={() => onTask('fail', t)}>실패</button>)}
             {gave && pt.status === 'done' && <>
               <button className="ta pri" onClick={() => onTask('check', t)}>확인</button>
@@ -162,7 +162,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
           </span>
         </span>
         {t.created_by === me.id && !t.done && onEditTask && <button className="x ed" aria-label="업무 수정" title="수정" onClick={() => onEditTask(t)}>✎</button>}
-        {(t.created_by === me.id) && <button className="x" aria-label="업무 삭제" onClick={() => onDelTask(t.id)}>×</button>}
+        {(t.created_by === me.id) && (!pt.failMarked || isAdmin) && <button className="x" aria-label="업무 삭제" onClick={() => onDelTask(t.id)}>×</button>}
       </div>
     )
   }
