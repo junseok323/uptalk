@@ -1,4 +1,5 @@
 import { useLang, useMsgTranslation } from './translate.js'
+import { hwpClick, isHwp } from './hwp.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Avatar from './Avatar.jsx'
 import { CalIcon, SendIcon, UsersIcon, SearchIcon, PinIcon, TrashIcon, MegaIcon, HashIcon, ClipIcon, SmileIcon, ReplyIcon, EditIcon, CopyIcon } from './Icons.jsx'
@@ -391,8 +392,8 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
                     {m.file_url && m.file_type?.startsWith('audio/') && <div className="voice"><span>음성 메시지</span><audio controls preload="metadata" src={m.file_url} /></div>}
                     {m.file_url && m.file_type?.startsWith('video/') && <VideoMsg url={m.file_url} name={m.file_name} />}
                     {m.file_url && !isImg && !m.file_type?.startsWith('audio/') && !m.file_type?.startsWith('video/') && (
-                      <a className="file" href={m.file_url} target="_blank" rel="noreferrer">
-                        <ClipIcon /><span><b>{m.file_name}</b><small>{sizeText(m.file_size)} · 열기·받기</small></span>
+                      <a className="file" href={m.file_url} target="_blank" rel="noreferrer" onClick={hwpClick(m.file_url, m.file_name)}>
+                        <ClipIcon /><span><b>{m.file_name}</b><small>{sizeText(m.file_size)} · {isHwp(m.file_name) ? '눌러서 바로 보기' : '열기·받기'}</small></span>
                       </a>
                     )}
                     {m.event_id && (ev ? (

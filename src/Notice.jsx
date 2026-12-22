@@ -1,6 +1,7 @@
 // 공지방: 채팅이 아니라 공지 게시판. 공지 = 공지방의 메시지 (본문 첫 줄 = 제목, "[중요] " 로 시작하면 중요 공지)
 // 읽음 확인 = message_reactions 의 '✔' (사람마다 한 번). 새 공지는 [읽음]을 누를 때까지 화면 위에 떠 있다.
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { hwpClick } from './hwp.js'
 import Avatar from './Avatar.jsx'
 import { MegaIcon, ClipIcon, TrashIcon } from './Icons.jsx'
 import { fmt, hm, ds, desktop } from './util.js'
@@ -202,7 +203,7 @@ export default function NoticeBoard({ me, room, title, msgs, profiles, members, 
               {n.body && <p className="nbody">{n.body}</p>}
               {m.file_url && (isImg
                 ? <a href={m.file_url} target="_blank" rel="noreferrer"><Thumb className="nimg" url={m.file_url} alt={m.file_name} /></a>
-                : <a className="file" href={m.file_url} target="_blank" rel="noreferrer"><ClipIcon />{m.file_name} <small>{sizeText(m.file_size)}</small></a>)}
+                : <a className="file" href={m.file_url} target="_blank" rel="noreferrer" onClick={hwpClick(m.file_url, m.file_name)}><ClipIcon />{m.file_name} <small>{sizeText(m.file_size)}</small></a>)}
               <div className="nfoot" onClick={(e) => e.stopPropagation()}>
                 {!legacy && <button className="rd" onClick={() => setOpen(open === m.id ? null : m.id)}>{n.repeat && currentOcc(m) ? `${currentOcc(m).slice(5).replace('-', '/')} 회차 ` : ''}확인 {ok.filter((u) => targets.includes(u)).length}/{targets.length}명</button>}
                 <span style={{ flex: 1 }} />
