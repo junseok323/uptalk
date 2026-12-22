@@ -66,17 +66,19 @@ export function EventDialog({ me, ev, draft, date, endDate, cats, rooms, roomId,
 
   const isNight = !kind && /야간/.test(`${cats?.find((c) => c.id === f.category_id)?.name || ''} ${f.title}`)
   const [backA, backB] = isNight ? nightDays({ ...f, time: f.allDay ? null : f.time, end_time: f.allDay ? null : f.end_time }) : []
+  const kindTime = KINDS.find((k) => k.name === kind)?.time // 반차: 시간이 자동으로 들어가고, 고칠 수 있다
   const pickKind = (k) => {
-    if (kind === k) { setKind(''); setF({ ...f, attendees: [] }); return }
-    if (!kind) setF({ ...f, attendees: f.attendees.length ? f.attendees : [me.id] })
-    setKind(k)
+    const off = kind === k
+    const [time, end_time] = (!off && KINDS.find((x) => x.name === k).time) || ['09:00', '18:00']
+    setF({ ...f, attendees: off ? [] : kind || f.attendees.length ? f.attendees : [me.id], time, end_time, ...(kind ? { allDay: false } : {}) })
+    setKind(off ? '' : k)
   }
 
   const submit = () => {
     if (kind) {
       const who = f.attendees.length ? f.attendees : [me.id]
       onSave({
-        title: kindTitle(kind, who, profiles), date: f.date, time: null, end_time: null, end_date: f.end_date > f.date ? f.end_date : null,
+        title: kindTitle(kind, who, profiles), date: f.date, time: kindTime ? f.time : null, end_time: kindTime ? f.end_time : null, end_date: f.end_date > f.date ? f.end_date : null,
         memo: f.memo.trim() || null, color: LEAVE_COLOR, category_id: null, location: null, attendees: who, room_id: share || base.room_id || null
       }, share || null)
       return
@@ -128,12 +130,12 @@ export function EventDialog({ me, ev, draft, date, endDate, cats, rooms, roomId,
       {!kind && <label className="inline"><input type="checkbox" checked={f.allDay} onChange={(e) => setF({ ...f, allDay: e.target.checked })} /> 종일</label>}
       <div className="row">
         <label>시작<input id="ev-date" className="f" type="date" required value={f.date} onChange={(e) => setF({ ...f, date: e.target.value, end_date: f.end_date < e.target.value ? e.target.value : f.end_date })} /></label>
-        {!kind && !f.allDay && <label>시간<TimePicker id="ev-time" value={f.time} onChange={set('time')} /></label>}
+        {(kind ? kindTime : !f.allDay) && <label>시간<TimePicker id="ev-time" value={f.time} onChange={set('time')} /></label>}
       </div>
       {cats && (
         <div className="row">
           <label>종료<input id="ev-end-date" className="f" type="date" min={f.date} value={f.end_date} onChange={set('end_date')} /></label>
-          {!kind && !f.allDay && <label>시간<TimePicker id="ev-end-time" value={f.end_time} onChange={set('end_time')} /></label>}
+          {(kind ? kindTime : !f.allDay) && <label>시간<TimePicker id="ev-end-time" value={f.end_time} onChange={set('end_time')} /></label>}
         </div>
       )}
       {isNight && cats && (

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, configured } from './supabase.js'
 import { desktop, today, SOLO } from './util.js'
+import { fillTime } from './attendance.js'
 import { deptOf, DEPTS, isPerson } from './config.js'
 import Login from './Login.jsx'
 import Sidebar from './Sidebar.jsx'
@@ -190,7 +191,7 @@ function Workspace({ me }) {
   const loadEvents = useCallback(async () => {
     const { data, error } = await supabase.from('events').select('*').order('date').order('time')
     fail(error)
-    if (data) setEvents(data)
+    if (data) setEvents(data.map(fillTime))
   }, [])
   const loadCats = useCallback(async () => {
     const { data, error } = await supabase.from('event_categories').select('*').order('created_at')

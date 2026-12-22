@@ -281,7 +281,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
           <button key={x.id} className={`ochip ${x.id === me.id ? 'me' : ''} ${absent.later.includes(x) ? 'later' : ''}`}
             onClick={(e) => { e.stopPropagation(); setMenu({ id: x.id, x: e.clientX, y: e.clientY }) }}
             onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenu({ id: x.id, x: e.clientX, y: e.clientY }) }}
-            title={`${x.p.name} · ${x.label}${absent.later.includes(x) ? ' (오후 1시부터)' : ''}`}>
+            title={`${x.p.name} · ${x.label}${absent.later.includes(x) ? ` (${Math.floor(x.from)}시${x.from % 1 ? ` ${Math.round(x.from % 1 * 60)}분` : ''}부터)` : ''}`}>
             <i className="odot" style={{ background: deptOf(x.p)?.color || '#888' }} /><span className="nm">{x.p.name}</span><small>{x.label}</small>
           </button>
         ))}
