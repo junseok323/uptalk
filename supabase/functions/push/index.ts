@@ -8,7 +8,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 const SA = JSON.parse(Deno.env.get('FCM_SERVICE_ACCOUNT') ?? '{}')
 // 새 Supabase 키(sb_secret_)만 있는 프로젝트도 되게: SUPABASE_SECRET_KEYS({ default: 'sb_secret_...' }) 를 먼저 본다
 const secretKeys = (() => { try { return JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}') } catch { return {} } })()
-const db = createClient(Deno.env.get('SUPABASE_URL')!, secretKeys.default ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+// 서비스 키(service_role)를 먼저 쓰고, 없을 때만 새 sb_secret 키를 쓴다
+const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || secretKeys.default)
 
 const b64url = (b: ArrayBuffer | Uint8Array | string) => {
   const bytes = typeof b === 'string' ? new TextEncoder().encode(b) : new Uint8Array(b)
@@ -39,8 +40,9 @@ const DEPT_INK: Record<string, string> = { '#141414': '#FFC000' }
 Deno.serve(async (req) => {
   try {
     const { id } = await req.json()
-    const { data: m } = await db.from('messages').select('*').eq('id', id).single()
-    if (!m || Date.now() - new Date(m.created_at).getTime() > 120_000) return new Response('skip')
+    const { data: m, error: me } = await db.from('messages').select('*').eq('id', id).maybeSingle()
+    if (!m) { console.log(JSON.stringify({ id, result: 'skip: no message', err: me?.message })); return new Response('skip: no message ' + (me?.message ?? '')) }
+    if (Date.now() - new Date(m.created_at).getTime() > 120_000) { console.log(JSON.stringify({ id, result: 'skip: old', at: m.created_at })); return new Response('skip: old ' + m.created_at) }
     const { data: room } = await db.from('rooms').select('id,name,type').eq('id', m.room_id).single()
     const { data: sender } = await db.from('profiles').select('name,color').eq('id', m.user_id).single()
     // 받을 사람: 전체 대화방·공지방은 모두, 나머지는 방 멤버
