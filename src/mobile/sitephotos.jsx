@@ -1,42 +1,57 @@
-// 업무 탭 맨 위: [재하시험 사진] [계측기기 사진]. 찍으면 갤러리 저장 + 서버로 보내고, PC 폴더에 들어갔는지까지 보여 준다
-import { useEffect, useRef, useState } from 'react'
+// 업무 탭 맨 위: [재하시험 사진] [계측기기 사진]. 여러 장 찍고(sitecam.jsx) 저장을 누르면 한꺼번에 갤러리 저장 + 서버로 보내고, PC 폴더에 들어갔는지까지 보여 준다
+import { useEffect, useState } from 'react'
 import { PHOTO_KINDS, sendSitePhoto, photoName, useMyPhotos, OWN, photoOwn } from '../photos.js'
 import { saveToGallery } from '../platform.js'
 import { CameraIcon } from '../Icons.jsx'
+import SiteCam from './sitecam.jsx'
 
+// 이번 실행에서 찍은 것. 화면(탭)을 옮겨도 보내기와 '못 보냈어요'가 사라지지 않게 화면 밖에 둔다
+// {id, kind, file, at, src, state:'up'|'fail'|'sent', error, gallery, row}
 let seq = 0
+let queue = []
+const subs = new Set()
+const setQueue = (q) => { queue = q; subs.forEach((f) => f(q)) }
+const patch = (id, f) => setQueue(queue.map((x) => (x.id === id ? { ...x, ...f } : x)))
+// 서버로 보내기: 한꺼번에 많이 찍어도 3장씩 나눠 보낸다
+const waiting = []
+let running = 0
+function pump() {
+  while (running < 3 && waiting.length) {
+    const { it, me, who } = waiting.shift()
+    running++
+    sendSitePhoto(it.kind, it.file, me, who, it.at)
+      .then((row) => patch(it.id, { state: 'sent', row }))
+      .catch((e) => { patch(it.id, { state: 'fail', error: e?.message || String(e) }); navigator.vibrate?.([80, 60, 80]) })
+      .finally(() => { running--; pump() })
+  }
+}
+// 갤러리 저장은 사진을 통째로 메모리에 올리므로 한 장씩
+let gallery = Promise.resolve()
+
 export default function SitePhotos({ me, profiles }) {
-  const [queue, setQueue] = useState([]) // 이번에 찍은 것: {id, kind, file, at, src, state:'up'|'fail'|'sent', error, gallery, row}
+  const [, redraw] = useState(0)
+  useEffect(() => { const f = () => redraw((x) => x + 1); subs.add(f); return () => { subs.delete(f) } }, [])
   const [rows, reload, ready] = useMyPhotos(me, true)
   const [open, setOpen] = useState(false)
   const [own, setOwn] = useState(false) // 개별 저장(내 PC로) 켜짐?
   useEffect(() => { photoOwn().then(setOwn) }, [])
-  const input = useRef(null)
-  const kindRef = useRef('load')
+  const [cam, setCam] = useState(null) // 찍는 중인 종류
   const who = profiles?.[me.id]?.name || ''
-  const patch = (id, f) => setQueue((q) => q.map((x) => (x.id === id ? { ...x, ...f } : x)))
-  const send = async (it) => {
-    patch(it.id, { state: 'up', error: '' })
-    try {
-      const row = await sendSitePhoto(it.kind, it.file, me, who, it.at)
-      patch(it.id, { state: 'sent', row })
-      reload()
-    } catch (e) {
-      patch(it.id, { state: 'fail', error: e?.message || String(e) })
-      navigator.vibrate?.([80, 60, 80])
-    }
-  }
-  const shot = async (file) => {
-    if (!file) return
-    const kind = kindRef.current, at = new Date()
-    const it = { id: ++seq, kind, file, at, src: URL.createObjectURL(file), state: 'up', gallery: null }
-    setQueue((q) => [it, ...q])
+  const sentCount = queue.filter((x) => x.state === 'sent').length
+  useEffect(() => { if (sentCount) reload() }, [sentCount, reload])
+  const send = (it) => { patch(it.id, { state: 'up', error: '' }); waiting.push({ it, me, who }); pump() }
+  // 찍은 묶음을 한 번에: 갤러리 저장 + 서버로 보내기
+  const saveAll = (kind, shots) => {
+    if (!shots.length) return
+    const items = shots.map((x) => ({ id: ++seq, kind, file: x.file, at: x.at, src: x.src, state: 'up', gallery: null }))
+    setQueue([...items.slice().reverse(), ...queue])
     setOpen(true)
-    saveToGallery(file, PHOTO_KINDS[kind].album, photoName(kind, who, at)).then((g) => patch(it.id, { gallery: g }))
-    send(it)
+    items.forEach((it) => {
+      gallery = gallery.then(() => saveToGallery(it.file, PHOTO_KINDS[kind].album, photoName(kind, who, it.at)))
+        .catch((e) => ({ ok: false, error: e?.message || String(e) })).then((g) => patch(it.id, { gallery: g }))
+      send(it)
+    })
   }
-  useEffect(() => () => queue.forEach((x) => URL.revokeObjectURL(x.src)), []) // eslint-disable-line
-  const take = (k) => { kindRef.current = k; input.current?.click() }
   const fails = queue.filter((x) => x.state === 'fail')
   const rowOf = (it) => (it.row && rows.find((r) => r.id === it.row.id)) || it.row
   // 서버에 있는 오늘 사진 중 이번 실행에서 찍지 않은 것도 상태를 보여 준다
@@ -53,17 +68,17 @@ export default function SitePhotos({ me, profiles }) {
   }
   return (
     <div className="sitephotos">
-      <input ref={input} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { shot(e.target.files?.[0]); e.target.value = '' }} />
+      {cam && <SiteCam title={PHOTO_KINDS[cam].label} onSave={(shots) => saveAll(cam, shots)} onClose={() => setCam(null)} />}
       <div className="sp-btns">
         {Object.entries(PHOTO_KINDS).map(([k, v]) => (
-          <button key={k} className={`sp-btn ${k}`} disabled={ready === false} onClick={() => take(k)}><CameraIcon />{v.label}</button>
+          <button key={k} className={`sp-btn ${k}`} disabled={ready === false} onClick={() => setCam(k)}><CameraIcon />{v.label}</button>
         ))}
       </div>
       {ready !== false && <p className="sp-note">{own ? '개별 저장: 내 PC 큐엠톡으로 들어가요' : '찍은 사진은 회사 PC 폴더로 들어가요'}</p>}
       {ready === false && <p className="sp-note bad">서버 준비(SQL 실행)가 끝나면 쓸 수 있어요.</p>}
       {fails.length > 0 && (
         <div className="sp-alert" role="alert">
-          <b>사진 {fails.length}장을 못 보냈어요.</b> 갤러리에는 저장돼 있어요.
+          <b>사진 {fails.length}장을 못 보냈어요.</b>{fails.every((x) => x.gallery?.ok) && ' 갤러리에는 저장돼 있어요.'}
           <button onClick={() => fails.forEach(send)}>다시 보내기</button>
         </div>
       )}
