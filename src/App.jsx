@@ -950,6 +950,7 @@ function Workspace({ me }) {
         onPopout={desktop?.popout}
         duties={duties} onDuty={() => setDialog({ type: 'duty' })}
         tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })}
+        cats={cats} onLeave={() => setDialog({ type: 'event', date: today(), draft: { kind: '월차' } })}
       />
       <div className="scrim" onClick={() => setMenuOpen(false)} />
       <main>

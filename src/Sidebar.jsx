@@ -15,12 +15,14 @@ import { useEffect, useRef, useState } from 'react'
 import mark from './qm-mark-white.png'
 import { useRoomPrefs, toggleRoomPref } from './roomprefs.js'
 import { dutyOn } from './duty.js'
+import { useAbsent } from './attendance.js'
 
-export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, isAdmin, onAdmin, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev, duties, onDuty, onEditTask, onOrder, lastFrom = {}, myOrders = 0, bizReady = false, tl, onLog }) {
+export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, isAdmin, onAdmin, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev, duties, onDuty, onEditTask, onOrder, lastFrom = {}, myOrders = 0, bizReady = false, tl, onLog, cats, onLeave }) {
   const T = today()
   // 남은 시간 표시가 계속 줄어들도록 30초마다 다시 그린다
   const [now, setNow] = useState(Date.now())
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(i) }, [])
+  const absent = useAbsent(events, cats, profiles)
   const [menu, setMenu] = useState(null) // {id, x, y} 접속 중 사람 오른쪽 클릭 메뉴
   useEffect(() => {
     if (!menu) return
@@ -272,6 +274,18 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
         <h2><FoldH k="given" n={given.length}>내가 지시한 업무</FoldH></h2>
         {!folds.has('given') && given.map((t) => <Task key={t.id} t={t} gave who={t._team ? `${parseTask(t).team} 팀 ${t._team}명 · 아무도 안 맡음` : `담당 ${profiles[t.assignee]?.name ?? ''}`} />)}
       </>}
+
+      <h2><FoldH k="absent">출근 안 함 {absent.now.length}명</FoldH> <button onClick={onLeave} aria-label="월차·반차 등록" title="월차·반차, 야간 후 출근 등록">+</button></h2>
+      {!folds.has('absent') && (absent.now.length + absent.later.length > 0 ? <div className="online compact absent">
+        {[...absent.now, ...absent.later].map((x) => (
+          <button key={x.id} className={`ochip ${x.id === me.id ? 'me' : ''} ${absent.later.includes(x) ? 'later' : ''}`}
+            onClick={(e) => { e.stopPropagation(); setMenu({ id: x.id, x: e.clientX, y: e.clientY }) }}
+            onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenu({ id: x.id, x: e.clientX, y: e.clientY }) }}
+            title={`${x.p.name} · ${x.label}${absent.later.includes(x) ? ' (오후 1시부터)' : ''}`}>
+            <i className="odot" style={{ background: deptOf(x.p)?.color || '#888' }} /><span className="nm">{x.p.name}</span><small>{x.label}</small>
+          </button>
+        ))}
+      </div> : <p className="empty">오늘 등록된 사람이 없어요</p>)}
 
       <h2><FoldH k="online">접속 중 {onlineList.length}명</FoldH></h2>
       {!folds.has('online') && <div className="online compact">

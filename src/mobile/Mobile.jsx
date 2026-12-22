@@ -13,6 +13,7 @@ import { Thumb, FullPhoto } from '../Photo.jsx'
 import { LinkCard, VideoMsg, firstUrl } from '../LinkPreview.jsx'
 import { swipeHandlers } from '../Media.jsx'
 import { TodayBoard } from '../Today.jsx'
+import { useAbsent } from '../attendance.js'
 import { teamOf } from '../Dialogs.jsx'
 import { DevTag } from '../Sidebar.jsx'
 import { parseTask, urgency, dueLabel } from '../taskmeta.js'
@@ -1095,7 +1096,8 @@ function Tasks({ me, tasks, profiles, actions, setDialog, biz, onOrders, tl, isA
   )
 }
 
-function More({ me, profiles, rooms, isAdmin, isManager, update, theme, toggleTheme, online, onlineDev, setDialog, onDm, duties, setTab }) {
+function More({ me, profiles, rooms, isAdmin, isManager, update, theme, toggleTheme, online, onlineDev, setDialog, onDm, duties, setTab, events, cats }) {
+  const absent = useAbsent(events, cats, profiles)
   const lang = useLang()
   const [ver, setVer] = useState('')
   const [navApp, setNavApp] = useState(navAppName)
@@ -1155,6 +1157,14 @@ function More({ me, profiles, rooms, isAdmin, isManager, update, theme, toggleTh
           <div><b>{my?.name ?? ''}{isAdmin && <AdminTag />}</b><small>{deptOf(my)?.name ?? ''} · 눌러서 사진 바꾸기</small></div>
           <img src={mark} alt="QM" />
         </button>
+        <h2 className="gh">출근 안 함 {absent.now.length}명<button onClick={() => setDialog({ type: 'event', date: today(), draft: { kind: '월차' } })}>+ 월차·반차 등록</button></h2>
+        {absent.now.length + absent.later.length > 0 ? <div className="onl absent">
+          {[...absent.now, ...absent.later].map((x) => (
+            <button key={x.id} className={absent.later.includes(x) ? 'later' : ''} onClick={() => x.id !== me.id && setWho(x.p)} aria-label={`${x.p.name} ${x.label}`}>
+              <Avatar p={x.p} /><span>{x.p.name}</span><small>{x.label}</small>
+            </button>
+          ))}
+        </div> : <p className="empty">오늘 등록된 사람이 없어요</p>}
         {people.length > 0 && <>
           <h2 className="gh">접속 중 {people.length}명</h2>
           <div className="onl">
