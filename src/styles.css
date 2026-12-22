@@ -1199,3 +1199,10 @@ dialog.hwpv,dialog.hwpv *{-webkit-app-region:no-drag}
 .hwpmsg{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:0 24px;font-size:15px;line-height:1.6}
 .hwpmsg p{margin:0}
 @media (max-width:480px){.hwpbar{gap:6px;padding-left:10px}.hwpbar button,.hwpbar a{padding:0 9px}.hwpz button:nth-child(2){display:none}}
+
+/* 출근 안 함 목록 */
+.online.compact.absent{grid-template-columns:repeat(2,minmax(0,1fr))}
+.absent .ochip small{margin-left:auto;font-size:10.5px;color:#e5534b;white-space:nowrap}
+.absent .ochip .nm{flex:none}
+.absent .ochip small{overflow:hidden;text-overflow:ellipsis}
+.absent .later{opacity:.55}

@@ -508,3 +508,5 @@ html.kb-open .mob{--sb:0px}
 .vid.m{margin:0;max-width:240px}
 .vid.m video{max-height:320px}
 .bc:has(>.vid:only-child){padding:0;background:none!important;border:0!important;box-shadow:none!important}
+
+.onl.absent small{font-size:10.5px;color:#e5534b;text-align:center;line-height:1.25}

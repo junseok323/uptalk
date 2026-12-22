@@ -6,11 +6,12 @@ import { useEffect, useRef } from 'react'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { isAndroid, notify, askNotifyPermission, CHAT_CHANNEL, NOTIFY_SOUND } from './platform.js'
 import { SOLO } from './util.js'
+import { kindOf } from './attendance.js'
 
 const at = (d, t) => { const [y, m, dd] = d.split('-').map(Number); const [h, mi] = (t || '00:00').split(':').map(Number); return new Date(y, m - 1, dd, h, mi) }
 
 export function reminders(e) {
-  if (!e?.date) return []
+  if (!e?.date || kindOf(e.title)) return [] // 월차·반차 등록은 알리지 않는다
   if (e.time) {
     const s = at(e.date, e.time)
     return [

@@ -5,6 +5,7 @@ import { getLocation } from './media.js'
 import { GuardSheet } from './person.jsx'
 import { IcGauge, IcNav, IcHome, IcOffice, IcMates } from './icons.jsx'
 import { today, ds, addDays } from '../util.js'
+import { kindOf, plainMemo } from '../attendance.js'
 import { supabase } from '../supabase.js'
 import { isPerson } from '../config.js'
 import { MeasButton } from '../Meas.jsx'
@@ -114,9 +115,9 @@ export function QuickBar({ me }) {
 function upcoming(events) {
   const a = today(), b = ds(addDays(new Date(), 7))
   const seen = new Set()
-  return (events || []).filter((e) => (e.end_date || e.date) >= a && e.date <= b)
+  return (events || []).filter((e) => (e.end_date || e.date) >= a && e.date <= b && !kindOf(e.title))
     .sort((x, y) => x.date.localeCompare(y.date))
-    .map((e) => ({ label: e.title, q: (e.memo || '').trim() || e.title, date: e.date }))
+    .map((e) => ({ label: e.title, q: plainMemo(e.memo) || e.title, date: e.date }))
     .filter((x) => !seen.has(x.q) && seen.add(x.q)).slice(0, 6)
 }
 

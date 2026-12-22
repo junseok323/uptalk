@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { VendorSelect } from './Biz.jsx'
 import { Modal } from './Dialogs.jsx'
 import PeoplePicker from './PeoplePicker.jsx'
-import { COLORS, today } from './util.js'
+import { COLORS, today, fmt } from './util.js'
+import { KINDS, LEAVE_COLOR, NIGHT_NEXT, kindOf, kindTitle, nightDays, nightNext, plainMemo, whoOf, withNight } from './attendance.js'
 
 export const PALETTE = ['#ffc000', '#e67e22', '#d93a7a', '#c0392b', '#8a5cf6', '#2f6fed', '#16a3b8', '#0f9d76', '#6ab04c', '#8d8d8d', '#3a3a3a',
   '#f06292', '#a0522d', '#5c6bc0', '#00897b', '#9e9d24', '#7b1fa2', '#ff7043', '#26a69a', '#1e88e5']
@@ -42,6 +43,8 @@ export function draftFromText(text, base = new Date()) {
 export function EventDialog({ me, ev, draft, date, endDate, cats, rooms, roomId, roomName, profiles, onClose, onSave, onNewCat, biz, onVendors }) {
   const base = ev || {}
   const dr = (!ev && draft) || {}
+  const [kind, setKind] = useState(cats ? kindOf(base.title)?.name || dr.kind || '' : '') // 근무 등록 (월차·반차·야간 후 출근)
+  const [next, setNext] = useState(nightNext(base.memo)) // 야간 일정: 마친 날 출근
   const [f, setF] = useState({
     title: base.title || dr.title || '',
     category_id: base.category_id || cats?.[0]?.id || '',
@@ -53,21 +56,37 @@ export function EventDialog({ me, ev, draft, date, endDate, cats, rooms, roomId,
     time: base.time || dr.time || (/야간/.test(cats?.find((c) => c.id === (base.category_id || cats?.[0]?.id))?.name || '') ? '01:00' : '09:00'),
     end_time: base.end_time || (dr.time ? `${String(Math.min(23, +dr.time.slice(0, 2) + 1)).padStart(2, '0')}${dr.time.slice(2)}` : /야간/.test(cats?.find((c) => c.id === (base.category_id || cats?.[0]?.id))?.name || '') ? '04:00' : '18:00'),
     location: base.location || '',
-    memo: base.memo || dr.memo || '',
-    attendees: base.attendees || [],
+    memo: plainMemo(base.memo) || dr.memo || '',
+    attendees: kind ? (ev ? whoOf(base, profiles) : [me.id]) : base.attendees || [],
     vendor_id: base.vendor_id || null
   })
   const [share, setShare] = useState(ev ? '' : roomId || '')
   const [more, setMore] = useState(!!(base.attendees?.length || base.location))
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
 
+  const isNight = !kind && /야간/.test(`${cats?.find((c) => c.id === f.category_id)?.name || ''} ${f.title}`)
+  const [backA, backB] = isNight ? nightDays({ ...f, time: f.allDay ? null : f.time, end_time: f.allDay ? null : f.end_time }) : []
+  const pickKind = (k) => {
+    if (kind === k) { setKind(''); setF({ ...f, attendees: [] }); return }
+    if (!kind) setF({ ...f, attendees: f.attendees.length ? f.attendees : [me.id] })
+    setKind(k)
+  }
+
   const submit = () => {
+    if (kind) {
+      const who = f.attendees.length ? f.attendees : [me.id]
+      onSave({
+        title: kindTitle(kind, who, profiles), date: f.date, time: null, end_time: null, end_date: f.end_date > f.date ? f.end_date : null,
+        memo: f.memo.trim() || null, color: LEAVE_COLOR, category_id: null, location: null, attendees: who, room_id: share || base.room_id || null
+      }, share || null)
+      return
+    }
     if (!f.title.trim()) return false
     const end = f.end_date < f.date ? f.date : f.end_date
     const cat = cats?.find((c) => c.id === f.category_id)
     const out = {
       title: f.title.trim(), date: f.date, time: f.allDay ? null : f.time || null,
-      memo: f.memo.trim() || null, color: cat?.color || f.color
+      memo: (isNight ? withNight(f.memo, next) : f.memo.trim()) || null, color: cat?.color || f.color
     }
     if (cats) Object.assign(out, {
       category_id: cat?.id || null, end_date: end === f.date ? null : end,
@@ -80,8 +99,18 @@ export function EventDialog({ me, ev, draft, date, endDate, cats, rooms, roomId,
 
   return (
     <Modal wide title={ev ? '일정 수정' : '일정 등록'} ok={ev ? '저장' : '등록'} onClose={onClose} onSubmit={submit}>
-      <input id="ev-title" className="f big" required autoFocus value={f.title} onChange={set('title')} placeholder="제목 (예: ○○교 정밀점검)" aria-label="제목" />
-      {cats ? (
+      {cats && (
+        <div>
+          <span className="lbl">근무 등록 <small>(월차·반차는 여기서 고르면 끝나요)</small></span>
+          <div className="chips">
+            {KINDS.map((k) => (
+              <button type="button" key={k.name} className={`chip ${kind === k.name ? 'on' : ''}`} aria-pressed={kind === k.name} onClick={() => pickKind(k.name)}>{k.name}</button>
+            ))}
+          </div>
+        </div>
+      )}
+      {!kind && <input id="ev-title" className="f big" required autoFocus value={f.title} onChange={set('title')} placeholder="제목 (예: ○○교 정밀점검)" aria-label="제목" />}
+      {kind ? null : cats ? (
         <div>
           <span className="lbl">업무 분류</span>
           <div className="chips">
@@ -96,22 +125,30 @@ export function EventDialog({ me, ev, draft, date, endDate, cats, rooms, roomId,
       ) : (
         <label>분류<select id="ev-color" className="f" value={f.color} onChange={set('color')}>{COLORS.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></label>
       )}
-      <label className="inline"><input type="checkbox" checked={f.allDay} onChange={(e) => setF({ ...f, allDay: e.target.checked })} /> 종일</label>
+      {!kind && <label className="inline"><input type="checkbox" checked={f.allDay} onChange={(e) => setF({ ...f, allDay: e.target.checked })} /> 종일</label>}
       <div className="row">
         <label>시작<input id="ev-date" className="f" type="date" required value={f.date} onChange={(e) => setF({ ...f, date: e.target.value, end_date: f.end_date < e.target.value ? e.target.value : f.end_date })} /></label>
-        {!f.allDay && <label>시간<TimePicker id="ev-time" value={f.time} onChange={set('time')} /></label>}
+        {!kind && !f.allDay && <label>시간<TimePicker id="ev-time" value={f.time} onChange={set('time')} /></label>}
       </div>
       {cats && (
         <div className="row">
           <label>종료<input id="ev-end-date" className="f" type="date" min={f.date} value={f.end_date} onChange={set('end_date')} /></label>
-          {!f.allDay && <label>시간<TimePicker id="ev-end-time" value={f.end_time} onChange={set('end_time')} /></label>}
+          {!kind && !f.allDay && <label>시간<TimePicker id="ev-end-time" value={f.end_time} onChange={set('end_time')} /></label>}
         </div>
       )}
-      {biz?.ready && <VendorSelect biz={biz} id="ev-vendor" value={f.vendor_id} onChange={(v) => setF((x) => ({ ...x, vendor_id: v }))} onManage={onVendors} />}
-      {cats && <label>장소<input id="ev-loc" className="f" value={f.location} onChange={set('location')} placeholder="현장 주소, 회의실 등" /></label>}
-      <label>메모<textarea id="ev-memo" className="f" rows={2} value={f.memo} onChange={set('memo')} placeholder="준비물, 장비, 연락처 등" /></label>
-      {cats && (more ? <>
-        <span className="lbl">참석자</span>
+      {isNight && cats && (
+        <div>
+          <span className="lbl">야간 마치고 {fmt(backA)}{backB > backA ? ` ~ ${fmt(backB)}` : ''} 출근 <small>(참석자 모두에게 적용)</small></span>
+          <div className="chips">
+            {NIGHT_NEXT.map((n) => <button type="button" key={n} className={`chip ${next === n ? 'on' : ''}`} aria-pressed={next === n} onClick={() => setNext(next === n ? '' : n)}>{n}</button>)}
+          </div>
+        </div>
+      )}
+      {!kind && biz?.ready && <VendorSelect biz={biz} id="ev-vendor" value={f.vendor_id} onChange={(v) => setF((x) => ({ ...x, vendor_id: v }))} onManage={onVendors} />}
+      {cats && !kind && <label>장소<input id="ev-loc" className="f" value={f.location} onChange={set('location')} placeholder="현장 주소, 회의실 등" /></label>}
+      <label>메모<textarea id="ev-memo" className="f" rows={2} value={f.memo} onChange={set('memo')} placeholder={kind ? '사유, 연락처 등 (안 적어도 돼요)' : '준비물, 장비, 연락처 등'} /></label>
+      {cats && (more || kind ? <>
+        <span className="lbl">{kind ? '누구' : '참석자'}</span>
         <PeoplePicker profiles={profiles} value={f.attendees} onChange={(a) => setF({ ...f, attendees: a })} />
       </> : <button type="button" className="link" style={{ justifySelf: 'start' }} onClick={() => setMore(true)}>+ 참석자 추가</button>)}
       {!ev && (
