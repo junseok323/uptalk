@@ -2,3 +2,8 @@
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on public.profiles, public.rooms, public.events, public.messages, public.tasks to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
+
+-- 알림 서버(push 함수)가 새 메시지를 읽고 받을 사람의 기기 토큰을 찾을 수 있게 (service_role)
+grant usage on schema public to service_role;
+grant select on public.messages, public.rooms, public.profiles, public.room_members to service_role;
+grant select, delete on public.push_tokens to service_role;
