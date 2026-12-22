@@ -1177,3 +1177,25 @@ dialog.failack{border:2px solid #d93025}
 /* 동영상: 첫 화면을 보여주고 누르면 재생 */
 .vid{margin-top:6px;max-width:320px}
 .vid video{display:block;max-width:100%;max-height:360px;border-radius:var(--r);background:#000}
+
+/* 한글 파일 보기 (HwpViewer.jsx) */
+dialog.hwpv{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;border:0;border-radius:0;background:#3a3b3e;color:#eee;overflow:hidden}
+dialog.hwpv[open]{display:flex;flex-direction:column;animation:none}
+dialog.hwpv,dialog.hwpv *{-webkit-app-region:no-drag}
+.hwpbar{display:flex;align-items:center;gap:8px;flex:none;background:#1f2023;font-size:13px;min-height:48px;padding:calc(6px + var(--safe-area-inset-top,env(safe-area-inset-top,0px))) 10px 6px 14px}
+.hwpv.frameless .hwpbar{padding-right:150px}
+.hwpbar b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.hwpn{color:#aaa;white-space:nowrap;font-variant-numeric:tabular-nums}
+.hwpz{display:flex}
+.hwpbar button,.hwpbar a,.hwpmsg button{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 12px;border:1px solid #4a4b50;border-radius:8px;background:#2b2c30;color:#eee;font:inherit;text-decoration:none;white-space:nowrap;cursor:pointer}
+.hwpz button{padding:0 10px;border-radius:0;margin-left:-1px}
+.hwpz button:first-child{border-radius:8px 0 0 8px}
+.hwpz button:last-child{border-radius:0 8px 8px 0}
+.hwpbar .hwpx{background:#ffc000;border-color:#ffc000;color:#1a1a1a;font-weight:700}
+.hwpbox{flex:1;min-height:0;overflow:auto;padding:12px 12px calc(12px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));touch-action:pan-x pan-y;overscroll-behavior:contain}
+.hwpp{position:relative;margin:0 auto 12px;background:#fff;box-shadow:0 1px 6px #0006}
+.hwpp img{display:block;width:100%;height:100%;user-select:none}
+.hwpbad{position:absolute;inset:0;display:grid;place-items:center;margin:0;color:#666}
+.hwpmsg{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:0 24px;font-size:15px;line-height:1.6}
+.hwpmsg p{margin:0}
+@media (max-width:480px){.hwpbar{gap:6px;padding-left:10px}.hwpbar button,.hwpbar a{padding:0 9px}.hwpz button:nth-child(2){display:none}}

@@ -1,5 +1,6 @@
 // 사진·캡처·파일 첨부 칸 (업무 지시 등). 붙여넣기(Ctrl+V)·끌어다 놓기·[첨부]·[화면 캡처](PC)
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { hwpClick } from './hwp.js'
 import { desktop } from './util.js'
 import { CaptureDialog } from './Media.jsx'
 import { ClipIcon } from './Icons.jsx'
@@ -78,7 +79,7 @@ export function TaskFiles({ files }) {
   return (
     <span className="tfiles" onClick={(e) => e.stopPropagation()}>
       {files.map((f) => (
-        <a key={f.url} href={f.url} target="_blank" rel="noreferrer" title={f.name}>
+        <a key={f.url} href={f.url} target="_blank" rel="noreferrer" title={f.name} onClick={hwpClick(f.url, f.name)}>
           {f.type?.startsWith('image/') ? <Thumb url={f.url} alt={f.name} /> : <span className="attf">📎 {f.name}</span>}
         </a>
       ))}

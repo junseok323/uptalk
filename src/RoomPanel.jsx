@@ -1,4 +1,5 @@
 import Avatar from './Avatar.jsx'
+import { hwpClick } from './hwp.js'
 import { deptOf } from './config.js'
 import { useMemo, useState } from 'react'
 import { Lightbox } from './Media.jsx'
@@ -48,7 +49,7 @@ export default function RoomPanel({ online, me, room, title, profiles, members, 
       ) : <p className="empty">이 방에서 주고받은 사진이 아직 없어요.</p>)}
       {tab === 'files' && (media.files.length ? (
         <div className="mlist">{media.files.map((m) => (
-          <a key={m.id} className="frow" href={m.file_url} target="_blank" rel="noreferrer">
+          <a key={m.id} className="frow" href={m.file_url} target="_blank" rel="noreferrer" onClick={hwpClick(m.file_url, m.file_name)}>
             <b>{m.file_name}</b><small>{sizeText(m.file_size)} · {profiles[m.user_id]?.name} · {day(m.created_at)}</small>
           </a>))}</div>
       ) : <p className="empty">이 방에서 주고받은 파일이 아직 없어요.</p>)}
