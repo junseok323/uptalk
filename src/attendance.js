@@ -6,16 +6,14 @@ import { useEffect, useState } from 'react'
 import { ds, pd, addDays } from './util.js'
 import { deptOf, isPerson } from './config.js'
 
-export const PM_START = 13 // 이 시각부터 오후 근무로 본다 (오전반차인 사람이 목록에서 빠지는 시각)
-
-// am / pm = 그 시간대에 출근하지 않음
+// off = 그날 출근하지 않는 시간 [부터, 까지] (시). time = 캘린더에 자동으로 넣는 시간
 export const KINDS = [
-  { name: '월차', am: true, pm: true },
-  { name: '오전반차', am: true, pm: false },
-  { name: '오후반차', am: false, pm: true },
-  { name: '야간 후 오전출근', am: false, pm: false },
-  { name: '야간 후 오후출근', am: true, pm: false },
-  { name: '야간 후 휴무', am: true, pm: true }
+  { name: '월차', off: [0, 24] },
+  { name: '오전반차', off: [0, 14], time: ['09:00', '14:00'] },
+  { name: '오후반차', off: [13, 24], time: ['13:00', '18:00'] },
+  { name: '야간 후 오전출근', off: null },
+  { name: '야간 후 오후출근', off: [0, 13] },
+  { name: '야간 후 휴무', off: [0, 24] }
 ]
 // 목록에 보이는 짧은 이름: 오전출근 / 오후출근 / 야간휴무
 const short = (name) => name.replace('야간 후 휴무', '야간휴무').replace('야간 후 ', '')
@@ -53,32 +51,40 @@ export function whoOf(e, profiles) {
   return named.length ? named : e.created_by ? [e.created_by] : []
 }
 
-// 손으로 적은 휴가 일정이 오전·오후 중 언제 쉬는 것인지
-function freeLeave(e, text) {
-  const label = /오전\s*반/.test(text) ? '오전반차' : /오후\s*반/.test(text) ? '오후반차' : text.match(/반차|병가|경조|월차|연차/)?.[0] || '휴가'
-  if (label === '오전반차') return { label, am: true, pm: false }
-  if (label === '오후반차') return { label, am: false, pm: true }
-  if (e.time && lastDay(e) === e.date) {
-    if (e.time >= '12:00') return { label, am: false, pm: true }
-    if (e.end_time && e.end_time <= '14:00') return { label, am: true, pm: false }
-  }
-  return { label, am: true, pm: true }
+// 일정에 적힌 시간 -> 쉬는 시간. 9시 이전·18시 이후는 근무 시간이 아니라서 하루의 처음·끝까지로 본다
+const hour = (t) => +t.slice(0, 2) + +t.slice(3, 5) / 60
+function timedOff(e) {
+  if (!e.time) return null
+  const a = hour(e.time), b = e.end_time ? hour(e.end_time) : 24
+  return b > a ? [a <= 9 ? 0 : a, b >= 18 ? 24 : b] : null
 }
+const whole = (off) => off[0] === 0 && off[1] === 24
 
-// 일정 하나가 휴가·근무 등록이면 { label, am, pm }, 아니면 null
-export function leaveOf(e, cats) {
+// 시간 없이(종일로) 등록된 반차에 자동 시간을 채운다
+export function fillTime(e) {
   const k = kindOf(e.title)
-  if (k) return { label: short(k.name), am: k.am, pm: k.pm }
-  const text = `${cats?.find((c) => c.id === e.category_id)?.name || ''} ${e.title || ''}`
-  return LEAVE.test(text) ? freeLeave(e, text) : null
+  return k?.time && !e.time ? { ...e, time: k.time[0], end_time: k.time[1] } : e
 }
 
-// 그날의 근무 등록: Map(직원 id -> { am, pm, labels })
+// 일정 하나가 휴가·근무 등록이면 { label, off }, 아니면 null
+export function leaveOf(e, cats) {
+  const text = `${cats?.find((c) => c.id === e.category_id)?.name || ''} ${e.title || ''}`
+  const k = kindOf(e.title) || (/오전\s*반/.test(text) ? KINDS[1] : /오후\s*반/.test(text) ? KINDS[2] : null)
+  if (k) {
+    // 반차는 적힌 시간대로. 예전에 기본 시간(9시~18시) 그대로 등록한 것은 반차 시간으로 본다
+    const t = k.time && timedOff(e)
+    return { label: short(k.name), off: t && !whole(t) ? t : k.off }
+  }
+  if (!LEAVE.test(text)) return null
+  return { label: text.match(/반차|병가|경조|월차|연차/)?.[0] || '휴가', off: (lastDay(e) === e.date && timedOff(e)) || [0, 24] }
+}
+
+// 그날의 근무 등록: Map(직원 id -> { offs, labels })
 export function attendanceOn(events, cats, profiles, date) {
   const out = new Map(), night = new Map()
   const put = (map, u, x) => {
-    const v = map.get(u) || { am: false, pm: false, labels: [] }
-    map.set(u, { am: v.am || x.am, pm: v.pm || x.pm, labels: v.labels.includes(x.label) ? v.labels : [...v.labels, x.label] })
+    const v = map.get(u) || { offs: [], labels: [] }
+    map.set(u, { offs: x.off ? [...v.offs, x.off] : v.offs, labels: v.labels.includes(x.label) ? v.labels : [...v.labels, x.label] })
   }
   for (const e of events || []) {
     if (e.gcal) continue
@@ -86,7 +92,8 @@ export function attendanceOn(events, cats, profiles, date) {
     if (next) {
       const [a, b] = nightDays(e)
       if (a <= date && date <= b) {
-        const x = { label: short(`야간 후 ${next.replace(' ', '')}`), am: next !== '오전 출근', pm: next === '휴무' }
+        const k = KINDS.find((x) => x.name === `야간 후 ${next.replace(' ', '')}`)
+        const x = { label: short(k.name), off: k.off }
         for (const u of whoOf(e, profiles)) put(night, u, x)
       }
     }
@@ -99,22 +106,23 @@ export function attendanceOn(events, cats, profiles, date) {
   return out
 }
 
-// 지금 출근 안 한 사람(now)과 오늘 오후부터 빠지는 사람(later)
+// 지금 출근 안 한 사람(now)과 오늘 이따가 빠지는 사람(later, from = 몇 시부터)
 export function absentAt(events, cats, profiles, when = new Date()) {
-  const pm = when.getHours() >= PM_START
+  const t = when.getHours() + when.getMinutes() / 60
   const now = [], later = []
   for (const [id, v] of attendanceOn(events, cats, profiles, ds(when))) {
     const p = profiles?.[id]
     if (!isPerson(p) || !deptOf(p)) continue
     const x = { id, p, label: v.labels.join(', ') }
-    if (pm ? v.pm : v.am) now.push(x)
-    else if (!pm && v.pm) later.push(x)
+    const next = v.offs.filter(([a]) => a > t).sort((a, b) => a[0] - b[0])[0]
+    if (v.offs.some(([a, b]) => a <= t && t < b)) now.push(x)
+    else if (next) later.push({ ...x, from: next[0] })
   }
   const by = (a, b) => a.p.name.localeCompare(b.p.name, 'ko')
   return { now: now.sort(by), later: later.sort(by) }
 }
 
-// 시간이 지나면(오후 1시, 자정) 목록이 저절로 바뀌도록 30초마다 다시 계산한다
+// 시간이 지나면(반차 시작·끝, 자정) 목록이 저절로 바뀌도록 30초마다 다시 계산한다
 export function useAbsent(events, cats, profiles) {
   const [when, setWhen] = useState(() => new Date())
   useEffect(() => { const i = setInterval(() => setWhen(new Date()), 30000); return () => clearInterval(i) }, [])
