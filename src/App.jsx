@@ -12,7 +12,7 @@ import MiniCal from './MiniCal.jsx'
 import { teamOf, TaskDialog, OrderDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog } from './Dialogs.jsx'
 import UpdateBar from './UpdateBar.jsx'
 import Mobile, { useMobile } from './mobile/Mobile.jsx'
-import { notify, onScreen, isAndroid, isIOS, clearRoomNotify, clearViewNotify, onNotifyAction, registerPush } from './platform.js'
+import { notify, onScreen, isAndroid, isIOS, clearRoomNotify, clearReadNotify, clearKeyNotify, clearViewNotify, onNotifyAction, registerPush } from './platform.js'
 import TopBar, { WindowButton } from './TopBar.jsx'
 import WhatsNew from './WhatsNew.jsx'
 import { useCamOpen } from './mobile/sitecam.jsx'
@@ -186,9 +186,17 @@ function Workspace({ me }) {
     }
   }, [me.id])
   const loadUnread = useCallback(async () => {
-    const { data } = await supabase.rpc('unread_counts')
-    if (data) setUnread(Object.fromEntries(data.map((x) => [x.room_id, Number(x.n)])))
-  }, [])
+    const [{ data }, mine] = await Promise.all([
+      supabase.rpc('unread_counts'),
+      desktop?.clearNotify ? supabase.from('room_members').select('room_id,last_read_at').eq('user_id', me.id) : null
+    ])
+    // PC: 휴대폰 등 다른 기기에서 이미 읽은 메시지의 알림은 Windows 알림 센터에서 지운다
+    if (mine?.data) clearReadNotify(Object.fromEntries(mine.data.map((x) => [x.room_id, x.last_read_at])))
+    if (!data) return null
+    const now = Object.fromEntries(data.map((x) => [x.room_id, Number(x.n)]))
+    setUnread(now)
+    return now
+  }, [me.id])
   const loadEvents = useCallback(async () => {
     const { data, error } = await supabase.from('events').select('*').order('date').order('time')
     fail(error)
@@ -260,6 +268,7 @@ function Workspace({ me }) {
     // 그래서 이 방에서 받은 가장 늦은 메시지 시각보다 뒤로 저장한다
     let at = Date.now()
     for (const x of live.current.msgs?.[rid] || []) { const t = Date.parse(x.created_at); if (t >= at) at = t + 1 }
+    clearReadNotify({ [rid]: at })
     await supabase.from('room_members').update({ last_read_at: new Date(at).toISOString() })
       .eq('room_id', rid).eq('user_id', me.id)
   }, [me.id])
@@ -295,7 +304,7 @@ function Workspace({ me }) {
         notify({
           title: room?.type === 'dm' ? `${p?.name || ''} (1:1)` : room?.type === 'notice' ? `[공지] ${room.name}` : room?.name || '큐엠톡',
           body: `${p?.name || ''}: ` + (mentioned ? '(나를 언급) ' : repliedToMe ? '(답장) ' : '') + what,
-          msgId: m.id, roomId: m.room_id, initial: (p?.name || 'Q')[0], color: d?.color, ink: d?.ink,
+          msgId: m.id, at: m.created_at, roomId: m.room_id, initial: (p?.name || 'Q')[0], color: d?.color, ink: d?.ink,
           sender: p?.name || '', text: (mentioned ? '(나를 언급) ' : repliedToMe ? '(답장) ' : '') + what
         })
       })
@@ -341,7 +350,7 @@ function Workspace({ me }) {
           const who = live.current.profiles[p.new.created_by]?.name || '동료'
           const p2 = live.current.profiles[p.new.created_by], d2 = deptOf(p2)
           const pt = parseTask(p.new)
-          notify({ title: `${who}님이 ${pt.urgent ? '긴급 ' : ''}업무를 지시했어요`, body: pt.title + (pt.dueAt ? ` (${dueLabel(p.new)})` : ''), initial: pt.urgent ? '!' : (who || 'Q')[0], color: pt.urgent ? '#d93025' : d2?.color, ink: pt.urgent ? '#fff' : d2?.ink, view: 'tasks' })
+          notify({ title: `${who}님이 ${pt.urgent ? '긴급 ' : ''}업무를 지시했어요`, body: pt.title + (pt.dueAt ? ` (${dueLabel(p.new)})` : ''), initial: pt.urgent ? '!' : (who || 'Q')[0], color: pt.urgent ? '#d93025' : d2?.color, ink: pt.urgent ? '#fff' : d2?.ink, view: 'tasks', key: `ask:${p.new.id}` })
         }
         // 업무 상태 변화 알림: 수락·완료(지시한 사람에게), 보완 요청(담당자에게)
         if (p.eventType === 'UPDATE') {
@@ -355,10 +364,10 @@ function Workspace({ me }) {
             if (!old.done && p.new.done) notify({ title: `${name(p.new.assignee)}님이 업무를 끝냈어요`, body: `${b.title} · 확인해 주세요`, initial: '✓', view: 'tasks' })
           }
           if (p.new.assignee === me.id && old.assignee !== me.id && p.new.created_by !== me.id) {
-            notify({ title: `${name(p.new.created_by)}님이 업무를 다시 지시했어요`, body: b.title, initial: '!', view: 'tasks' })
+            notify({ title: `${name(p.new.created_by)}님이 업무를 다시 지시했어요`, body: b.title, initial: '!', view: 'tasks', key: `ask:${p.new.id}` })
           }
           if (p.new.assignee === me.id && p.new.created_by !== me.id && !a.rework && b.rework) {
-            notify({ title: `${name(p.new.created_by)}님이 보완을 요청했어요`, body: b.title, initial: '!', color: '#d93025', ink: '#fff', view: 'tasks' })
+            notify({ title: `${name(p.new.created_by)}님이 보완을 요청했어요`, body: b.title, initial: '!', color: '#d93025', ink: '#fff', view: 'tasks', key: `task:${p.new.id}` })
           }
         }
       })
@@ -472,27 +481,51 @@ function Workspace({ me }) {
   useEffect(() => { desktop?.jumpList?.(jumpRooms.map(({ id, title, unread }) => ({ id, title, unread }))) }, [jumpKey]) // eslint-disable-line react-hooks/exhaustive-deps
   // 따로 띄운 방 창은 작업표시줄 미리보기에 방 이름이 보이게
   useEffect(() => { if (SOLO) { const r = rooms.find((x) => x.id === SOLO); if (r) document.title = roomName(r) } }, [rooms, roomName])
-  useEffect(() => { if (view === 'tasks' || view === 'cal') clearViewNotify(view) }, [view])
+  useEffect(() => {
+    if (view !== 'tasks' && view !== 'cal') return
+    clearViewNotify(view)
+    if (!desktop) return
+    const h = () => clearViewNotify(view) // PC: 그 화면을 켜 둔 채 창으로 돌아왔을 때도
+    window.addEventListener('focus', h)
+    return () => window.removeEventListener('focus', h)
+  }, [view])
+  // 휴대폰에서 수락·거절했거나 끝낸 업무의 알림은 PC 알림 센터에서도 지운다
+  useEffect(() => {
+    if (!desktop?.clearNotify) return
+    clearKeyNotify(tasks.flatMap((t) => {
+      const p = parseTask(t)
+      if (t.done || p.failed || p.status === 'rejected') return [`ask:${t.id}`, `task:${t.id}`]
+      return p.status === 'wait' ? [] : [`ask:${t.id}`]
+    }))
+  }, [tasks])
 
   // 공지·1:1 메시지를 10분 넘게 안 읽고 있으면 한 번 더 알린다 (방마다 한 번)
   const unreadSince = useRef({})
   const liveUnread = useRef({})
   liveUnread.current = { unread, rooms }
   useEffect(() => {
-    const i = setInterval(() => {
-      const { unread, rooms } = liveUnread.current, seen = unreadSince.current, now = Date.now()
+    const late = (s) => s && !s.done && Date.now() - s.at > 10 * 60000
+    const i = setInterval(async () => {
+      let { unread, rooms } = liveUnread.current
+      const seen = unreadSince.current
+      // 알리기 직전에 서버에 다시 물어본다: PC 가 절전에서 깨어난 직후에는 휴대폰에서 이미 읽은 것도 안 읽음으로 남아 있다
+      if (rooms.some((r) => unread[r.id] && late(seen[r.id]))) {
+        unread = await loadUnread().catch(() => null)
+        if (!unread) return // 아직 연결이 안 됐으면 다음 차례에
+      }
+      const now = Date.now()
       for (const r of rooms) {
         const n = unread[r.id] || 0
         if (!n || !['notice', 'dm'].includes(r.type)) { delete seen[r.id]; continue }
         const s = (seen[r.id] ||= { at: now, done: false })
-        if (!s.done && now - s.at > 10 * 60000) {
+        if (late(s)) {
           s.done = true
           notify({ title: `안 읽은 ${r.type === 'notice' ? '공지' : '메시지'} ${n}개가 있어요`, body: `${roomName(r)} · 눌러서 확인해 주세요`, roomId: r.id, initial: '!' })
         }
       }
     }, 60000)
     return () => clearInterval(i)
-  }, [])
+  }, [loadUnread])
 
   // ---------- 쓰기 ----------
   // 예약 메시지: 시간이 되면 보낸다 (따로 띄운 창은 빼고 메인 창에서만)

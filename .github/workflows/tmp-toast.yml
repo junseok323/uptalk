@@ -1,0 +1,17 @@
+name: tmp toast check
+on:
+  push:
+    branches: [claude/project-thread-wlp1xp]
+permissions:
+  contents: read
+jobs:
+  t:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          npm i --no-save --ignore-scripts electron@45.7.0 --prefix "$RUNNER_TEMP/e" >/dev/null 2>&1; node "$RUNNER_TEMP/e/node_modules/electron/install.js"
+          E="$RUNNER_TEMP/e/node_modules/electron/dist/electron.exe"
+          "$E" .tmp-toast/main.cjs one 2>&1 | cat; "$E" .tmp-toast/main.cjs two 2>&1 | cat
