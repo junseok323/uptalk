@@ -9,6 +9,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 | 3 | `supabase/migrations/003_messages.sql` | 답장, 수정, 파일·사진, 이모지 반응 |
 | 6 | `supabase/migrations/006_gcal.sql` | 구글 캘린더 연결 (iCal 비공개 주소를 DB 가 받아 옴, http 확장) |
 | 9 | `supabase/migrations/009_duty.sql` | 당번 (커피·재활용 등 순번 명단과 알림 시각) |
+| 23 | `supabase/migrations/023_points.sql` | 활용 포인트 (고마워요, 당번 완료, 월별 순위, 포상 설정) |
 | 7 | `supabase/migrations/007_admin.sql` | 관리자(`admins`), 가입자 관리 함수 `admin_*` |
 
 ## 로그인
@@ -69,3 +70,11 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 - 명단·순서를 바꾸거나 "오늘 당번"을 누르면 시작점을 오늘로 다시 잡는다.
 - 직원은 읽기만, 쓰기는 `is_manager()` (경영지원부, 007 이후 관리자 포함).
 - 알림: 당번인 사람 기기에서만. 휴대폰은 2주치를 예약 알림으로, PC 는 켜져 있는 동안.
+
+## 활용 포인트 (023)
+- `rpc('points_rank', { p_month })`: 그달 전체 순위와 항목별 점수. 직원 모두 본다. 점수 규칙은 `_points_calc` (화면 문구는 `src/Points.jsx` `RULES`).
+- `kudos(from_user, to_user, reason)`: 고마워요. 한 주(월~일) 3번까지는 서버 트리거가 막는다.
+- `duty_done(duty_id, day, user_id)`: 당번 완료. 당번마다 하루 한 명, 오늘 날짜만.
+- `points_months`: 매달 1일 오전 9시 15분에 지난달 점수를 굳혀 둔 표. 굳은 달은 `points_rank` 가 이 표에서 읽는다.
+- `app_settings` 의 `points_season` = `{"start":"2027-01-01","months":3,"prizes":[50000,30000],"exclude":["<순위에서 빼는 사람 id>"]}`. 기간·상금을 바꾸려면 이 값만 고친다.
+- 실패 포인트(018)와 섞지 않는다.

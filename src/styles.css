@@ -1214,3 +1214,28 @@ dialog.hwpv,dialog.hwpv *{-webkit-app-region:no-drag}
 .weekly .rlist small{color:var(--muted,#8a8d93)}
 .weekly .wsub.bad{color:#e5534b}
 .weekly .wlate li b small{font-weight:400;color:var(--muted,#8a8d93);margin-left:6px}
+
+/* 활용 포인트 */
+.tbook .seg .wkbtn+.wkbtn{margin-left:6px}
+.points .ptprize{margin:0 0 10px;padding:12px 14px;border-radius:var(--r2);background:var(--accs);display:grid;gap:2px}
+.points .ptprize b{font-size:17px}.points .ptprize span{font-size:12.5px}
+.points .ptmon{margin-bottom:10px;padding:0}
+.points .ptme{margin:0 0 6px;display:grid;gap:2px}
+.points .ptme b{font-size:20px}.points .ptme span{font-size:12.5px;color:var(--mute)}
+.points h4{margin-top:14px}.points h4 small{font-weight:400;color:var(--mute);margin-left:6px}
+.points .ptrank{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--r2);max-height:340px;overflow:auto}
+.points .ptrank li+li{border-top:1px solid var(--line)}
+.points .ptrank li.ptmine{background:var(--accs)}
+.points .ptrank button{display:flex;align-items:center;gap:10px;width:100%;padding:7px 12px;text-align:left}
+.points .ptrank em{font-style:normal;font-weight:700;width:22px;flex:none;text-align:center;font-variant-numeric:tabular-nums}
+.points .ptrank .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.points .ptrank small{color:var(--acc-ink);font-weight:600}
+.points .ptrank b{font-variant-numeric:tabular-nums;min-width:44px;text-align:right}
+.points .ptrank p{margin:0;padding:0 12px 9px 44px;font-size:12.5px;color:var(--mute)}
+.ptduty{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
+.ptduty span{flex:1}
+.points .ptsend{display:grid;grid-template-columns:minmax(130px,1fr) 2fr auto;gap:8px}
+.points .ptthanks{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px;font-size:13px;max-height:160px;overflow:auto}
+.points .ptrules{list-style:none;margin:0;padding:0;display:grid;gap:5px;font-size:13px}
+.points .ptrules li{display:grid;grid-template-columns:62px 1fr;gap:8px}
+@media (max-width:560px){.points .ptsend{grid-template-columns:1fr}}

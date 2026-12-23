@@ -548,3 +548,7 @@ html.kb-open .mob{--sb:0px}
 .sp-pin p{margin:0;font-size:14px;color:var(--mute)}
 .sp-pin p.bad{color:#e5534b}
 .sp-pin .sp-close{min-height:46px;font-size:15px}
+/* 업무 탭: 포인트·주간 리포트는 칸 아래 둘째 줄에 */
+.mob .tbook .seg{flex-wrap:wrap}
+.mob .tbook .seg button{flex:1 0 auto;white-space:nowrap;padding-left:6px;padding-right:6px}
+.mob .tbook .seg .wkbtn{flex:1 0 45%;margin:6px 0 0}
