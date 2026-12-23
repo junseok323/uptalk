@@ -11,11 +11,11 @@ import { deptOf, isPerson } from './config.js'
 import { SOLO, ds, pd, addDays, today } from './util.js'
 
 const RULES = [
-  ['task', '업무', '지시받은 업무를 기한 안에 완료: 3점 (한 달 최대 30점, 10건이 넘으면 지킨 비율로)'],
-  ['photo', '사진', '재하시험·계측기기 사진 올리기: 종류마다 하루 한 번 2점'],
-  ['notice', '공지', '공지를 올라온 날 바로 [읽음]: 1점'],
-  ['duty', '당번', '당번인 날 [당번 완료]: 1점'],
-  ['kudos', '고마워요', '동료에게 고마워요 받기: 2점 (보내기는 일주일에 3번까지)']
+  ['task', '업무', '건당 3점', '지시받은 업무를 기한 안에 끝내고 [완료]를 누르세요.', '한 달 최대 30점이에요. 업무가 10건을 넘으면 기한을 지킨 비율로 계산해요. 내가 만든 내 할 일은 점수가 없어요.'],
+  ['photo', '사진', '하루 2점씩', '휴대폰 업무 화면의 [재하시험 사진]이나 [계측기기 사진]으로 찍어 올리세요.', '두 종류를 다 올리면 하루 4점이에요. 같은 종류는 여러 장 올려도 하루 한 번만 세요.'],
+  ['notice', '공지', '1점', '공지가 올라온 날 바로 [읽음]을 누르세요.', '다음 날 누르면 점수가 없어요.'],
+  ['duty', '당번', '1점', '당번인 날 치운 다음 [당번 완료]를 누르세요.', '이 화면이나 당번 화면에 버튼이 보여요. 그날 안에 눌러야 해요.'],
+  ['kudos', '고마워요', '2점', '동료에게 [고마워요]를 받으면 점수가 올라요.', '보내는 사람은 점수가 없고, 일주일에 3번까지 보낼 수 있어요.']
 ]
 const KUDOS_WEEK = 3
 const won = (n) => (n % 10000 ? `${n.toLocaleString()}원` : `${n / 10000}만원`)
@@ -74,6 +74,7 @@ export function PointsDialog({ me, profiles, duties, onClose }) {
   const [why, setWhy] = useState('')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const [how, setHow] = useState(false) // 포인트 받는 방법 펼치기
 
   const now = new Date()
   const cur = ds(new Date(now.getFullYear(), now.getMonth(), 1))
@@ -145,6 +146,10 @@ export function PointsDialog({ me, profiles, duties, onClose }) {
             <b>매달 {season.prizes.map((p, i) => `${i + 1}등 ${won(p)}`).join(', ')}</b>
             <span>{mon(pd(season.start))}부터 {season.months}개월 동안 달마다 새로 시작해요.</span>
           </p>
+          <button type="button" className="pthow" aria-expanded={how} onClick={() => setHow(!how)}><b>포인트 받는 방법</b><span>{how ? '접기' : '열어 보기'}</span></button>
+          {how && <ul className="ptrules">{RULES.map(([k, n, pts, text, more]) => (
+            <li key={k}><b>{n}</b><div><p>{text}</p><small>{more}</small></div><em>{pts}</em></li>
+          ))}</ul>}
           <div className="chips ptmon">
             {cur < season.start && <button type="button" className={`chip ${month === cur ? 'on' : ''}`} onClick={() => setMonth(cur)}>{mon(pd(cur))} (연습)</button>}
             {season.list.map((m) => <button type="button" key={m} disabled={m > cur} className={`chip ${month === m ? 'on' : ''}`} onClick={() => setMonth(m)}>{mon(pd(m))}</button>)}
@@ -179,9 +184,6 @@ export function PointsDialog({ me, profiles, duties, onClose }) {
           </div>
           {msg && <p className="wsub" role="status">{msg}</p>}
           {thanks.length > 0 && <ul className="ptthanks">{thanks.map((k) => <li key={k.id}><b>{name(k.from_user)} → {name(k.to_user)}</b> {k.reason}</li>)}</ul>}
-
-          <h4>점수 받는 방법</h4>
-          <ul className="ptrules">{RULES.map(([k, n, text]) => <li key={k}><b>{n}</b><span>{text}</span></li>)}</ul>
         </>}
       </div>
     </Modal>
