@@ -36,7 +36,7 @@ export function TodayBoard({ events, cats, profiles, date, compact }) {
   return (
     <div className={`todayb ${compact ? 'compact' : ''}`}>
       <div className="tbh">{title}<small>{pd(d).getMonth() + 1}/{pd(d).getDate()}</small></div>
-      <div className="tbg"><em className="lv">휴가·출근</em>{leave.size ? <ul>{row(leave, 'lv')}</ul> : <span className="none">없음</span>}</div>
+      <div className="tbg"><em className="lv">월차·반차</em>{leave.size ? <ul>{row(leave, 'lv')}</ul> : <span className="none">없음</span>}</div>
       <div className="tbg"><em className="fd">외근</em>{field.size ? <ul>{row(field, 'fd')}</ul> : <span className="none">없음</span>}</div>
       <p className="tbn">[+ 일정 만들기]에서 월차·반차·야간 후 출근을 등록하면 여기에 모여요. '외근·출장·현장'이 들어가거나 장소가 있는 일정은 외근이에요.</p>
     </div>
