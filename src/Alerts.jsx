@@ -50,7 +50,7 @@ export function useTaskAlarms(me, tasks, profiles) {
         if (grp) { if (teamSeen.has(grp)) continue; teamSeen.add(grp) } // 아무도 안 맡은 팀 업무는 묶음에서 한 번만 알린다
         if (gave && parseTask(t).status === 'wait' && Date.now() - new Date(t.created_at) > 30 * 60000 && !sent.has(`${t.id}:na`)) {
           sent.add(`${t.id}:na`)
-          notify({ title: grp ? `${parseTask(t).team} 팀에서 아직 아무도 업무를 맡지 않았어요` : `${profiles[t.assignee]?.name ?? ''}님이 아직 업무를 수락하지 않았어요`, body: parseTask(t).title, initial: '!', view: 'tasks' })
+          notify({ title: grp ? `${parseTask(t).team} 팀에서 아직 아무도 업무를 맡지 않았어요` : `${profiles[t.assignee]?.name ?? ''}님이 아직 업무를 수락하지 않았어요`, body: parseTask(t).title, initial: '!', view: 'tasks', key: `ask:${t.id}` })
         }
         const step = alertStep(t)
         if (!step) continue
@@ -72,7 +72,7 @@ export function useTaskAlarms(me, tasks, profiles) {
           ? `${parseTask(t).group && parseTask(t).status === 'wait' ? parseTask(t).team + ' 팀' : (profiles[t.assignee]?.name ?? '') + '님'} 업무 ${leftText(step.left).replace('마감이 ', '마감 ')}`
           : `${urgent ? '긴급 업무 · ' : ''}${leftText(step.left)}`
         const d = deptOf(profiles[t.created_by])
-        notify({ title: head, body: title, initial: urgent || over ? '!' : '⏱', color: urgent || over ? '#d93025' : d?.color, ink: '#fff', view: 'tasks' })
+        notify({ title: head, body: title, initial: urgent || over ? '!' : '⏱', color: urgent || over ? '#d93025' : d?.color, ink: '#fff', view: 'tasks', key: `task:${t.id}` })
         if (step.key !== 'b1440') add.push({ id: `${t.id}:${step.key}`, task: t, head, title, level: urgent || over ? 'hot' : 'warm' })
       }
       if (add.length) {

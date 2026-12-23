@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron')
 contextBridge.exposeInMainWorld('desktop', {
   // notify({ title, body, roomId, initial, color, ink }) → 우측 하단 팝업. 예전 방식 notify(title, body) 도 된다
   notify: (a, b) => ipcRenderer.invoke('notify', typeof a === 'string' ? { title: a, body: b } : a),
+  clearNotify: (o) => ipcRenderer.invoke('notify:clear', o), // 알림 센터에서 지우기 { reads: { 방 id: 읽은 시각 }, keys: [업무 알림], view }
   onOpenRoom: (cb) => {
     const h = (_e, id) => cb(id)
     ipcRenderer.on('open-room', h)
