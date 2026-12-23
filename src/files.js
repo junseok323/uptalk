@@ -23,6 +23,31 @@ async function makeThumb(file) {
   } catch { return null }
 }
 
+// 동영상 첫 화면 사진: 영상을 0.1초쯤으로 넘겨 그 장면을 jpg 로 만든다 (못 만들면 null, 그래도 영상은 보낸다)
+function makeVideoThumb(file) {
+  if (!file.type?.startsWith('video/')) return Promise.resolve(null)
+  return new Promise((resolve) => {
+    const v = document.createElement('video')
+    const src = URL.createObjectURL(file)
+    let done = false
+    const end = (b) => { if (done) return; done = true; clearTimeout(timer); v.removeAttribute('src'); v.load(); URL.revokeObjectURL(src); resolve(b) }
+    const timer = setTimeout(() => end(null), 8000)
+    v.muted = true; v.playsInline = true; v.preload = 'auto'
+    v.onerror = () => end(null)
+    v.onloadeddata = () => { try { v.currentTime = Math.min(0.1, (v.duration || 1) / 2) } catch { end(null) } }
+    v.onseeked = () => {
+      try {
+        const k = Math.min(1, THUMB_SIDE / Math.max(v.videoWidth || 1, v.videoHeight || 1))
+        const c = document.createElement('canvas')
+        c.width = Math.max(1, Math.round(v.videoWidth * k)); c.height = Math.max(1, Math.round(v.videoHeight * k))
+        c.getContext('2d').drawImage(v, 0, 0, c.width, c.height)
+        c.toBlob((b) => end(b), 'image/jpeg', 0.7)
+      } catch { end(null) }
+    }
+    v.src = src
+  })
+}
+
 // 채팅 파일·사진 올리기 (PC·휴대폰 공용). messages 에 넣을 file_* 값을 돌려준다
 export async function uploadFile(file, userId) {
   // 저장소 주소에는 한글 등 영문이 아닌 글자를 쓸 수 없다 (견적서.xlsx 같은 파일이 'Invalid key' 로 실패했다).
@@ -32,7 +57,7 @@ export async function uploadFile(file, userId) {
   const base = (dot > 0 ? file.name.slice(0, dot) : file.name).replace(/[^A-Za-z0-9._-]/g, '_').replace(/_+/g, '_').replace(/^[_.]+|[_.]+$/g, '').slice(-60)
   const name = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}${base ? '-' + base : ''}${ext ? '.' + ext : ''}`
   const bucket = supabase.storage.from('files')
-  const thumb = await makeThumb(file)
+  const thumb = file.type?.startsWith('video/') ? await makeVideoThumb(file) : await makeThumb(file)
   const path = thumb ? `${userId}/p/${name}` : `${userId}/${name}`
   const [up] = await Promise.all([
     bucket.upload(path, file, { contentType: file.type || 'application/octet-stream' }),

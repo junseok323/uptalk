@@ -1,13 +1,12 @@
 // PC: '현장 사진 받는 PC' 켜기·폴더 바꾸기. 켜 둔 PC가 휴대폰에서 찍은 재하시험·계측기기 사진을 날짜 폴더에 넣는다
 import { useEffect, useState } from 'react'
 import { Modal } from './Dialogs.jsx'
-import { CameraIcon } from './Icons.jsx'
 import { desktop } from './util.js'
 import { supabase } from './supabase.js'
 import { PHOTO_KINDS, recvConf, setRecvConf, canReceive, recvMode, pendingQuery, photoOwn, setPhotoOwn } from './photos.js'
 
-export function PhotoRecvButton({ isManager, me }) {
-  const [open, setOpen] = useState(false)
+// 맨 위 [설정] 메뉴에 보일 '사진 받기' 상태 (이 PC에서 받을 수 없으면 null)
+export function usePhotoRecv({ isManager, me }) {
   const [conf, setConf] = useState(recvConf)
   const [wait, setWait] = useState(0)
   useEffect(() => { const h = () => setConf(recvConf()); window.addEventListener('qm-photo-recv', h); return () => window.removeEventListener('qm-photo-recv', h) }, [])
@@ -21,23 +20,18 @@ export function PhotoRecvButton({ isManager, me }) {
   }, [mode, me?.id])
   if (!canReceive()) return null
   const label = mode === 'all' ? '사진 받기' : mode === 'own' ? '개별 저장' : isManager ? '사진 받기' : '개별 저장'
-  return (
-    <>
-      <button className={`tb ${mode !== 'off' ? 'on' : ''}`} onClick={() => setOpen(true)} title="휴대폰에서 찍은 현장 사진을 이 PC 폴더로 받아요">
-        <CameraIcon />{label} {mode !== 'off' ? (wait ? `· 대기 ${wait}` : '켜짐') : '꺼짐'}
-      </button>
-      {open && <PhotoRecvDialog isManager={isManager} onClose={() => setOpen(false)} />}
-    </>
-  )
+  return { on: mode !== 'off', wait, label, state: mode !== 'off' ? (wait ? `대기 ${wait}` : '켜짐') : '꺼짐' }
 }
 
-function PhotoRecvDialog({ isManager, onClose }) {
+export function PhotoRecvDialog({ isManager, onClose }) {
   const c0 = recvConf() || {}
   const [mode, setMode] = useState(recvMode(c0))
   const [err, setErr] = useState('')
   const def = (k) => (c0.on || c0.dirs?.[k] ? c0.dirs?.[k] || PHOTO_KINDS[k].dir : isManager ? PHOTO_KINDS[k].dir : '')
   const [dirs, setDirs] = useState({ load: def('load'), gear: def('gear') })
   useEffect(() => { photoOwn().then((o) => { if (o && recvMode(c0) === 'off') setMode('own') }) }, []) // eslint-disable-line
+  const [recent, setRecent] = useState(null)
+  useEffect(() => { supabase.from('site_photos').select('id,kind,file_name,shot_at,saved_at,saved_path,error').order('shot_at', { ascending: false }).limit(12).then((r) => setRecent(r.data || [])) }, [])
   const pick = async (k) => { const d = await desktop.pickFolder?.(dirs[k] || undefined); if (d) setDirs({ ...dirs, [k]: d }) }
   const save = () => {
     if (mode !== 'off' && (!dirs.load || !dirs.gear)) { setErr('사진을 넣을 폴더 두 곳을 골라 주세요.'); return false }
@@ -62,6 +56,15 @@ function PhotoRecvDialog({ isManager, onClose }) {
             {desktop?.pickFolder && <button type="button" className="btn ghost small" onClick={() => pick(k)}>고르기</button>}</span>
         </label>
       ))}
+      {recent?.length > 0 && <div className="recvlog">
+        <b className="small">최근 사진</b>
+        {recent.map((r) => (
+          <div key={r.id} className="small" title={r.saved_path || r.error || ''}>
+            <span>{PHOTO_KINDS[r.kind]?.short || r.kind}</span> <span className="muted">{r.file_name}</span>{' '}
+            {r.saved_at ? <span style={{ color: '#2e9e5b' }}>저장됨: {r.saved_path}</span> : r.error ? <span style={{ color: '#e5534b' }}>실패: {r.error}</span> : r.saved_path === '@own' ? <span className="muted">개별 저장 대기</span> : <span className="muted">대기 중</span>}
+          </div>
+        ))}
+      </div>}
       {err && <p className="small" style={{ margin: 0, color: '#e5534b' }}>{err}</p>}
     </Modal>
   )

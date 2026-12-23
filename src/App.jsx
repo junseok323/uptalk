@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, configured } from './supabase.js'
 import { desktop, today, SOLO } from './util.js'
-import { deptOf, DEPTS } from './config.js'
+import { fillTime } from './attendance.js'
+import { deptOf, DEPTS, isPerson } from './config.js'
 import Login from './Login.jsx'
 import Sidebar from './Sidebar.jsx'
 import Chat from './Chat.jsx'
@@ -11,19 +12,28 @@ import MiniCal from './MiniCal.jsx'
 import { teamOf, TaskDialog, OrderDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog } from './Dialogs.jsx'
 import UpdateBar from './UpdateBar.jsx'
 import Mobile, { useMobile } from './mobile/Mobile.jsx'
-import { notify, onScreen, isAndroid, isIOS, clearRoomNotify, onNotifyAction } from './platform.js'
+import { notify, onScreen, isAndroid, isIOS, clearRoomNotify, clearViewNotify, onNotifyAction, registerPush } from './platform.js'
 import TopBar, { WindowButton } from './TopBar.jsx'
 import WhatsNew from './WhatsNew.jsx'
+import { useCamOpen } from './mobile/sitecam.jsx'
 import TipTicker, { PC_TIPS, recentNotices } from './Tips.jsx'
 import { UI_VERSION } from './changelog.js'
 import ProfileDialog, { PhoneAsk } from './ProfileDialog.jsx'
 import AdminDialog from './AdminDialog.jsx'
-import { EventDialog, CategoryDialog } from './EventDialog.jsx'
+import { EventDialog, CategoryDialog, CategoryManager } from './EventDialog.jsx'
 import GcalDialog from './GcalDialog.jsx'
 import { useGcal } from './gcal.js'
-import NoticeBoard, { ACK, pendingNotices, parseNotice, noticeTime, NoticePopup, repeatText } from './Notice.jsx'
-import { useTaskAlarms, AlarmBar, AcceptBar, TaskAsk, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
-import { parseTask, dueLabel, withState } from './taskmeta.js'
+import { useTaskLogs } from './tasklog.js'
+import { uploadFile } from './files.js'
+import SplitView, { useSplitOn } from './SplitView.jsx'
+import { REQUEST_ROOM } from './TopBar.jsx'
+import { TaskLogDialog } from './TaskLog.jsx'
+import { useOrderAlarms } from './orderalarm.js'
+import { useLang, startUiTranslation, stopUiTranslation } from './translate.js'
+import { WeeklyDialog, useWeeklyPrompt } from './Weekly.jsx'
+import NoticeBoard, { ACK, pendingNotices, rememberAck, ackedHere, parseNotice, noticeTime, NoticePopup, repeatText } from './Notice.jsx'
+import { useTaskAlarms, AlarmBar, AcceptBar, TaskAsk, FailAck, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
+import { parseTask, dueLabel, withState, rebuildTitle, END_HOUR, failPoints } from './taskmeta.js'
 import { isMuted, toggleRoomPref, useRoomPrefs } from './roomprefs.js'
 import { flushSched } from './sched.js'
 import { useEventReminders } from './reminders.js'
@@ -31,6 +41,8 @@ import { useDuties, useDutyAlarms } from './duty.js'
 import DutyDialog from './DutyDialog.jsx'
 import { useBiz } from './biz.js'
 import { usePhotoReceiver } from './photos.js'
+import { useMeasWorker } from './meas.js'
+import { MeasButton } from './Meas.jsx'
 import { VendorDialog, OrderForm, OrderBook } from './Biz.jsx'
 import TaskBook from './TaskBook.jsx'
 
@@ -52,7 +64,31 @@ export default function App() {
   return <Workspace me={session.user} />
 }
 
+// 서버에서 온 글 m 을 목록에 넣는다. 같은 글의 '보내는 중' 임시 글이 있으면 그 자리를 대신한다
+function withReal(list, m) {
+  if (list.some((x) => x.id === m.id)) return list.filter((x) => !(x._pending && same(x, m)) || x.id === m.id)
+  let done = false
+  const out = list.filter((x) => { if (!done && x._pending && same(x, m)) { done = true; return false } return true })
+  return [...out, m]
+}
+const same = (a, b) => a.user_id === b.user_id && (a.body ?? null) === (b.body ?? null) && (a.file_url ?? null) === (b.file_url ?? null)
+
+// 휴대폰·PC에 방마다 최근 글 60개를 저장해 두고, 방을 열면 먼저 보여준 뒤 서버 것으로 바꾼다
+const CACHE = 'qm-msgcache:'
+const cacheGet = (rid) => { try { return JSON.parse(localStorage.getItem(CACHE + rid) || 'null') } catch { return null } }
+function cachePut(rid, list) {
+  try { localStorage.setItem(CACHE + rid, JSON.stringify(list.filter((x) => !x._pending && !x._failed).slice(-60))) } catch {
+    // 저장 공간이 꽉 차면 오래된 방 캐시부터 비운다
+    try { for (const k of Object.keys(localStorage)) if (k.startsWith(CACHE)) localStorage.removeItem(k) } catch { /* 무시 */ }
+  }
+}
+
 function Workspace({ me }) {
+  // 화면 언어: 중국어면 화면 글자를 자동 번역 (translate.js)
+  const lang = useLang()
+  // 앱을 닫아도 새 메시지 알림이 오도록 이 휴대폰의 푸시 주소를 서버에 올린다
+  useEffect(() => { registerPush(supabase, me.id) }, [me.id])
+  useEffect(() => { if (lang === 'zh') startUiTranslation(); else stopUiTranslation() }, [lang])
   const [profiles, setProfiles] = useState({})
   const [rooms, setRooms] = useState([])
   const [members, setMembers] = useState({}) // roomId -> [{user_id, role, last_read_at}]
@@ -64,6 +100,8 @@ function Workspace({ me }) {
   const [admins, setAdmins] = useState(new Set()) // 관리자 user_id (서버에 007 이 없으면 비어 있음)
   const [view, setView] = useState('chat')
   const [roomId, setRoomId] = useState(SOLO)
+  // 휴대폰: 채팅 탭이어도 방 목록만 보고 있으면 false (그때는 roomId 방을 읽음 처리하지 않는다)
+  const [mReading, setReading] = useState(false)
   const [unread, setUnread] = useState({})
   const [lastFrom, setLastFrom] = useState({}) // roomId -> 마지막으로 보낸 사람 (안 읽은 대화 동그라미에 쓴다)
   const [calSel, setCalSel] = useState(null)
@@ -72,13 +110,20 @@ function Workspace({ me }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [error, setError] = useState('')
   const mobile = useMobile() && !desktop // PC 프로그램은 창을 좁혀도(따로 띄운 방 포함) PC 화면을 쓴다: 창 끌기·크기 조절 막대가 있어야 해서
+  const reading = !mobile || mReading
   const [online, setOnline] = useState(new Set())
   const [onlineDev, setOnlineDev] = useState({}) // userId -> Set('pc'|'m')
   const [version, setVersion] = useState('')
   useEffect(() => { setVersion(UI_VERSION) }, [])
 
   const live = useRef({})
-  live.current = { view, roomId, profiles, rooms, msgs, tasks }
+  // PC 2분할: 왼쪽은 늘 전체 채팅방, 오른쪽은 고른 방. 켜기/끄기·나눈 크기는 기억한다. 좁은 창(1000px 미만)에서는 나누지 않는다
+  const [split, toggleSplit] = useSplitOn()
+  const [wide, setWide] = useState(() => window.matchMedia?.('(min-width: 1000px)').matches ?? true)
+  useEffect(() => { const q = window.matchMedia?.('(min-width: 1000px)'); if (!q) return; const h = () => setWide(q.matches); q.addEventListener('change', h); return () => q.removeEventListener('change', h) }, [])
+  const allRoom = rooms.find((r) => r.type === 'open' && !teamOf(r) && r.name !== REQUEST_ROOM)
+  const splitId = !mobile && !SOLO && split && wide && view === 'chat' && allRoom && roomId && roomId !== allRoom.id && rooms.find((r) => r.id === roomId)?.type !== 'notice' ? allRoom.id : null
+  live.current = { view, roomId, profiles, rooms, msgs, tasks, splitId, reading }
   const fail = (e) => { if (e) setError(e.message || String(e)) }
 
   const myProfile = profiles[me.id]
@@ -107,9 +152,20 @@ function Workspace({ me }) {
     setAdmins(new Set((data || []).map((x) => x.user_id)))
   }, [])
   const loadRooms = useCallback(async () => {
+    // 방 참여자는 1:1 방이 늘면 1000줄을 넘는다. 서버는 한 번에 1000줄만 주므로 나눠서 모두 받는다
+    // (안 그러면 뒤쪽 팀방의 참여자가 빠져서 [전원 부르기]가 사라진다)
+    const allMembers = async () => {
+      const out = []
+      for (let from = 0; ; from += 1000) {
+        const q = await supabase.from('room_members').select('room_id,user_id,role,last_read_at').order('room_id').order('user_id').range(from, from + 999)
+        if (q.error) return { error: q.error }
+        out.push(...q.data)
+        if (q.data.length < 1000) return { data: out }
+      }
+    }
     const [r, m] = await Promise.all([
       supabase.from('rooms').select('*').order('created_at'),
-      supabase.from('room_members').select('room_id,user_id,role,last_read_at')
+      allMembers()
     ])
     fail(r.error || m.error)
     if (m.data) {
@@ -136,7 +192,7 @@ function Workspace({ me }) {
   const loadEvents = useCallback(async () => {
     const { data, error } = await supabase.from('events').select('*').order('date').order('time')
     fail(error)
-    if (data) setEvents(data)
+    if (data) setEvents(data.map(fillTime))
   }, [])
   const loadCats = useCallback(async () => {
     const { data, error } = await supabase.from('event_categories').select('*').order('created_at')
@@ -148,24 +204,37 @@ function Workspace({ me }) {
     if (data) setTasks(data)
   }, [])
   const loadMsgs = useCallback(async (rid) => {
+    // 저장해 둔 최근 글을 먼저 보여준다 (서버에서 받는 동안 빈 화면 대신)
+    const cached = cacheGet(rid)
+    if (cached?.length) setMsgs((m) => (m[rid] ? m : { ...m, [rid]: cached.map((x) => ({ ...x, _c: true })) }))
     const { data, error } = await supabase.from('messages').select('*')
       .eq('room_id', rid).order('created_at', { ascending: false }).limit(300)
     fail(error)
-    if (data) setMsgs((m) => ({ ...m, [rid]: data.reverse() }))
-    // 이모지 반응 (003 이전 서버면 조용히 건너뜀)
+    // 이모지 반응(공지 [읽음] 포함)을 먼저 다 받은 뒤 글과 함께 넣는다.
+    // 글만 먼저 들어가면 읽은 공지도 잠깐 '안 읽음'으로 보여 확인 창이 다시 떴다 (업데이트·재시작 때마다)
     const ids = (data || []).map((x) => x.id)
+    const t0 = Date.now() // 불러오는 사이에 누른 반응(투표 등)은 지우지 않는다
+    let rx = null
     if (ids.length) {
-      const t0 = Date.now() // 불러오는 사이에 누른 반응(투표 등)은 지우지 않는다
-      const r = await supabase.from('message_reactions').select('message_id,user_id,emoji').in('message_id', ids)
-      if (r.data) setReactions((all) => {
-        const n = { ...all }
-        const fresh = ids.flatMap((id) => (all[id] || []).filter((x) => x._t > t0))
-        for (const id of ids) delete n[id]
-        for (const x of r.data) (n[x.message_id] ||= []).push(x)
-        for (const x of fresh) if (!n[x.message_id]?.some((y) => y.user_id === x.user_id && y.emoji === x.emoji)) (n[x.message_id] ||= []).push(x)
-        return n
-      })
+      rx = []
+      for (let from = 0; ; from += 1000) { // 한 번에 1000줄까지만 오므로 나눠 받는다
+        // 나눠 받을 때 순서가 확실해야 줄이 빠지거나 겹치지 않는다 (message_id 만으로 정렬하면 페이지 사이에서 읽음 기록이 빠졌다)
+        const r = await supabase.from('message_reactions').select('message_id,user_id,emoji').in('message_id', ids).order('message_id').order('user_id').order('emoji').range(from, from + 999)
+        if (r.error) { rx = rx.length ? rx : null; break } // 003 이전 서버면 조용히 건너뜀
+        rx.push(...(r.data || []))
+        if ((r.data || []).length < 1000) break
+      }
     }
+    // 서버 목록으로 바꾸되, 아직 보내는 중·실패한 내 글은 남긴다
+    if (data) setMsgs((m) => ({ ...m, [rid]: [...data.reverse(), ...(m[rid] || []).filter((x) => (x._pending || x._failed) && !data.some((y) => y.id === x.id))] }))
+    if (rx) setReactions((all) => {
+      const n = { ...all }
+      const fresh = ids.flatMap((id) => (all[id] || []).filter((x) => x._t > t0))
+      for (const id of ids) delete n[id]
+      for (const x of rx) (n[x.message_id] ||= []).push(x)
+      for (const x of fresh) if (!n[x.message_id]?.some((y) => y.user_id === x.user_id && y.emoji === x.emoji)) (n[x.message_id] ||= []).push(x)
+      return n
+    })
   }, [])
 
   // 서버의 읽음 시각 기준으로 안 읽음 수를 다시 가져온다 (여러 번 불려도 0.6초에 한 번)
@@ -187,7 +256,11 @@ function Workspace({ me }) {
     if (!rid) return
     setUnread((u) => (u[rid] ? { ...u, [rid]: 0 } : u))
     clearRoomNotify(rid)
-    await supabase.from('room_members').update({ last_read_at: new Date().toISOString() })
+    // 휴대폰 시계가 서버보다 늦으면 '지금'이 마지막 메시지보다 앞서서 서버가 계속 안 읽음으로 센다.
+    // 그래서 이 방에서 받은 가장 늦은 메시지 시각보다 뒤로 저장한다
+    let at = Date.now()
+    for (const x of live.current.msgs?.[rid] || []) { const t = Date.parse(x.created_at); if (t >= at) at = t + 1 }
+    await supabase.from('room_members').update({ last_read_at: new Date(at).toISOString() })
       .eq('room_id', rid).eq('user_id', me.id)
   }, [me.id])
 
@@ -199,13 +272,10 @@ function Workspace({ me }) {
     let dead = false
     const ch = rtCh.current = supabase.channel('uptalk' + (rtKey ? '-' + rtKey : ''))
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, ({ new: m }) => {
-        setMsgs((all) => {
-          if (!all[m.room_id] || all[m.room_id].some((x) => x.id === m.id)) return all
-          return { ...all, [m.room_id]: [...all[m.room_id], m] }
-        })
+        setMsgs((all) => (all[m.room_id] ? { ...all, [m.room_id]: withReal(all[m.room_id], m) } : all))
         if (m.user_id === me.id) return
         const { view, roomId, profiles, rooms } = live.current
-        const looking = view === 'chat' && roomId === m.room_id && onScreen()
+        const looking = view === 'chat' && live.current.reading && (roomId === m.room_id || live.current.splitId === m.room_id) && onScreen()
         if (looking) { markRead(m.room_id); return }
         setUnread((u) => ({ ...u, [m.room_id]: (u[m.room_id] || 0) + 1 }))
         setLastFrom((x) => ({ ...x, [m.room_id]: m.user_id }))
@@ -225,7 +295,7 @@ function Workspace({ me }) {
         notify({
           title: room?.type === 'dm' ? `${p?.name || ''} (1:1)` : room?.type === 'notice' ? `[공지] ${room.name}` : room?.name || '큐엠톡',
           body: `${p?.name || ''}: ` + (mentioned ? '(나를 언급) ' : repliedToMe ? '(답장) ' : '') + what,
-          roomId: m.room_id, initial: (p?.name || 'Q')[0], color: d?.color, ink: d?.ink,
+          msgId: m.id, roomId: m.room_id, initial: (p?.name || 'Q')[0], color: d?.color, ink: d?.ink,
           sender: p?.name || '', text: (mentioned ? '(나를 언급) ' : repliedToMe ? '(답장) ' : '') + what
         })
       })
@@ -281,11 +351,14 @@ function Workspace({ me }) {
           const name = (id) => live.current.profiles[id]?.name || '동료'
           if (p.new.created_by === me.id && p.new.assignee !== me.id) {
             if (a.status !== 'rejected' && b.status === 'rejected') notify({ title: `${name(p.new.assignee)}님이 업무를 거절했어요`, body: b.title + (b.rejectReason ? ` · ${b.rejectReason}` : ''), initial: '!', color: '#d93025', ink: '#fff', view: 'tasks' })
-            if ((a.status === 'wait' || a.status === 'rejected') && b.status === 'doing') notify({ title: `${name(p.new.assignee)}님이 업무를 수락했어요`, body: b.title, initial: '✓' })
-            if (!old.done && p.new.done) notify({ title: `${name(p.new.assignee)}님이 업무를 끝냈어요`, body: `${b.title} · 확인해 주세요`, initial: '✓' })
+            if ((a.status === 'wait' || a.status === 'rejected') && b.status === 'doing') notify({ title: `${name(p.new.assignee)}님이 업무를 수락했어요`, body: b.title, initial: '✓', view: 'tasks' })
+            if (!old.done && p.new.done) notify({ title: `${name(p.new.assignee)}님이 업무를 끝냈어요`, body: `${b.title} · 확인해 주세요`, initial: '✓', view: 'tasks' })
+          }
+          if (p.new.assignee === me.id && old.assignee !== me.id && p.new.created_by !== me.id) {
+            notify({ title: `${name(p.new.created_by)}님이 업무를 다시 지시했어요`, body: b.title, initial: '!', view: 'tasks' })
           }
           if (p.new.assignee === me.id && p.new.created_by !== me.id && !a.rework && b.rework) {
-            notify({ title: `${name(p.new.created_by)}님이 보완을 요청했어요`, body: b.title, initial: '!', color: '#d93025', ink: '#fff' })
+            notify({ title: `${name(p.new.created_by)}님이 보완을 요청했어요`, body: b.title, initial: '!', color: '#d93025', ink: '#fff', view: 'tasks' })
           }
         }
       })
@@ -331,6 +404,7 @@ function Workspace({ me }) {
   }, [loadMsgs, loadRooms, loadUnread])
 
   useEffect(() => { if (roomId && !msgs[roomId]) loadMsgs(roomId) }, [roomId, msgs, loadMsgs])
+  useEffect(() => { if (splitId && !msgs[splitId]) loadMsgs(splitId) }, [splitId, msgs, loadMsgs])
 
   // 접속 중인 사람 (Realtime Presence, 휴대폰 앱과 같은 채널)
   useEffect(() => {
@@ -375,15 +449,30 @@ function Workspace({ me }) {
 
   // 보고 있는 방은 읽음 처리
   useEffect(() => {
-    const check = () => { if (view === 'chat' && roomId && onScreen()) markRead(roomId) }
+    const check = () => { if (view === 'chat' && reading && roomId && onScreen()) { markRead(roomId); if (splitId) markRead(splitId) } }
     check()
     window.addEventListener('focus', check)
+    window.addEventListener('qm-active', check)
     document.addEventListener('visibilitychange', check)
-    return () => { window.removeEventListener('focus', check); document.removeEventListener('visibilitychange', check) }
-  }, [view, roomId, markRead])
+    return () => { window.removeEventListener('focus', check); window.removeEventListener('qm-active', check); document.removeEventListener('visibilitychange', check) }
+    // 보고 있는 방의 안 읽음이 다시 생기면(서버에서 다시 받아 오거나 실시간을 놓친 경우) 바로 읽음 처리
+  }, [view, reading, roomId, splitId, markRead, (unread[roomId] || 0) + (splitId ? unread[splitId] || 0 : 0)])
 
   const totalUnread = Object.entries(unread).filter(([k]) => rooms.some((r) => r.id === k)).reduce((a, [, b]) => a + b, 0)
   useEffect(() => { desktop?.badge(totalUnread) }, [totalUnread])
+  // 작업표시줄 큐엠 아이콘 오른쪽 클릭 목록: 안 읽은 방 먼저, 그다음 최근에 대화한 방
+  const lastAt = (r) => { const a = msgs[r.id]; if (!a?.length) return 0; return Math.max(Date.parse(a[0].created_at) || 0, Date.parse(a[a.length - 1].created_at) || 0) }
+  const jumpRooms = rooms
+    .filter((r) => r.type !== 'notice' && r.name !== REQUEST_ROOM)
+    .map((r) => ({ id: r.id, title: roomName(r), unread: unread[r.id] || 0, at: lastAt(r) }))
+    .filter((r) => r.unread > 0 || r.at > 0)
+    .sort((a, b) => (b.unread > 0) - (a.unread > 0) || b.at - a.at)
+    .slice(0, 10)
+  const jumpKey = JSON.stringify(jumpRooms.map((r) => [r.id, r.title, r.unread]))
+  useEffect(() => { desktop?.jumpList?.(jumpRooms.map(({ id, title, unread }) => ({ id, title, unread }))) }, [jumpKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  // 따로 띄운 방 창은 작업표시줄 미리보기에 방 이름이 보이게
+  useEffect(() => { if (SOLO) { const r = rooms.find((x) => x.id === SOLO); if (r) document.title = roomName(r) } }, [rooms, roomName])
+  useEffect(() => { if (view === 'tasks' || view === 'cal') clearViewNotify(view) }, [view])
 
   // 공지·1:1 메시지를 10분 넘게 안 읽고 있으면 한 번 더 알린다 (방마다 한 번)
   const unreadSince = useRef({})
@@ -415,7 +504,27 @@ function Workspace({ me }) {
     return () => clearInterval(i)
   }, [me.id, mobile])
   const roomPrefs = useRoomPrefs()
-  const send = async (fields) => fail((await supabase.from('messages').insert({ room_id: roomId, user_id: me.id, ...fields })).error)
+  // 보내기: 누르는 즉시 '보내는 중'으로 화면에 보이고, 서버가 저장한 글을 받으면 바로 바꿔 끼운다.
+  // 실시간 연결이 잠깐 멈춰 있어도(휴대폰에서 잠깐 다른 앱을 봤을 때 등) 보낸 글이 바로 보인다.
+  // 15초 안에 답이 없거나 실패하면 '전송 실패'로 표시하고 [다시 보내기]를 띄운다
+  const sendTo = async (rid, fields, tmpId) => {
+    const tmp = tmpId || 'tmp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)
+    const row = { id: tmp, room_id: rid, user_id: me.id, created_at: new Date().toISOString(), ...fields, _pending: true, _send: fields }
+    setMsgs((all) => ({ ...all, [rid]: [...(all[rid] || []).filter((x) => x.id !== tmp), row] }))
+    let res
+    try {
+      res = await supabase.from('messages').insert({ room_id: rid, user_id: me.id, ...fields }).select().abortSignal(AbortSignal.timeout ? AbortSignal.timeout(15000) : new AbortController().signal).single()
+    } catch (e) { res = { error: e } }
+    if (res.error || !res.data) {
+      setMsgs((all) => ({ ...all, [rid]: (all[rid] || []).map((x) => (x.id === tmp ? { ...x, _pending: false, _failed: true } : x)) }))
+      fail(res.error && { ...res.error, message: '메시지를 보내지 못했어요. 글 옆 [다시 보내기]를 눌러 주세요. (' + (res.error.message || res.error) + ')' })
+      return
+    }
+    setMsgs((all) => ({ ...all, [rid]: withReal((all[rid] || []).filter((x) => x.id !== tmp), res.data) }))
+  }
+  const resend = (m) => sendTo(m.room_id, m._send, m.id)
+  const dropFailed = (m) => setMsgs((all) => ({ ...all, [m.room_id]: (all[m.room_id] || []).filter((x) => x.id !== m.id) }))
+  const send = (fields) => sendTo(roomId, fields)
   const editMsg = async (id, body) => fail((await supabase.from('messages').update({ body, edited_at: new Date().toISOString() }).eq('id', id)).error)
   const react = async (mid, emoji) => {
     const has = (reactions[mid] || []).some((x) => x.user_id === me.id && x.emoji === emoji)
@@ -487,7 +596,8 @@ function Workspace({ me }) {
     setPanel(false); setRoomId(null); loadRooms()
   }
   const editRoom = async (f) => { fail((await supabase.from('rooms').update(f).eq('id', roomId)).error); loadRooms() }
-  const pin = async (msgId) => { fail((await supabase.from('rooms').update({ pinned_message_id: msgId }).eq('id', roomId)).error); loadRooms() }
+  const pinIn = async (rid, msgId) => { fail((await supabase.from('rooms').update({ pinned_message_id: msgId }).eq('id', rid)).error); loadRooms() }
+  const pin = (msgId) => pinIn(roomId, msgId)
 
   const addEvent = async (ev, shareRoom) => {
     const { data, error } = await supabase.from('events').insert({ ...ev, created_by: me.id }).select().single()
@@ -504,7 +614,31 @@ function Workspace({ me }) {
   }
   const delCat = async (id) => { fail((await supabase.from('event_categories').delete().eq('id', id)).error); loadCats() }
   const delEvent = async (id) => { fail((await supabase.from('events').delete().eq('id', id)).error); loadEvents() }
-  const addTask = async (t) => { fail((await supabase.from('tasks').insert({ ...t, created_by: me.id })).error); loadTasks() }
+  // 업무 첨부(사진·캡처·파일): 올린 뒤 tasks.files 에 [{url,name,type,size}] 로 둔다 (015_task_files.sql)
+  const withFiles = async ({ _files = [], _kept, ...t }) => {
+    if (!_files.length && _kept === undefined) return t
+    const up = []
+    for (const f of _files) { try { const m = await uploadFile(f, me.id); up.push({ url: m.file_url, name: m.file_name, type: m.file_type, size: m.file_size }) } catch (e) { fail(e) } }
+    const all = [...(_kept || []), ...up]
+    return all.length || _kept?.length === 0 ? { ...t, files: all.length ? all : null } : t
+  }
+  const noFilesCol = (e) => e && (e.code === 'PGRST204' || e.code === '42703') && /files/.test(e.message || '')
+  const addTask = async (t0) => {
+    const t = await withFiles(t0)
+    // 팀 업무: 팀원(나 빼고)마다 한 건씩, 같은 묶음 id(g)와 팀 이름(tm)을 붙인다. 먼저 수락한 사람이 맡는다 (서버 019)
+    let rows = [{ ...t, created_by: me.id }]
+    if (String(t.assignee).startsWith('team:')) {
+      const d = DEPTS.find((x) => x.color === t.assignee.slice(5))
+      const mates = Object.values(profiles).filter((p) => isPerson(p) && p.color === d?.color && p.id !== me.id)
+      if (!d || !mates.length) return setError('그 팀에 업무를 받을 사람이 없어요.')
+      const g = Math.random().toString(36).slice(2, 10).padEnd(8, '0')
+      const title = withState({ title: t.title }, { g, tm: d.name })
+      rows = mates.map((p) => ({ ...t, title, assignee: p.id, created_by: me.id }))
+    }
+    let r = await supabase.from('tasks').insert(rows)
+    if (noFilesCol(r.error)) { r = await supabase.from('tasks').insert(rows.map(({ files, ...rest }) => rest)); setError('업무는 보냈지만 사진은 못 붙였어요. 서버 설정(SQL)이 아직이에요.') }
+    fail(r.error); loadTasks()
+  }
   // 업무 상태: accept(수락) → done(완료, 확인 창) / undo(되돌리기) / check(지시자 확인) / rework(보완 요청)
   const saveTask = async (t, patch, done = t.done) => {
     const title = withState(t, patch)
@@ -520,9 +654,55 @@ function Workspace({ me }) {
     if (kind === 'undo') return saveTask(t, { c: null, k: false }, false)
     if (kind === 'check') return saveTask(t, { k: true })
     if (kind === 'rework') return setDialog({ type: 'confirm', title: '보완 요청', text: `"${name}" 업무를 다시 담당자에게 돌려보낼까요?`, ok: '보완 요청', run: () => saveTask(t, { c: null, k: false, f: true }, false) })
+    if (kind === 'fail') return setDialog({ type: 'confirm', title: '업무 실패', text: `"${name}" 업무를 지금 실패로 처리할까요? ${profiles[t.assignee]?.name ?? '담당자'}님에게 1:1 메시지로 알려요.`, ok: '실패 처리', run: () => failTask(t, true) })
+    if (kind === 'unfail' && !isAdmin) return setError('실패 취소는 관리자만 할 수 있어요.')
+    if (kind === 'unfail') return setDialog({ type: 'confirm', title: '실패 취소', text: `"${name}" 업무의 실패를 취소할까요? 다시 자동으로 실패되지 않아요.`, ok: '실패 취소', run: () => failTask(t, false) })
   }
-  const updateTask = async (id, f) => { fail((await supabase.from('tasks').update(f).eq('id', id)).error); loadTasks() }
-  const delTask = async (id) => { fail((await supabase.from('tasks').delete().eq('id', id)).error); loadTasks() }
+  // 실패 처리·취소: 서버 함수(017)가 상태를 바꾸고 담당자에게 1:1 메시지를 보낸다. 서버 설정 전이면 내가 지시한 업무만 표시만 바꾼다
+  const failTask = async (t, on) => {
+    const { error } = await supabase.rpc('fail_task', { p_id: t.id, p_fail: on })
+    if (!error) return loadTasks()
+    if ((error.code === 'PGRST202' || error.code === '42883') && t.created_by === me.id) {
+      await saveTask(t, { z: on ? new Date() : '0' })
+      return setError('실패로 표시했지만 담당자에게 메시지는 못 보냈어요. 서버 설정(SQL 017)이 아직이에요.')
+    }
+    fail(error)
+  }
+  // 업무 흐름 (상황 기록 창): 못 함·연장 요청·질문 → 연장 승인/거절·답변·다시 지시·취소. 모두 기록(task_logs)에 남고 상대에게 알림
+  const taskFlow = async (kind, t, { note = '', meta = null } = {}) => {
+    const ok = await tl.addLog(t.id, { kind, note, meta })
+    if (!ok) return
+    const pt = parseTask(t)
+    if (kind === 'decline') return saveTask(t, { a: null, r: new Date(), m: note || '못 하게 됐어요' })
+    if (kind === 'cancel') return saveTask(t, { x: true }, true)
+    if (kind === 'extend_ok' && meta?.due) {
+      const at = new Date(meta.due)
+      const p2 = (n) => String(n).padStart(2, '0')
+      const d = `${at.getFullYear()}-${p2(at.getMonth() + 1)}-${p2(at.getDate())}`
+      const plain = at.getHours() === END_HOUR && at.getMinutes() === 0 && !pt.urgent
+      const title = withState({ title: rebuildTitle(t, pt.title, pt.memo, plain ? null : at, pt.urgent) }, isAdmin ? { z: null, y: null } : {}) // 기한이 늘어도 실패 기록은 남는다 (관리자가 연장하면 풀린다)
+      setTasks((all) => all.map((x) => (x.id === t.id ? { ...x, title, due: d } : x)))
+      fail((await supabase.from('tasks').update({ title, due: d }).eq('id', t.id)).error)
+      return
+    }
+    if (kind === 'reassign' && meta?.to) {
+      if (pt.failMarked && !isAdmin) return setError('실패한 업무는 관리자만 다른 사람에게 넘길 수 있어요.')
+      const title = withState(t, { a: null, c: null, r: null, m: null, f: false, k: false, x: false, z: null, y: null })
+      fail((await supabase.from('tasks').update({ assignee: meta.to, title, done: false }).eq('id', t.id)).error)
+      loadTasks()
+    }
+  }
+  const updateTask = async (id, f0) => {
+    const f = await withFiles(f0)
+    let r = await supabase.from('tasks').update(f).eq('id', id)
+    if (noFilesCol(r.error)) { const { files, ...rest } = f; r = await supabase.from('tasks').update(rest).eq('id', id); setError('사진은 못 붙였어요. 서버 설정(SQL)이 아직이에요.') }
+    fail(r.error); loadTasks()
+  }
+  const delTask = async (id) => {
+    const t = tasks.find((x) => x.id === id)
+    if (t && parseTask(t).failMarked && !isAdmin) return setError('실패한 업무는 관리자만 지울 수 있어요.')
+    fail((await supabase.from('tasks').delete().eq('id', id)).error); loadTasks()
+  }
 
   const room = rooms.find((r) => r.id === roomId)
   const roomMembers = members[roomId] || []
@@ -552,6 +732,11 @@ function Workspace({ me }) {
   // 반복 공지가 오전 9시에 다시 뜨도록 1분마다 다시 계산
   const [minute, setMinute] = useState(0)
   useEffect(() => { const i = setInterval(() => setMinute((x) => x + 1), 60000); return () => clearInterval(i) }, [])
+  // 지금 보는 방(나눠 보기 왼쪽 포함)의 최근 글을 기기에 저장
+  useEffect(() => {
+    const t = setTimeout(() => { for (const rid of [roomId, splitId]) if (rid && msgs[rid] && !msgs[rid].some((x) => x._c)) cachePut(rid, msgs[rid]) }, 800)
+    return () => clearTimeout(t)
+  }, [msgs, roomId, splitId])
   const pending = SOLO ? [] : pendingNotices(rooms, msgs, reactions, me.id) // eslint-disable-line no-unused-vars
   void minute
   // key = "메시지id|회차" (한 번만인 공지는 회차가 빈 문자열)
@@ -560,17 +745,40 @@ function Workspace({ me }) {
     const id = Number(sid) || sid
     desktop?.closeNotice?.(key)
     const emoji = ACK + occ
+    rememberAck(`${id}|${occ}`) // 서버 저장이 늦거나 실패해도 이 기기에서는 다시 안 뜬다
     if ((reactions[id] || []).some((x) => x.user_id === me.id && x.emoji === emoji)) return
-    setReactions((all) => ({ ...all, [id]: [...(all[id] || []), { message_id: id, user_id: me.id, emoji }] }))
-    fail((await supabase.from('message_reactions').insert({ message_id: id, user_id: me.id, emoji })).error)
+    setReactions((all) => ({ ...all, [id]: [...(all[id] || []), { message_id: id, user_id: me.id, emoji, _t: Date.now() }] }))
+    const { error } = await supabase.from('message_reactions').upsert({ message_id: id, user_id: me.id, emoji }, { onConflict: 'message_id,user_id,emoji', ignoreDuplicates: true })
+    fail(error)
   }
   const ackRef = useRef(ackNotice)
   ackRef.current = ackNotice
   useEffect(() => desktop?.onNoticeAck?.((key) => ackRef.current(key)), [])
+  // 이 기기에서 읽음을 눌렀는데 서버에 기록이 없으면(저장 실패 등) 다시 저장해서 다른 기기에서도 안 뜨게 한다
+  const resynced = useRef(new Set())
+  useEffect(() => {
+    if (SOLO) return
+    const here = ackedHere()
+    for (const r of rooms) {
+      if (r.type !== 'notice' || !msgs[r.id]) continue
+      for (const m of msgs[r.id]) for (const k of here) {
+        if (!k.startsWith(m.id + '|') || resynced.current.has(k)) continue
+        const emoji = ACK + k.slice(String(m.id).length + 1)
+        if ((reactions[m.id] || []).some((x) => x.user_id === me.id && x.emoji === emoji)) continue
+        resynced.current.add(k)
+        supabase.from('message_reactions').upsert({ message_id: m.id, user_id: me.id, emoji }, { onConflict: 'message_id,user_id,emoji', ignoreDuplicates: true }).then(() => {})
+      }
+    }
+  }, [rooms, msgs, reactions, me.id])
   const pendingKey = pending.map((m) => m._key).join(',')
+  const shownNotices = useRef(new Set())
   useEffect(() => {
     if (!desktop?.showNotice) return
+    // 이미 읽음 처리된(다른 기기에서 눌렀거나 늦게 확인된) 공지 창은 닫는다
+    const now = new Set(pending.map((m) => m._key))
+    for (const k of shownNotices.current) if (!now.has(k)) { desktop.closeNotice?.(k); shownNotices.current.delete(k) }
     for (const m of pending.slice(0, 3)) {
+      shownNotices.current.add(m._key)
       const n = parseNotice(m)
       desktop.showNotice({ id: m._key, roomId: m.room_id, title: n.title, body: n.body, important: n.important, author: profiles[m.user_id]?.name || '', at: n.repeat ? `${noticeTime(m.created_at)} · ${repeatText(n.repeat)}` : noticeTime(m.created_at) })
     }
@@ -579,12 +787,19 @@ function Workspace({ me }) {
   useEventReminders(events, me.id) // 일정 하루 전·3시간 전 알림 (관련자 모두)
   const [duties, loadDuties] = useDuties(me.id) // 커피·재활용 등 당번
   const biz = useBiz(me.id, fail) // 업체(공용)·큐엠 발주 현황
+  useOrderAlarms(biz.orders, me.id) // 납품일 하루 전 9시·당일 8시 알림 (담당자)
+  const [weeklyDue, setWeeklyDue] = useWeeklyPrompt(me.id) // 월요일 아침 주간 리포트
+  useEffect(() => { if (weeklyDue && !dialog) { setWeeklyDue(false); setDialog({ type: 'weekly' }) } }, [weeklyDue, dialog]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tl = useTaskLogs(me, tasks, profiles, fail) // 업무 진행 기록(태그·메모 이력)
   usePhotoReceiver(me, notify) // '사진 받는 PC'로 켠 PC: 현장 사진을 Synology Drive 폴더로
+  // '계측 점검 PC'로 켠 PC: [계측 데이터 보기] 요청을 맡아 점검하고 전체채팅방에 올린다
+  useMeasWorker(me, (body) => allRoom && sendTo(allRoom.id, { body }), notify)
   useDutyAlarms(duties, me.id) // 당번인 날 9시·13시·17시 "치워 주세요" 알림
   // 구글 캘린더에서 가져온 일정 (읽기 전용)을 캘린더 화면에만 겹쳐 보인다
   const gcal = useGcal(me)
   const calEvents = useMemo(() => (gcal.events.length ? [...events, ...gcal.events] : events), [events, gcal.events])
   const calls = useCalls(me, profiles)
+  const camOpen = useCamOpen()
   const openRoom = (rid) => { setView('chat'); setRoomId(rid); calls.dropNudge(rid) }
 
   // 방 정보 패널 (PC 오른쪽 / 휴대폰 전체 화면 공용)
@@ -604,14 +819,19 @@ function Workspace({ me }) {
   }
   const dialogs = (
     <>
-      <TaskAsk tasks={tasks.filter((t) => t.assignee === me.id && parseTask(t).status === 'wait')} profiles={profiles}
-        onAccept={(t) => taskAction('accept', t)} onReject={(t, why) => taskAction('reject', t, why)} />
+      {!camOpen && <FailAck tasks={tasks.filter((t) => t.assignee === me.id && (() => { const p = parseTask(t); return p.failMarked && !p.failAcked })())} profiles={profiles}
+        points={failPoints(tasks, me.id)} onAck={(t) => saveTask(t, { y: new Date() })} />}
+      {!camOpen && <TaskAsk tasks={tasks.filter((t) => t.assignee === me.id && parseTask(t).status === 'wait')} profiles={profiles}
+        onAccept={(t) => taskAction('accept', t)} onReject={(t, why) => taskAction('reject', t, why)} />}
       {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} draft={dialog.draft} date={dialog.date} endDate={dialog.endDate} cats={cats} profiles={profiles}
         rooms={rooms.filter((r) => r.type !== 'notice' || isManager)} roomId={view === 'chat' ? roomId : null} roomName={roomName}
         onClose={close} onSave={(ev, share) => (dialog.ev ? updateEvent(dialog.ev.id, ev) : addEvent(ev, share))}
-        onNewCat={() => setDialog({ type: 'cat', back: dialog })} biz={biz} />}
+        onNewCat={() => setDialog({ type: 'cats', back: dialog })} biz={biz} />}
       {dialog?.type === 'vendors' && <VendorDialog me={me} isManager={isManager} biz={biz} onClose={() => setDialog(dialog.back || null)} />}
       {dialog?.type === 'order2' && <OrderForm me={me} profiles={profiles} biz={biz} order={dialog.order} onClose={close} />}
+      {dialog?.type === 'tasklog' && <TaskLogDialog me={me} task={tasks.find((x) => x.id === dialog.task.id) || dialog.task} profiles={profiles} tl={tl} onClose={close} onFlow={taskFlow} />}
+      {dialog?.type === 'weekly' && <WeeklyDialog me={me} isManager={isManager} isAdmin={isAdmin} tasks={tasks} profiles={profiles} onFail={failTask} onClose={close} />}
+      {dialog?.type === 'cats' && <CategoryManager me={me} isManager={isManager} cats={cats} onSave={saveCat} onDelete={delCat} onClose={() => setDialog(dialog.back || null)} />}
       {dialog?.type === 'cat' && <CategoryDialog cat={dialog.cat} onClose={() => setDialog(dialog.back || null)}
         onSave={(c) => saveCat(dialog.cat?.id, c)}
         onDelete={dialog.cat ? () => { delCat(dialog.cat.id); setDialog(null) } : null} />}
@@ -636,11 +856,11 @@ function Workspace({ me }) {
       <>
         <Mobile
           me={me} profiles={profiles} rooms={rooms} members={members} msgs={msgs} events={events} tasks={tasks}
-          roomId={roomId} setRoomId={setRoomId} view={view} setView={setView} unread={unread} roomName={roomName}
+          roomId={roomId} setRoomId={setRoomId} view={view} setView={setView} setReading={setReading} unread={unread} roomName={roomName}
           calSel={calSel} setCalSel={setCalSel} dialog={dialog} setDialog={setDialog} error={error} setError={setError}
           isManager={isManager} isAdmin={isAdmin} canPost={canPost} canManage={canManage} memberCount={memberCount} roomMembers={roomMembers}
           panel={panel} setPanel={setPanel} panelProps={panelProps} online={online} onlineDev={onlineDev} cats={cats}
-          calEvents={calEvents} feeds={gcal.feeds} duties={duties} biz={biz}
+          calEvents={calEvents} feeds={gcal.feeds} duties={duties} biz={biz} tl={tl}
           reactions={reactions}
           noticeBoard={(r, back) => (
             <NoticeBoard key={r.id} me={me} room={r} title={roomName(r)} msgs={msgs[r.id]} profiles={profiles}
@@ -649,10 +869,10 @@ function Workspace({ me }) {
               onDelete={(id) => setDialog({ type: 'confirm', title: '공지 삭제', text: '이 공지를 지울까요?', ok: '삭제', run: () => delMsg(id) })}
               onAck={ackNotice} onNudge={(to, m) => calls.nudge(to, r.id, roomName(r), parseNotice(m).title)} />
           )}
-          actions={{ send, editMsg, react, delMsg, pin, delEvent, taskAction, delTask, openDm, nudge: (to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '') }}
+          actions={{ send, resend, dropFailed, editMsg, react, delMsg, pin, delEvent, taskAction, delTask, openDm, nudge: (to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '') }}
         />
         {dialogs}
-        <WhatsNew />
+        {!camOpen && <WhatsNew />}
         <div className="mob-alerts">
           <AlarmBar me={me} alarms={alarms} onDismiss={dismissAlarm} onDone={(t) => !t.done && taskAction('done', t)} />
           <AcceptBar tasks={tasks.filter((t) => t.assignee === me.id && parseTask(t).status === 'wait')} profiles={profiles} onAccept={(t) => taskAction('accept', t)} />
@@ -660,7 +880,7 @@ function Workspace({ me }) {
           <CallStatus out={calls.outgoing} profiles={profiles} onClose={calls.clearOutgoing} />
         </div>
         <CallOverlay calls={calls.incoming} profiles={profiles} onAnswer={calls.answer} />
-        <NoticePopup notices={pending} profiles={profiles} onAck={ackNotice} onOpen={openRoom} />
+        {!camOpen && <NoticePopup notices={pending} profiles={profiles} onAck={ackNotice} onOpen={openRoom} />}
       </>
     )
   }
@@ -688,7 +908,7 @@ function Workspace({ me }) {
               me={me} room={room} title={roomName(room)} msgs={msgs[roomId]} profiles={profiles} events={events}
               members={roomMembers} memberCount={memberCount} canPost={canPost} canManage={canManage}
               onMenu={() => {}} onPanel={() => {}}
-              onSend={send} onEdit={editMsg} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions} isManager={isManager}
+              onSend={send} onEdit={editMsg} onResend={resend} onDrop={dropFailed} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions} isManager={isManager}
               onEvent={(draft) => setDialog({ type: 'event', draft })}
               onOpenEvent={() => {}}
               onNudge={(to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '')}
@@ -698,9 +918,10 @@ function Workspace({ me }) {
         {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} draft={dialog.draft} date={dialog.date} endDate={dialog.endDate} cats={cats} profiles={profiles}
           rooms={rooms.filter((r) => r.type !== 'notice' || isManager)} roomId={roomId} roomName={roomName}
           onClose={close} onSave={(ev, share) => (dialog.ev ? updateEvent(dialog.ev.id, ev) : addEvent(ev, share))}
-          onNewCat={() => setDialog({ type: 'cat', back: dialog })} biz={biz} />}
+          onNewCat={() => setDialog({ type: 'cats', back: dialog })} biz={biz} />}
       {dialog?.type === 'vendors' && <VendorDialog me={me} isManager={isManager} biz={biz} onClose={() => setDialog(dialog.back || null)} />}
       {dialog?.type === 'order2' && <OrderForm me={me} profiles={profiles} biz={biz} order={dialog.order} onClose={close} />}
+      {dialog?.type === 'tasklog' && <TaskLogDialog me={me} task={tasks.find((x) => x.id === dialog.task.id) || dialog.task} profiles={profiles} tl={tl} onClose={close} onFlow={taskFlow} />}
         {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
       </div>
     )
@@ -708,7 +929,7 @@ function Workspace({ me }) {
 
   return (
     <div className="shell">
-    <TopBar me={me} rooms={rooms} version={version} msgs={msgs} reactions={reactions} profiles={profiles} loadMsgs={loadMsgs} onReact={react} isManager={isManager} />
+    <TopBar me={me} rooms={rooms} version={version} msgs={msgs} reactions={reactions} profiles={profiles} loadMsgs={loadMsgs} onReact={react} isManager={isManager} onProfile={() => setDialog({ type: 'profile' })} />
     <WhatsNew />
     <TipTicker which="pc" tips={PC_TIPS} notices={recentNotices(rooms, msgs, openRoom)} />
     <AlarmBar me={me} alarms={alarms} onDismiss={dismissAlarm} onDone={(t) => !t.done && taskAction('done', t)} />
@@ -731,6 +952,8 @@ function Workspace({ me }) {
         onCall={(uid, group) => setDialog({ type: 'call', to: uid, group })}
         onPopout={desktop?.popout}
         duties={duties} onDuty={() => setDialog({ type: 'duty' })}
+        tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })}
+        cats={cats} onLeave={() => setDialog({ type: 'event', date: today(), draft: { kind: '월차' } })}
       />
       <div className="scrim" onClick={() => setMenuOpen(false)} />
       <main>
@@ -743,17 +966,33 @@ function Workspace({ me }) {
               onDelete={(id) => setDialog({ type: 'confirm', title: '공지 삭제', text: '이 공지를 지울까요?', ok: '삭제', run: () => delMsg(id) })}
               onAck={ackNotice} onNudge={(to, m) => calls.nudge(to, room.id, roomName(room), parseNotice(m).title)} />
           ) : (
+          <SplitView splitId={splitId} left={splitId && (
+            <Chat
+              key={'split-' + allRoom.id}
+              me={me} room={allRoom} title={roomName(allRoom)} msgs={msgs[allRoom.id]} profiles={profiles} events={events}
+              members={members[allRoom.id] || []} memberCount={Object.values(profiles).filter(deptOf).length} canPost canManage={isManager}
+              onMenu={() => setMenuOpen(true)} onPanel={() => setRoomId(allRoom.id)}
+              onSend={(f) => sendTo(allRoom.id, f)} onEdit={editMsg} onResend={resend} onDrop={dropFailed} onDelete={delMsg} onPin={(id) => pinIn(allRoom.id, id)} onReact={react} reactions={reactions} isManager={isManager}
+              onEvent={(draft) => setDialog({ type: 'event', draft })}
+              onOpenEvent={(d) => { setCalSel(d); setView('cal') }}
+              onNudge={(to, m) => calls.nudge(to, allRoom.id, roomName(allRoom), m.body || m.file_name || '')}
+              onPopout={desktop?.popout ? () => desktop.popout(allRoom.id) : null}
+              onSplit={toggleSplit} split
+            />
+          )}>
           <Chat
             key={room.id}
             me={me} room={room} title={roomName(room)} msgs={msgs[roomId]} profiles={profiles} events={events}
             members={roomMembers} memberCount={memberCount} canPost={canPost} canManage={canManage}
             onMenu={() => setMenuOpen(true)} onPanel={() => setPanel((x) => !x)}
-            onSend={send} onEdit={editMsg} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions} isManager={isManager}
+            onSend={send} onEdit={editMsg} onResend={resend} onDrop={dropFailed} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions} isManager={isManager}
             onEvent={(draft) => setDialog({ type: 'event', draft })}
             onOpenEvent={(d) => { setCalSel(d); setView('cal') }}
             onNudge={(to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '')}
             onPopout={desktop?.popout ? () => desktop.popout(room.id) : null}
+            onSplit={allRoom && wide && room.id !== allRoom.id ? toggleSplit : null} split={!!splitId}
           />
+          </SplitView>
         ))}
         {view === 'chat' && !room && (
           <div className="center muted">
@@ -770,9 +1009,10 @@ function Workspace({ me }) {
                 <svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="2" /></svg>
               </button>
               <div><h1>내 업무 관리</h1><p>진행 중인 업무와 달별 완료 기록</p></div>
-              <button className="btn sp" onClick={() => setDialog({ type: 'task', assignee: me.id })}>업무 추가</button>
+              <MeasButton me={me} />
+              <button className="btn sp" style={{ marginLeft: 0 }} onClick={() => setDialog({ type: 'task' })}>업무 추가</button>
             </header>
-            <div className="pagebody"><TaskBook me={me} tasks={tasks} profiles={profiles} onTask={taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={delTask} /></div>
+            <div className="pagebody"><TaskBook onWeekly={() => setDialog({ type: 'weekly' })} isAdmin={isAdmin} me={me} tasks={tasks} profiles={profiles} onTask={taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={delTask} tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })} /></div>
           </>
         )}
         {view === 'orders' && (
@@ -800,14 +1040,14 @@ function Workspace({ me }) {
               onAdd={(d, end) => setDialog({ type: 'event', date: d, endDate: end })}
               onEdit={(e) => setDialog(e.created_by === me.id ? { type: 'event', ev: e } : null)}
               onDel={(id) => setDialog({ type: 'confirm', title: '일정 삭제', text: '이 일정을 지울까요?', ok: '삭제', run: () => delEvent(id) })}
-              onNewCat={() => setDialog({ type: 'cat' })} onEditCat={(c) => setDialog({ type: 'cat', cat: c })}
+              onNewCat={() => setDialog({ type: 'cats' })} onEditCat={(c) => setDialog({ type: 'cat', cat: c })}
               onDelCat={(c) => setDialog({ type: 'confirm', title: '분류 지우기', text: `"${c.name}" 분류를 지울까요? 이 분류의 일정은 남아 있고 색만 기본으로 돌아가요.`, ok: '지우기', run: () => delCat(c.id) })} />
           </>
         )}
       </main>
       {view === 'chat' && room && (
         <MiniCal me={me} events={calEvents} cats={cats} sel={calSel} setSel={setCalSel}
-          onAdd={(d) => setDialog({ type: 'event', date: d })} onOpen={(d) => { setCalSel(d); setView('cal') }} onOpenBig={() => setView('cal')} />
+          onAdd={(d) => setDialog({ type: 'event', date: d })} onEdit={(e) => setDialog({ type: 'event', ev: e })} onOpen={(d) => { setCalSel(d); setView('cal') }} onOpenBig={() => setView('cal')} />
       )}
       {panel && view === 'chat' && room && <RoomPanel {...panelProps} />}
       {dialogs}

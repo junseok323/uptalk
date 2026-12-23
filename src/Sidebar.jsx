@@ -1,22 +1,28 @@
 import { supabase } from './supabase.js'
+import { unregisterPush } from './platform.js'
 import { ChatIcon, CalIcon, HashIcon, MegaIcon, UserIcon, UsersIcon } from './Icons.jsx'
 import { teamOf } from './Dialogs.jsx'
 import { REQUEST_ROOM } from './TopBar.jsx'
 import Avatar from './Avatar.jsx'
 import { today } from './util.js'
-import { parseTask, urgency, dueLabel } from './taskmeta.js'
-import { deptOf, isPerson } from './config.js'
+import { parseTask, urgency, dueLabel, foldTeam } from './taskmeta.js'
+import { deptOf, isPerson, DEPTS } from './config.js'
 import { AdminTag } from './AdminDialog.jsx'
-import { useEffect, useState } from 'react'
+import { TagChip } from './TaskLog.jsx'
+import { FLOW } from './tasklog.js'
+import { TaskFiles } from './Attach.jsx'
+import { useEffect, useRef, useState } from 'react'
 import mark from './qm-mark-white.png'
 import { useRoomPrefs, toggleRoomPref } from './roomprefs.js'
 import { dutyOn } from './duty.js'
+import { useAbsent } from './attendance.js'
 
-export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, isAdmin, onAdmin, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev, duties, onDuty, onEditTask, onOrder, lastFrom = {}, myOrders = 0, bizReady = false }) {
+export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, isAdmin, onAdmin, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev, duties, onDuty, onEditTask, onOrder, lastFrom = {}, myOrders = 0, bizReady = false, tl, onLog, cats, onLeave }) {
   const T = today()
   // 남은 시간 표시가 계속 줄어들도록 30초마다 다시 그린다
   const [now, setNow] = useState(Date.now())
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(i) }, [])
+  const absent = useAbsent(events, cats, profiles)
   const [menu, setMenu] = useState(null) // {id, x, y} 접속 중 사람 오른쪽 클릭 메뉴
   useEffect(() => {
     if (!menu) return
@@ -52,7 +58,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
   }, [needLast, me.id])
   const mine = tasks.filter((t) => t.assignee === me.id && !t.done) // 끝난 업무는 [내 업무 관리]에서
     .sort((a, b) => a.done - b.done || (parseTask(a).dueAt ?? Infinity) - (parseTask(b).dueAt ?? Infinity))
-  const given = tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id && !(t.done && parseTask(t).checked))
+  const given = foldTeam(tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id && !(t.done && parseTask(t).checked)))
     .sort((a, b) => a.done - b.done || (parseTask(a).dueAt ?? Infinity) - (parseTask(b).dueAt ?? Infinity)) // 기한 지난 것부터
   const myProfile = profiles[me.id]
 
@@ -137,8 +143,9 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
     return (
       <div className={`task ${t.done ? 'done' : ''} ${lv ? 'lv-' + lv : ''}`} onDoubleClick={() => t.created_by === me.id && !t.done && onEditTask?.(t)}>
         <span className="tbody">
-          <span className="tt">{late && <em className="tag-over">기한 지남</em>}{pt.urgent && !t.done && <em className="tag-urgent">긴급</em>}{pt.title}</span>
+          <span className="tt">{pt.failed ? <em className="tag-over fail">실패</em> : late && <em className="tag-over">기한 지남</em>}{pt.urgent && !t.done && <em className="tag-urgent">긴급</em>}{!t.done && <TagChip log={tl?.tagOf(t.id)} onClick={() => onLog?.(t)} />}{!t.done && (() => { const q = tl?.askOf?.(t); return q && <TagChip log={{ tag: FLOW[q.kind].label + (q.user_id !== me.id ? ' · 답 필요' : ''), color: FLOW[q.kind].color, note: q.note }} onClick={() => onLog?.(t)} /> })()}{pt.title}</span>
           {pt.memo && <small>{pt.memo}</small>}
+          <TaskFiles files={t.files} />
           <small>{state}{who && <>{who} · </>}<b className="cd">{dueLabel(t, now)}</b></small>
           <span className="tacts">
             {!gave && pt.status === 'wait' && <button className="ta pri" onClick={() => onTask('accept', t)}>수락</button>}
@@ -146,20 +153,56 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
             {!gave && pt.status === 'done' && <button className="ta ghost" onClick={() => onTask('undo', t)}>되돌리기</button>}
             {!gave && pt.status === 'rejected' && <button className="ta" onClick={() => onTask('accept', t)}>다시 수락</button>}
             {gave && pt.status === 'rejected' && <button className="ta pri" title="담당자에게 다시 수락을 받아요" onClick={() => onTask('reassign', t)}>다시 지시</button>}
+            {gave && !t.done && !pt.cancelled && pt.status !== 'rejected' && (pt.failMarked
+              ? isAdmin && <button className="ta ghost" onClick={() => onTask('unfail', t)}>실패 취소</button>
+              : late && <button className="ta ghost" title="지금 바로 실패로 처리하고 담당자에게 알려요" onClick={() => onTask('fail', t)}>실패</button>)}
             {gave && pt.status === 'done' && <>
               <button className="ta pri" onClick={() => onTask('check', t)}>확인</button>
               <button className="ta ghost" onClick={() => onTask('rework', t)}>보완 요청</button>
             </>}
+            {tl?.ready && onLog && pt.status !== 'wait' && <button className="ta ghost" title="문제·진행 상황을 태그와 메모로 남겨요" onClick={() => onLog(t)}>상황{(tl.logs[t.id] || []).length ? ` ${(tl.logs[t.id] || []).length}` : ''}</button>}
           </span>
         </span>
         {t.created_by === me.id && !t.done && onEditTask && <button className="x ed" aria-label="업무 수정" title="수정" onClick={() => onEditTask(t)}>✎</button>}
-        {(t.created_by === me.id) && <button className="x" aria-label="업무 삭제" onClick={() => onDelTask(t.id)}>×</button>}
+        {(t.created_by === me.id) && (!pt.failMarked || isAdmin) && <button className="x" aria-label="업무 삭제" onClick={() => onDelTask(t.id)}>×</button>}
       </div>
     )
   }
 
+  // 왼쪽 목록에서 방을 누른 뒤 ↑/↓ 키로 위·아래 방으로 옮겨 간다 (목록에 보이는 순서대로, 아직 대화방이 없는 사람은 건너뛴다)
+  const navOrder = [
+    ...shown('notice', notice), ...shown('notice', openRooms), ...shown('team', teams), ...shown('project', project),
+    ...dmPeople.filter((p) => !folds.has('dm') || unread[dmWith[p.id]?.id] > 0).map((p) => dmWith[p.id]).filter(Boolean),
+    ...shown('dm', dmRooms).filter((r) => !dmPeople.some((p) => dmWith[p.id] === r)),
+  ].map((r) => r.id)
+  const asideRef = useRef(null)
+  const navRef = useRef({})
+  navRef.current = { order: navOrder, view, roomId, go }
+  useEffect(() => {
+    let inSide = false // 마지막으로 누른 곳이 왼쪽 목록일 때만 화살표를 쓴다 (채팅 화면 스크롤은 그대로)
+    const down = (e) => { inSide = !!asideRef.current?.contains(e.target) }
+    const key = (e) => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+      if (!inSide || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return
+      const a = document.activeElement
+      if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return
+      if (document.querySelector('dialog[open], [role="dialog"], [role="menu"]')) return
+      const { order, view, roomId, go } = navRef.current
+      if (view !== 'chat') return
+      const i = order.indexOf(roomId)
+      if (i < 0) return
+      const j = i + (e.key === 'ArrowDown' ? 1 : -1)
+      if (j < 0 || j >= order.length) return
+      e.preventDefault()
+      go('chat', order[j])
+      setTimeout(() => asideRef.current?.querySelector('.nav.on')?.scrollIntoView({ block: 'nearest' }), 0)
+    }
+    window.addEventListener('mousedown', down, true); window.addEventListener('keydown', key)
+    return () => { window.removeEventListener('mousedown', down, true); window.removeEventListener('keydown', key) }
+  }, [])
+
   return (
-    <aside>
+    <aside ref={asideRef}>
       <div className="brand"><span className="logo"><img src={mark} alt="QM" /></span><span className="bt">큐엠톡<small>QUALIFIED MEASUREMENT</small></span></div>
       <button className={`nav ${view === 'chat' ? 'on-soft' : ''}`} onClick={() => go('chat')}><ChatIcon />채팅{totalUnread > 0 && <span className="n">{totalUnread > 99 ? '99+' : totalUnread}</span>}</button>
       {/* 안 읽은 대화: 보낸 사람(1:1 은 상대, 단체방은 마지막으로 보낸 사람) 동그라미에 안 읽은 수. 누르면 그 방으로 */}
@@ -217,36 +260,47 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
       <h2><FoldH k="dm" n={unreadIn(dmRooms)}>1:1 대화</FoldH> <button onClick={onNewDm} aria-label="1:1 대화 시작">+</button></h2>
       {dmPeople.filter((p) => !folds.has('dm') || unread[dmWith[p.id]?.id] > 0).map((p) => dmWith[p.id]
         ? <RoomBtn key={p.id} r={dmWith[p.id]} icon={<UserIcon />} />
-        : <button key={p.id} className="nav dmnew" onClick={() => onDmWith?.(p.id)} title={`${p.name}님과 1:1 대화 시작`}>
+        : <button key={p.id} className="nav dmnew" onClick={() => onDmWith?.(p.id)} title={`${p.name}님과 1:1 대화 시작 · 오른쪽 클릭: 부르기, 업무 지시`}
+            onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenu({ id: p.id, x: e.clientX, y: e.clientY }) }}>
             <Avatar p={p} small online={online.has(p.id)} /><span className="nm">{p.name}</span><small>{deptOf(p)?.name}</small>
           </button>)}
       {shown('dm', dmRooms).filter((r) => !dmPeople.some((p) => dmWith[p.id] === r)).map((r) => <RoomBtn key={r.id} r={r} icon={<UserIcon />} />)}
       {!dmPeople.length && !dmRooms.length && !folds.has('dm') && <p className="empty">+ 를 눌러 대화를 시작하세요</p>}
-
-      <h2><FoldH k="online">접속 중 {onlineList.length}명</FoldH></h2>
-      {!folds.has('online') && <div className="online">
-        {onlineList.map((p) => (
-          <button key={p.id} className="nav person"
-            onClick={(e) => { e.stopPropagation(); setMenu({ id: p.id, x: e.clientX, y: e.clientY }) }}
-            onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenu({ id: p.id, x: e.clientX, y: e.clientY }) }}
-            title="누르거나 오른쪽 클릭: 부르기, 업무 지시, 1:1 대화">
-            <Avatar p={p} small online /><span className="nm">{p.name}{p.id === me.id ? ' (나)' : ''}</span><small>{deptOf(p)?.name}</small><DevTag d={onlineDev?.[p.id]} me={p.id === me.id} />
-            {p.id !== me.id && <span className="callbtn" role="button" tabIndex={0} title={`${p.name}님 부르기`}
-              onClick={(e) => { e.stopPropagation(); onCall(p.id) }}>부르기</span>}
-          </button>
-        ))}
-      </div>}
 
       <h2><FoldH k="mine" n={mine.length}>내 업무</FoldH> <span className="h2b">{onOrder && <button className="ord" onClick={onOrder} title="발주 등록: 현장·품목·수량을 적고 담당자에게 업무로 줘요">발주</button>}<button onClick={onAddTask} aria-label="업무 추가">+</button></span></h2>
       {folds.has('mine') ? null : mine.length ? mine.map((t) => <Task key={t.id} t={t} who={t.created_by !== me.id ? `${profiles[t.created_by]?.name ?? ''} 지시` : ''} />)
         : <p className="empty">맡은 업무가 없어요</p>}
       {given.length > 0 && <>
         <h2><FoldH k="given" n={given.length}>내가 지시한 업무</FoldH></h2>
-        {!folds.has('given') && given.map((t) => <Task key={t.id} t={t} gave who={`담당 ${profiles[t.assignee]?.name ?? ''}`} />)}
+        {!folds.has('given') && given.map((t) => <Task key={t.id} t={t} gave who={t._team ? `${parseTask(t).team} 팀 ${t._team}명 · 아무도 안 맡음` : `담당 ${profiles[t.assignee]?.name ?? ''}`} />)}
       </>}
 
+      <h2><FoldH k="absent">출근 안 함 {absent.now.length}명</FoldH> <button onClick={onLeave} aria-label="월차·반차 등록" title="월차·반차, 야간 후 출근 등록">+</button></h2>
+      {!folds.has('absent') && (absent.now.length + absent.later.length > 0 ? <div className="online compact absent">
+        {[...absent.now, ...absent.later].map((x) => (
+          <button key={x.id} className={`ochip ${x.id === me.id ? 'me' : ''} ${absent.later.includes(x) ? 'later' : ''}`}
+            onClick={(e) => { e.stopPropagation(); setMenu({ id: x.id, x: e.clientX, y: e.clientY }) }}
+            onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenu({ id: x.id, x: e.clientX, y: e.clientY }) }}
+            title={`${x.p.name} · ${x.label}${absent.later.includes(x) ? ` (${Math.floor(x.from)}시${x.from % 1 ? ` ${Math.round(x.from % 1 * 60)}분` : ''}부터)` : ''}`}>
+            <i className="odot" style={{ background: deptOf(x.p)?.color || '#888' }} /><span className="nm">{x.p.name}</span><small>{x.label}</small>
+          </button>
+        ))}
+      </div> : <p className="empty">오늘 등록된 사람이 없어요</p>)}
+
+      <h2><FoldH k="online">접속 중 {onlineList.length}명</FoldH></h2>
+      {!folds.has('online') && <div className="online compact">
+        {onlineList.map((p) => (
+          <button key={p.id} className={`ochip ${p.id === me.id ? 'me' : ''}`}
+            onClick={(e) => { e.stopPropagation(); setMenu({ id: p.id, x: e.clientX, y: e.clientY }) }}
+            onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenu({ id: p.id, x: e.clientX, y: e.clientY }) }}
+            title={`${p.name}${p.id === me.id ? ' (나)' : ''} · ${deptOf(p)?.name || ''} · 누르거나 오른쪽 클릭: 부르기, 업무 지시, 1:1 대화`}>
+            <i className="odot" style={{ background: deptOf(p)?.color || p.color || '#888' }} /><span className="nm">{p.name}</span>{(() => { const d = onlineDev?.[p.id]; return d && <i className={`dv ${d.has('m') && !d.has('pc') ? 'm' : ''}`} title={d.has('m') && d.has('pc') ? 'PC·모바일' : d.has('m') ? '모바일' : 'PC'}>{d.has('pc') && d.has('m') ? 'PM' : d.has('m') ? 'M' : 'P'}</i> })()}
+          </button>
+        ))}
+      </div>}
+
       {menu && (
-        <div className="ctx" role="menu" style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 150) }} onClick={(e) => e.stopPropagation()}>
+        <div className="ctx" role="menu" style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 200) }} onClick={(e) => e.stopPropagation()}>
           <div className="ctxh">{profiles[menu.id]?.name}{menu.id === me.id ? ' (나)' : ''}</div>
           {menu.id !== me.id && <button role="menuitem" onClick={() => { onCall(menu.id); setMenu(null) }}>부르기</button>}
           <button role="menuitem" onClick={() => { onAssign(menu.id); setMenu(null) }}>{menu.id === me.id ? '내 업무 추가' : '업무 지시하기'}</button>
@@ -260,7 +314,17 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
           {(() => {
             const r = rooms.find((x) => x.id === rmenu.id)
             const ids = r && r.type !== 'dm' ? (members[r.id] || []).map((m) => m.user_id).filter((id) => id !== me.id && isPerson(profiles[id])) : []
-            return ids.length > 0 && <button role="menuitem" onClick={() => { onCall(ids, roomName(r)); setRmenu(null) }}>전원 부르기 ({ids.length}명)</button>
+            const d = teamOf(r) && DEPTS.find((x) => x.name === teamOf(r))
+            const mates = d ? Object.values(profiles).filter((p) => isPerson(p) && p.color === d.color && p.id !== me.id).length : 0
+            const teamBtn = mates > 0 && <button role="menuitem" onClick={() => { onAssign(`team:${d.color}`); setRmenu(null) }}>{d.name} 업무 지시하기</button>
+            if (ids.length) return <><button role="menuitem" onClick={() => { onCall(ids, roomName(r)); setRmenu(null) }}>전원 부르기 ({ids.length}명)</button>{teamBtn}</>
+            if (teamBtn) return teamBtn
+            // 1:1 대화: 그 사람 부르기·업무 지시
+            const o = r?.type === 'dm' ? (members[r.id] || []).find((m) => m.user_id !== me.id)?.user_id : null
+            return o && <>
+              <button role="menuitem" onClick={() => { onCall(o); setRmenu(null) }}>부르기</button>
+              <button role="menuitem" onClick={() => { onAssign(o); setRmenu(null) }}>업무 지시하기</button>
+            </>
           })()}
           <button role="menuitem" onClick={() => { toggleRoomPref('mute', rmenu.id); setRmenu(null) }}>{mutes.has(rmenu.id) ? '알림 켜기' : '알림 끄기'}</button>
           {onPopout && <button role="menuitem" onClick={() => { onPopout(rmenu.id); setRmenu(null) }}>따로 띄우기</button>}
@@ -270,7 +334,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
         <button className="mebtn" onClick={onProfile} title="내 프로필, 사진 바꾸기"><Avatar p={myProfile} online /></button>
         <div className="who">{myProfile?.name ?? ''}{isAdmin && <AdminTag />}<small>{deptOf(myProfile)?.name ?? ''}</small></div>
         {isAdmin && <button className="link" onClick={onAdmin} title="가입자 목록 보고 관리하기">가입자 관리</button>}
-        <button className="link" onClick={() => supabase.auth.signOut()}>로그아웃</button>
+        <button className="link" onClick={() => unregisterPush(supabase).finally(() => supabase.auth.signOut())}>로그아웃</button>
       </div>
     </aside>
   )

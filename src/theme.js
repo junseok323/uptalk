@@ -13,5 +13,5 @@ export function useTheme() {
   const [t, setT] = useState(initial)
   useEffect(() => { applyTheme(t); try { localStorage.setItem(KEY, t) } catch {} }, [t])
   const ORDER = ['gray', 'light', 'dark']
-  return [t, () => setT((x) => ORDER[(ORDER.indexOf(x) + 1) % ORDER.length])]
+  return [t, () => setT((x) => ORDER[(ORDER.indexOf(x) + 1) % ORDER.length]), setT]
 }

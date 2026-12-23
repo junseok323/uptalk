@@ -1,7 +1,7 @@
 {
   "name": "uptalk",
   "productName": "큐엠톡",
-  "version": "0.8.35",
+  "version": "0.8.91",
   "description": "QM 사내 메신저 큐엠톡: 채팅, 캘린더, 업무 지시",
   "main": "electron/main.cjs",
   "private": true,
@@ -13,6 +13,7 @@
     "release": "node scripts/release.mjs"
   },
   "dependencies": {
+    "@rhwp/core": "0.8.7",
     "@supabase/supabase-js": "2.120.1",
     "electron-updater": "6.8.11",
     "ical.js": "2.2.1",

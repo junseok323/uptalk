@@ -79,37 +79,39 @@ const posOf = {} // 줄마다 흐르는 순번 (화면을 오가며 다시 그�
 const hideOf = {} // 줄마다 이번 실행에서 숨김
 const heldOf = {} // 눌러서 본 줄: 돌아오면 5초 멈췄다가 다시 흐른다
 function Ticker({ kind, label, items }) {
-  const [i, setRaw] = useState(() => (posOf[kind] ??= kind === 'nt' ? 0 : Math.floor(Math.random() * Math.max(1, items.length))))
-  const setI = (f) => setRaw((x) => (posOf[kind] = f(x)))
+  // 글들을 줄줄이 이어서 끊김 없이 흘린다: 화면이 넓으면 여러 개가 함께 보이고, 좁으면 하나씩 지나간다
+  const [start] = useState(() => (posOf[kind] ??= kind === 'nt' ? 0 : Math.floor(Math.random() * Math.max(1, items.length))))
   const [hide, setHide] = useState(() => (kind === 'tip' ? hidden : !!hideOf[kind]))
   useEffect(() => { if (kind !== 'tip') return; const on = () => setHide(false); window.addEventListener('qm-tips-show', on); return () => window.removeEventListener('qm-tips-show', on) }, [kind])
-  // 글 길이에 맞춰 늘 같은 느린 속도(초당 40px)로 흐른다. 마우스를 올리면 멈춘다
-  const win = useRef(null)
-  const [dur, setDur] = useState(20)
+  const train = useRef(null)
+  const [dur, setDur] = useState(30)
   const [held, setHeld] = useState(() => !!heldOf[kind])
-  const [round, setRound] = useState(0)
   useEffect(() => {
     if (!held) return
-    // 앱이 화면에 다시 보일 때부터 5초를 센다
+    // 눌러서 본 뒤: 앱이 화면에 다시 보일 때부터 5초 멈췄다가 다시 흐른다
     let t
-    const start = () => { clearTimeout(t); if (!document.hidden) t = setTimeout(() => { heldOf[kind] = false; setHeld(false) }, 5000) }
-    start()
-    document.addEventListener('visibilitychange', start)
-    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', start) }
+    const go = () => { clearTimeout(t); if (!document.hidden) t = setTimeout(() => { heldOf[kind] = false; setHeld(false) }, 5000) }
+    go()
+    document.addEventListener('visibilitychange', go)
+    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', go) }
   }, [held, kind])
-  const open = it_ => () => { heldOf[kind] = true; setRound((r) => r + 1); setHeld(true); it_.onClick() }
-  const it = items.length ? items[i % items.length] : null
-  const t = it?.text || ''
+  const open = (it) => () => { heldOf[kind] = true; setHeld(true); it.onClick() }
+  const seq = items.length ? [...items.slice(start % items.length), ...items.slice(0, start % items.length)] : []
+  const sig = seq.map((x) => x.text).join('\u0001')
+  // 공지는 초당 55px, 꿀팁은 초당 32px. 두 줄이 따로 흐르게 속도를 다르게 둔다. 같은 줄을 두 번 이어 붙여 절반만큼 움직이면 이음매 없이 돈다
   useLayoutEffect(() => {
-    const span = win.current?.firstChild
-    if (span) setDur(Math.max(10, span.scrollWidth / 40))
-  }, [i, t, hide])
-  if (hide || !it) return null
+    const el = train.current
+    if (el) setDur(Math.max(12, el.scrollWidth / 2 / (kind === 'nt' ? 55 : 32)))
+  }, [sig, hide, kind])
+  if (hide || !seq.length) return null
+  const row = (copy) => seq.map((it, k) => (
+    <em key={copy + ':' + k} className={it.onClick ? 'link' : ''} onClick={it.onClick ? open(it) : undefined} aria-hidden={copy ? true : undefined}>{it.text}</em>
+  ))
   return (
     <div className={`tipbar ${kind}`} role="note">
       <b className={kind === 'nt' ? 'nt' : ''}>{label}</b>
-      <div className={`tipwin ${it.onClick ? 'link' : ''}`} ref={win} onClick={it.onClick && open(it)}>
-        <span key={i + ':' + t + ':' + round} style={{ animationDuration: `${dur}s`, animationPlayState: held ? 'paused' : undefined }} onAnimationEnd={() => setI((x) => x + 1)}>{t}</span>
+      <div className="tipwin">
+        <div className="train" ref={train} key={sig} style={{ animationDuration: `${dur}s`, animationPlayState: held ? 'paused' : undefined }}>{row(0)}{row(1)}</div>
       </div>
       <button type="button" aria-label={`${label} 줄 숨기기`} onClick={() => { if (kind === 'tip') hidden = true; else hideOf[kind] = true; setHide(true) }}>×</button>
     </div>

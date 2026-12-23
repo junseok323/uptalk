@@ -1,3 +1,5 @@
+import { useLang, useMsgTranslation } from './translate.js'
+import { hwpClick, isHwp } from './hwp.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Avatar from './Avatar.jsx'
 import { CalIcon, SendIcon, UsersIcon, SearchIcon, PinIcon, TrashIcon, MegaIcon, HashIcon, ClipIcon, SmileIcon, ReplyIcon, EditIcon, CopyIcon } from './Icons.jsx'
@@ -5,6 +7,7 @@ import { ds, fmt, hm, pd, today } from './util.js'
 import { deptOf } from './config.js'
 import { uploadMany, sizeText } from './files.js'
 import { Thumb } from './Photo.jsx'
+import { LinkCard, VideoMsg, firstUrl } from './LinkPreview.jsx'
 import { galleries } from './gallery.js'
 import Gallery from './Gallery.jsx'
 import { CaptureDialog, useVoice, Lightbox } from './Media.jsx'
@@ -122,7 +125,26 @@ function Body({ text, names, myName }) {
   })
 }
 
-export default function Chat({ me, room, title, msgs, profiles, events, members, memberCount, canPost, canManage, reactions, onMenu, onPanel, onSend, onEdit, onDelete, onPin, onReact, onEvent, onOpenEvent, onNudge, onPopout, isManager }) {
+// 내가 보낸 글의 전송 상태: 보내는 중 / 전송 실패 [다시 보내기] [지우기]
+// 번역 한 줄: 내 언어가 중국어면 한국어 글 아래에 중국어, 한국어면 중국어 글 아래에 한국어
+export function MsgTr({ text }) {
+  const lang = useLang()
+  const v = useMsgTranslation(text, lang)
+  return v ? <p className="mtr" data-notr>{v}</p> : null
+}
+
+export function SendState({ m, actions }) {
+  if (m._pending) return <span className="sendst">보내는 중…</span>
+  if (!m._failed) return null
+  return (
+    <span className="sendst bad">전송 실패
+      <button onClick={() => actions.resend?.(m)}>다시 보내기</button>
+      <button onClick={() => actions.dropFailed?.(m)}>지우기</button>
+    </span>
+  )
+}
+
+export default function Chat({ me, room, title, msgs, profiles, events, members, memberCount, canPost, canManage, reactions, onMenu, onPanel, onSend, onEdit, onDelete, onPin, onReact, onEvent, onOpenEvent, onNudge, onPopout, isManager, onSplit, split, onResend, onDrop }) {
   const [text, setText] = useState('')
   const [q, setQ] = useState('')
   const [searching, setSearching] = useState(false)
@@ -132,6 +154,8 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
   const [mention, setMention] = useState(null) // 입력 중인 @검색어
   const [upload, setUpload] = useState(null) // 올리는 중인 파일 이름
   const [drag, setDrag] = useState(false)
+  const dragT = useRef(null)
+  useEffect(() => () => clearTimeout(dragT.current), [])
   const [note, setNote] = useState('')
   const [readers, setReaders] = useState(null) // 읽음 현황을 펼친 메시지 id
   const [cap, setCap] = useState(null) // 캡처한 화면 dataURL
@@ -248,9 +272,15 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
   const T = today()
   return (
     <section className="chat"
-      onDragOver={(e) => { if (canPost && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDrag(true) } }}
-      onDragLeave={(e) => { if (e.currentTarget === e.target) setDrag(false) }}
-      onDrop={(e) => { e.preventDefault(); setDrag(false); if (canPost) sendFiles([...e.dataTransfer.files]) }}>
+      onDragOver={(e) => {
+        if (canPost && e.dataTransfer.types.includes('Files')) {
+          e.preventDefault(); setDrag(true)
+          // 다른 방으로 빠르게 지나가 dragleave 를 놓쳐도 테두리가 남지 않게: 끌기가 멈추면 곧 지운다
+          clearTimeout(dragT.current); dragT.current = setTimeout(() => setDrag(false), 600)
+        }
+      }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) { clearTimeout(dragT.current); setDrag(false) } }}
+      onDrop={(e) => { e.preventDefault(); clearTimeout(dragT.current); setDrag(false); if (canPost) sendFiles([...e.dataTransfer.files]) }}>
       <header>
         <button className="menu" aria-label="메뉴 열기" onClick={onMenu}>
           <svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="2" /></svg>
@@ -266,6 +296,9 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
             : <button className="ib" aria-label="대화 검색" title="대화 검색" onClick={() => setSearching(true)}><SearchIcon /></button>}
           {onPopout && <button className="ib" onClick={onPopout} aria-label="새 창으로 열기" title="이 방을 따로 띄우기 (방 이름 더블클릭도 돼요)">
             <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M11 3h6v6M17 3l-7 7M14 12v5H3V6h5" /></svg>
+          </button>}
+          {onSplit && <button className={`ib ${split ? 'on' : ''}`} onClick={onSplit} aria-label="화면 2분할" title={split ? '2분할 끄기' : '2분할: 왼쪽에 전체 채팅방을 함께 띄워요'}>
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5" /><path d="M9 3.5v13" /></svg>
           </button>}
           <button className="ib wide" onClick={onPanel} aria-label="멤버와 방 설정" title="멤버와 방 설정"><UsersIcon /><span>{memberCount}</span></button>
         </div>
@@ -311,7 +344,7 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
                       <b>{p?.name ?? '알 수 없음'}</b>{deptOf(p) && <span className="dp">{deptOf(p).name}</span>}
                       <time>{q ? `${fmt(dk)} ` : ''}{hm(m.created_at)}</time>
                       {m.edited_at && <span className="dp">(수정됨)</span>}
-                      {n > 0 && <button className="rd" title={`${n}명이 아직 안 읽음 · 눌러서 누가 안 읽었는지 보기`} onClick={(e) => { e.stopPropagation(); setReaders(readers === m.id ? null : m.id) }}>{n}</button>}
+                      {n > 0 && !m._pending && !m._failed && <button className="rd" title={`${n}명이 아직 안 읽음 · 눌러서 누가 안 읽었는지 보기`} onClick={(e) => { e.stopPropagation(); setReaders(readers === m.id ? null : m.id) }}>{n}</button>}
                       {readers === m.id && (
                         <div className="readers" onClick={(e) => e.stopPropagation()}>
                           <div className="rh">안 읽음 {unreadList(m).length}명</div>
@@ -323,7 +356,8 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
                           {onNudge && <button className="btn" onClick={() => { onNudge(unreadList(m), m); setReaders(null); flash('안 읽은 사람들에게 다시 알렸어요.') }}>안 읽은 {unreadList(m).length}명에게 다시 알리기</button>}
                         </div>
                       )}
-                      <span className="tools" onClick={(e) => e.stopPropagation()}>
+                      <SendState m={m} actions={{ resend: onResend, dropFailed: onDrop }} />
+                      {!m._pending && !m._failed && <span className="tools" onClick={(e) => e.stopPropagation()}>
                         {canPost && <button className="ib xs" aria-label="답장" title="답장" onClick={() => { setReply(m); ta.current?.focus() }}><ReplyIcon /></button>}
                         <button className="ib xs" aria-label="반응" title="반응" onClick={() => setPicker(picker === m.id ? null : m.id)}><SmileIcon /></button>
                         {m.body && <button className="ib xs" aria-label="복사" title="복사" onClick={() => navigator.clipboard.writeText(m.body).then(() => flash('복사했어요.'), () => {})}><CopyIcon /></button>}
@@ -334,7 +368,7 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
                         {picker === m.id && (
                           <span className="rpick">{REACTS.map((e) => <button key={e} onClick={() => { onReact(m.id, e); setPicker(null) }}>{e}</button>)}</span>
                         )}
-                      </span>
+                      </span>}
                     </div>
                     {m.reply_to && (
                       <button className="quote" onClick={() => jump(m.reply_to)}>
@@ -352,13 +386,14 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
                         <span className="pin">📍</span><span><b>위치 공유</b><small>카카오맵에서 열기</small></span>
                       </a>
                     ) : poll ? <Poll poll={poll} mid={m.id} rx={rx} me={me} profiles={profiles} onReact={onReact} />
-                      : m.body && <p><Body text={m.body} names={names} myName={myName} /></p>}
+                      : m.body && <><p data-notr><Body text={m.body} names={names} myName={myName} /></p><MsgTr text={m.body} />{!m.file_url && firstUrl(m.body) && <LinkCard url={firstUrl(m.body)} />}</>}
                     {group ? <Gallery items={group} onOpen={(x) => setLb(photos.findIndex((y) => y.id === x.id))} />
                       : isImg && <button type="button" className="img" onClick={() => setLb(photos.findIndex((x) => x.id === m.id))} title="크게 보기"><Thumb url={m.file_url} alt={m.file_name} /></button>}
                     {m.file_url && m.file_type?.startsWith('audio/') && <div className="voice"><span>음성 메시지</span><audio controls preload="metadata" src={m.file_url} /></div>}
-                    {m.file_url && !isImg && !m.file_type?.startsWith('audio/') && (
-                      <a className="file" href={m.file_url} target="_blank" rel="noreferrer">
-                        <ClipIcon /><span><b>{m.file_name}</b><small>{sizeText(m.file_size)} · 열기·받기</small></span>
+                    {m.file_url && m.file_type?.startsWith('video/') && <VideoMsg url={m.file_url} name={m.file_name} />}
+                    {m.file_url && !isImg && !m.file_type?.startsWith('audio/') && !m.file_type?.startsWith('video/') && (
+                      <a className="file" href={m.file_url} target="_blank" rel="noreferrer" onClick={hwpClick(m.file_url, m.file_name)}>
+                        <ClipIcon /><span><b>{m.file_name}</b><small>{sizeText(m.file_size)} · {isHwp(m.file_name) ? '눌러서 바로 보기' : '열기·받기'}</small></span>
                       </a>
                     )}
                     {m.event_id && (ev ? (
@@ -417,16 +452,20 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
             {desktop?.captureScreen && <button type="button" className="ib" aria-label="화면 캡처" title="화면 캡처해서 보내기" onClick={capture}>
               <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3 7V4h3M14 4h3v3M17 13v3h-3M6 16H3v-3M8 10h4M10 8v4" /></svg>
             </button>}
-            <button type="button" className={`ib ${voice.recording ? 'rec' : ''}`} aria-label={voice.recording ? '녹음 끝내고 보내기' : '음성 메시지'} title={voice.recording ? '녹음 끝내고 보내기' : '음성 메시지 녹음'}
-              onClick={() => (voice.recording ? voice.stop(true) : voice.start())}>
-              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="7.5" y="2.5" width="5" height="9" rx="2.5" /><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v3" /></svg>
-            </button>
-            {voice.recording && <span className="recinfo">녹음 중 {Math.floor(voice.sec / 60)}:{String(voice.sec % 60).padStart(2, '0')} <button type="button" className="link" onClick={() => voice.stop(false)}>취소</button></span>}
-            <button type="button" className="ib" aria-label="일정 등록" title="일정 등록" onClick={() => onEvent()}><CalIcon /></button>
-            <button type="button" className="ib" aria-label="투표" title="투표 만들기" onClick={() => setPollOpen(true)}>
-              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 16V9M10 16V4M16 16v-5M2.5 16.5h15" /></svg>
-            </button>
-            <button type="button" className="ib" aria-label="예약 메시지" title="예약 메시지 (정한 시간에 보내기)" onClick={() => setSchedOpen(true)}><ClockIcon /></button>
+            <span className="epwrap" onClick={(e) => e.stopPropagation()}>
+              <button type="button" className={`ib ${picker === 'more' ? 'on' : ''} ${voice.recording ? 'rec' : ''}`} aria-label="더보기" title="더보기: 음성 녹음, 일정 등록, 투표, 예약 메시지" onClick={() => setPicker(picker === 'more' ? null : 'more')}>
+                <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2"><path d="M10 4v12M4 10h12" /></svg>
+              </button>
+              {picker === 'more' && <span className="morepick" role="menu">
+                <button type="button" role="menuitem" onClick={() => { setPicker(null); voice.recording ? voice.stop(true) : voice.start() }}>
+                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="7.5" y="2.5" width="5" height="9" rx="2.5" /><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v3" /></svg>{voice.recording ? '녹음 끝내고 보내기' : '음성 메시지 녹음'}</button>
+                <button type="button" role="menuitem" onClick={() => { setPicker(null); onEvent() }}><CalIcon />일정 등록</button>
+                <button type="button" role="menuitem" onClick={() => { setPicker(null); setPollOpen(true) }}>
+                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 16V9M10 16V4M16 16v-5M2.5 16.5h15" /></svg>투표 만들기</button>
+                <button type="button" role="menuitem" onClick={() => { setPicker(null); setSchedOpen(true) }}><ClockIcon />예약 메시지</button>
+              </span>}
+            </span>
+            {voice.recording && <span className="recinfo">녹음 중 {Math.floor(voice.sec / 60)}:{String(voice.sec % 60).padStart(2, '0')} <button type="button" className="link" onClick={() => voice.stop(true)}>보내기</button> <button type="button" className="link" onClick={() => voice.stop(false)}>취소</button></span>}
             <span className="epwrap" onClick={(e) => e.stopPropagation()}>
               <button type="button" className="ib" aria-label="이모지" title="이모지" onClick={() => setPicker(picker === 'emoji' ? null : 'emoji')}><SmileIcon /></button>
               {picker === 'emoji' && <span className="epick">{EMOJIS.map((em) => <button type="button" key={em} onClick={() => insertEmoji(em)}>{em}</button>)}</span>}

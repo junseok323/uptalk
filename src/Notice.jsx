@@ -1,6 +1,7 @@
 // 공지방: 채팅이 아니라 공지 게시판. 공지 = 공지방의 메시지 (본문 첫 줄 = 제목, "[중요] " 로 시작하면 중요 공지)
 // 읽음 확인 = message_reactions 의 '✔' (사람마다 한 번). 새 공지는 [읽음]을 누를 때까지 화면 위에 떠 있다.
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { hwpClick } from './hwp.js'
 import Avatar from './Avatar.jsx'
 import { MegaIcon, ClipIcon, TrashIcon } from './Icons.jsx'
 import { fmt, hm, ds, desktop } from './util.js'
@@ -44,18 +45,33 @@ export function currentOcc(m, now = new Date()) {
   return occ
 }
 export const ackEmoji = (occ) => ACK + (occ || '')
+// 이 기기에서 [읽음]을 누른 공지 회차("메시지id|회차")를 따로 기억한다.
+// 서버의 읽음 기록을 늦게·덜 받아와도(업데이트로 새로 켜질 때 등) 이미 읽은 공지는 다시 띄우지 않는다
+const ACKED = 'qm-acked-notices'
+export function ackedHere() {
+  try { return new Set(JSON.parse(localStorage.getItem(ACKED) || '[]')) } catch { return new Set() }
+}
+export function rememberAck(key) {
+  try {
+    const all = [...ackedHere()].filter((k) => k !== key)
+    all.push(String(key))
+    localStorage.setItem(ACKED, JSON.stringify(all.slice(-500)))
+  } catch { /* 저장 못 해도 서버 기록으로 동작 */ }
+}
 export const noticeTime = (iso) => `${fmt(ds(new Date(iso)))} ${hm(iso)}`
 
 // 내가 아직 [읽음]을 안 누른 공지 회차 (내가 쓴 것 제외). 각 항목에 _key = "id|회차"
 export function pendingNotices(rooms, msgs, reactions, meId, now = new Date()) {
   const out = []
+  const here = ackedHere()
   for (const r of rooms) {
     if (r.type !== 'notice') continue
     for (const m of msgs[r.id] || []) {
-      if (m.user_id === meId || m.created_at < NOTICE_SINCE) continue
+      if (m._c || m._pending || m.user_id === meId || m.created_at < NOTICE_SINCE) continue // _c: 기기에 저장해 둔 글(읽음 기록을 아직 안 받음)
       const occ = currentOcc(m, now)
       if (occ === null) continue
       if ((reactions[m.id] || []).some((x) => x.user_id === meId && x.emoji === ackEmoji(occ))) continue
+      if (here.has(`${m.id}|${occ}`)) continue
       out.push({ ...m, _occ: occ, _key: `${m.id}|${occ}` })
     }
   }
@@ -187,7 +203,7 @@ export default function NoticeBoard({ me, room, title, msgs, profiles, members, 
               {n.body && <p className="nbody">{n.body}</p>}
               {m.file_url && (isImg
                 ? <a href={m.file_url} target="_blank" rel="noreferrer"><Thumb className="nimg" url={m.file_url} alt={m.file_name} /></a>
-                : <a className="file" href={m.file_url} target="_blank" rel="noreferrer"><ClipIcon />{m.file_name} <small>{sizeText(m.file_size)}</small></a>)}
+                : <a className="file" href={m.file_url} target="_blank" rel="noreferrer" onClick={hwpClick(m.file_url, m.file_name)}><ClipIcon />{m.file_name} <small>{sizeText(m.file_size)}</small></a>)}
               <div className="nfoot" onClick={(e) => e.stopPropagation()}>
                 {!legacy && <button className="rd" onClick={() => setOpen(open === m.id ? null : m.id)}>{n.repeat && currentOcc(m) ? `${currentOcc(m).slice(5).replace('-', '/')} 회차 ` : ''}확인 {ok.filter((u) => targets.includes(u)).length}/{targets.length}명</button>}
                 <span style={{ flex: 1 }} />

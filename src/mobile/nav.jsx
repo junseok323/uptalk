@@ -5,8 +5,10 @@ import { getLocation } from './media.js'
 import { GuardSheet } from './person.jsx'
 import { IcGauge, IcNav, IcHome, IcOffice, IcMates } from './icons.jsx'
 import { today, ds, addDays } from '../util.js'
+import { kindOf, plainMemo } from '../attendance.js'
 import { supabase } from '../supabase.js'
 import { isPerson } from '../config.js'
+import { MeasButton } from '../Meas.jsx'
 
 // 캘린더 위 바로가기 줄: 계측프로그램 · 현장가기 · 복귀하기
 // 길안내는 폰에 깔린 내비 앱으로 넘긴다 (T맵, 카카오맵, 네이버지도, 구글지도). 고른 앱은 qm-nav 에 저장
@@ -98,10 +100,11 @@ async function go(app, dest, kind = 'site', stops = [], riders = []) {
   return openDest(app, navUrl(app, dest), app !== 'google' && navUrl('google', dest))
 }
 
-export function QuickBar() {
+export function QuickBar({ me }) {
   return (
     <div className="mquick">
       <button onClick={() => openUrl(MEAS_URL)}><IcGauge />계측프로그램</button>
+      {me && <MeasButton me={me} quick />}
       <button onClick={() => openNav('site')}><IcNav />현장가기</button>
       <button onClick={() => openNav('back')}><IcHome />복귀하기</button>
     </div>
@@ -112,9 +115,9 @@ export function QuickBar() {
 function upcoming(events) {
   const a = today(), b = ds(addDays(new Date(), 7))
   const seen = new Set()
-  return (events || []).filter((e) => (e.end_date || e.date) >= a && e.date <= b)
+  return (events || []).filter((e) => (e.end_date || e.date) >= a && e.date <= b && !kindOf(e.title))
     .sort((x, y) => x.date.localeCompare(y.date))
-    .map((e) => ({ label: e.title, q: (e.memo || '').trim() || e.title, date: e.date }))
+    .map((e) => ({ label: e.title, q: plainMemo(e.memo) || e.title, date: e.date }))
     .filter((x) => !seen.has(x.q) && seen.add(x.q)).slice(0, 6)
 }
 
@@ -271,7 +274,7 @@ export function TripLog({ me, profiles, isManager, onClose }) {
     if (!all) q = q.eq('user_id', me.id)
     setRows(null)
     q.then(({ data, error }) => {
-      if (error) setErr(/trips/.test(error.message) ? '서버에 출장 일지 표가 아직 없어요. 관리자에게 DB 설정(011_trips)을 부탁해 주세요.' : error.message)
+      if (error) setErr(error.code === '42501' || /permission/.test(error.message) ? '서버에서 출장 일지 권한이 막혀 있어요. 관리자에게 DB 설정(011_trips)을 부탁해 주세요.' : /trips/.test(error.message) ? '서버에 출장 일지 표가 아직 없어요. 관리자에게 DB 설정(011_trips)을 부탁해 주세요.' : error.message)
       else setRows(data)
     })
   }, [all, me.id])

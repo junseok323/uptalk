@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('desktop', {
     return () => ipcRenderer.removeListener('open-room', h)
   },
   badge: (count) => ipcRenderer.invoke('badge', count),
+  jumpList: (list) => ipcRenderer.invoke('jumplist', list), // 작업표시줄 아이콘 오른쪽 클릭 채팅 목록 [{ id, title, unread }]
   version: () => ipcRenderer.invoke('app:ui-version'),
   createShortcut: () => ipcRenderer.invoke('shortcut:create'),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
@@ -19,6 +20,10 @@ contextBridge.exposeInMainWorld('desktop', {
   setWindow: (o) => ipcRenderer.invoke('win:set', o), // { opacity, dim, pin }
   setOverlay: (o) => ipcRenderer.invoke('win:overlay', o),
   popout: (roomId) => ipcRenderer.invoke('win:popout', roomId), // 채팅방을 따로 띄우기
+  getAutoChats: () => ipcRenderer.invoke('autochats:get'), // 새 메시지 온 방을 작업표시줄에 따로 띄우기 켜짐 여부
+  setAutoChats: (v) => ipcRenderer.invoke('autochats:set', v),
+  getNoSleep: () => ipcRenderer.invoke('power:get'), // PC 절전 막기 켜짐 여부
+  setNoSleep: (v) => ipcRenderer.invoke('power:set', v),
   saveFile: (o) => ipcRenderer.invoke('file:save', o), // { dir, name, url } → { ok, path } | { ok:false, error }
   pickFolder: (defaultPath) => ipcRenderer.invoke('folder:pick', defaultPath), // 고른 폴더 경로 또는 null
   openPhotos: (o) => ipcRenderer.invoke('photo:open', o), // 사진 보기 창 { items:[{url,name,who,at}], index }
@@ -35,6 +40,15 @@ contextBridge.exposeInMainWorld('desktop', {
     const h = (_e, id) => cb(id)
     ipcRenderer.on('notice-ack', h)
     return () => ipcRenderer.removeListener('notice-ack', h)
+  },
+  // 계측 점검 PC: measCheck() → { ok, result } | { ok:false, login?, error }, measLogin() 은 로그인 창을 띄운다
+  measCheck: () => ipcRenderer.invoke('meas:check'),
+  measLogin: () => ipcRenderer.invoke('meas:login'),
+  measStatus: () => ipcRenderer.invoke('meas:status'),
+  onMeasProgress: (cb) => {
+    const h = (_e, p) => cb(p)
+    ipcRenderer.on('meas-progress', h)
+    return () => ipcRenderer.removeListener('meas-progress', h)
   },
   onUpdate: (cb) => {
     const h = (_e, data) => cb(data)

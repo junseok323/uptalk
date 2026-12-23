@@ -1,3 +1,4 @@
+import { TodayBoard } from './Today.jsx'
 import { vendorOf } from './biz.js'
 import { useEffect, useMemo, useState } from 'react'
 import { WD, addDays, ds, fmt, pd, today } from './util.js'
@@ -63,9 +64,10 @@ export default function Calendar({ me, events, cats, feeds, onGcal, profiles, is
   return (
     <section className="cal3">
       <div className="cats">
+        <TodayBoard events={events} cats={cats} profiles={profiles} date={S} />
         <button className="btn wide" onClick={() => onAdd(S)}>+ 일정 만들기</button>
         <label className="inline"><input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} /> 내 일정만</label>
-        <h4>업무 분류</h4>
+        <h4>업무 분류 {cats && <button className="link small" onClick={onNewCat}>관리</button>}</h4>
         {cats ? <>
           {cats.map((c) => (
             <div key={c.id} className="cat" title={(c.created_by === me.id || isManager) ? '더블클릭하거나 연필을 눌러 이름·색 바꾸기' : ''}
@@ -81,7 +83,7 @@ export default function Calendar({ me, events, cats, feeds, onGcal, profiles, is
               </span>}
             </div>
           ))}
-          <button className="link" onClick={onNewCat}>+ 분류 추가</button>
+          <button className="link" onClick={onNewCat}>+ 분류 추가 · 색 바꾸기</button>
         </> : <p className="muted small">분류 기능은 서버 준비 후 켜져요.</p>}
         {feeds && <>
           <h4>구글 캘린더</h4>
@@ -123,7 +125,7 @@ export default function Calendar({ me, events, cats, feeds, onGcal, profiles, is
                   const multi = e.end_date && e.end_date > e.date
                   return (
                     <button key={e.id + k} className={`e ${e.time && !multi ? 'timed' : 'bar'}`} style={{ '--c': colorOf(e) }}
-                      onClick={(x) => { x.stopPropagation(); setSel(k); onEdit(e) }} title={`${vendorOf(e.vendor_id) ? '[' + vendorOf(e.vendor_id) + '] ' : ''}${e.title}${e.location ? ' · ' + e.location : ''}`}>
+                      onClick={(x) => { x.stopPropagation(); setSel(k); onEdit(e) }} onDoubleClick={(x) => x.stopPropagation()} title={`${vendorOf(e.vendor_id) ? '[' + vendorOf(e.vendor_id) + '] ' : ''}${e.title}${e.location ? ' · ' + e.location : ''}`}>
                       {e.time && !multi && <i />}{e.time && !multi ? `${e.time} ` : ''}{vendorOf(e.vendor_id) && <span className="evd">{vendorOf(e.vendor_id)}</span>}{e.title}
                     </button>
                   )

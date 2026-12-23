@@ -83,6 +83,24 @@ export function useVoice(onSend, onError) {
 }
 
 // 사진 크게 보기 (← → 로 넘기기, Esc 닫기)
+// 좌우로 밀어서 넘기기 (휴대폰). 브라우저가 중간에 동작을 가져가도(touchcancel) 마지막 위치로 판단한다
+const sw = { s0: null, last: null } // 한 번에 하나의 사진 보기만 열리므로 공용 (다시 그려져도 유지)
+export function swipeHandlers(onStep, off) {
+  const end = () => {
+    const a = sw.s0, b = sw.last; sw.s0 = sw.last = null
+    if (!a || !b || off?.()) return
+    const dx = b.x - a.x, dy = b.y - a.y
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) onStep(dx < 0 ? 1 : -1)
+  }
+  const pt = (t) => ({ x: t.clientX, y: t.clientY })
+  return {
+    onTouchStart: (e) => { if (e.touches.length === 1) { sw.s0 = sw.last = pt(e.touches[0]) } else sw.s0 = null },
+    onTouchMove: (e) => { if (sw.s0 && e.touches.length === 1) sw.last = pt(e.touches[0]); else sw.s0 = null },
+    onTouchEnd: (e) => { if (sw.s0 && e.changedTouches[0]) sw.last = pt(e.changedTouches[0]); end() },
+    onTouchCancel: end,
+  }
+}
+
 export function Lightbox({ items, index, onClose, profiles }) {
   const [i, setI] = useState(index)
   const it = items[i]
@@ -105,7 +123,8 @@ export function Lightbox({ items, index, onClose, profiles }) {
   }, [items.length, onClose])
   if (!it || ext) return null
   return (
-    <div className="lightbox" onClick={onClose} role="dialog" aria-label="사진 보기">
+    <div className="lightbox" onClick={onClose} role="dialog" aria-label="사진 보기"
+      {...swipeHandlers((d) => setI((x) => Math.min(items.length - 1, Math.max(0, x + d))))}>
       <FullPhoto key={it.file_url} url={it.file_url} alt={it.file_name} onClick={(e) => e.stopPropagation()} />
       <div className="lbbar" onClick={(e) => e.stopPropagation()}>
         <span>{it.file_name}</span>
