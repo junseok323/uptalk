@@ -47,8 +47,15 @@ export const APK_URL = `https://github.com/${REPO}/releases/download/android/upt
 const QmNotify = isAndroid ? registerPlugin('QmNotify') : null
 // 그 방을 보면 알림창에 쌓인 그 방 알림을 지운다
 export const clearRoomNotify = (roomId) => QmNotify?.clear({ roomId: String(roomId) }).catch(() => {})
+// PC: 읽은 시각까지 온 방 알림을 Windows 알림 센터에서 지운다. reads = { 방 id: 읽은 시각 } (예전 PC 앱에는 이 기능이 없다)
+export const clearReadNotify = (reads) => desktop?.clearNotify?.({ reads })?.catch(() => {})
+// PC: 이미 처리한 업무의 알림을 지운다 (notify 의 key 로 찾는다)
+export const clearKeyNotify = (keys) => { if (keys.length) desktop?.clearNotify?.({ keys })?.catch(() => {}) }
 // 업무·캘린더 화면을 열면 알림창에 남은 업무·일정 알림을 지운다 (홈 화면 아이콘 숫자도 같이 줄어든다)
-export const clearViewNotify = (view) => QmNotify?.clearView?.({ view: String(view) }).catch(() => {})
+export const clearViewNotify = (view) => {
+  QmNotify?.clearView?.({ view: String(view) }).catch(() => {})
+  desktop?.clearNotify?.({ view: String(view) })?.catch(() => {})
+}
 // 알림의 답장/읽음 버튼: fn('reply'|'read', { roomId, text })
 export function onNotifyAction(fn) {
   if (!QmNotify) return () => {}
@@ -82,7 +89,7 @@ export function askNotifyPermission() {
   return notifReady
 }
 
-// n: { title, body, roomId?, view?, initial?, color?, ink? } (PC 알림 팝업과 같은 형식)
+// n: { title, body, roomId?, view?, initial?, color?, ink?, at?(메시지 시각), key?(업무 알림 이름: ask:업무id 는 수락하면, task:업무id 는 끝나면 지운다) } (PC 알림 팝업과 같은 형식)
 export async function notify(n) {
   // 알림 끈 방 (이 기기 설정). 나를 @부른 메시지는 그래도 알린다
   try {

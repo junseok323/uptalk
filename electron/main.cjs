@@ -156,7 +156,7 @@ function createTrayMenu() {
 const SHELL_API = 2
 // 프로그램(electron/ 폴더) 자체를 바꿀 때만 올린다. 이 숫자가 올라간 릴리스만 설치 파일로 업데이트하고,
 // 나머지는 화면만 바꿔서 창이 닫히지 않는다.
-const SHELL_BUILD = 20
+const SHELL_BUILD = 21
 const UI_BASE = 'https://github.com/junseok323/uptalk/releases/latest/download/'
 const uiDir = () => path.join(app.getPath('userData'), 'ui')
 const newer = (a, b) => {
@@ -737,16 +737,25 @@ function showToast({ title, body, roomId, initial, color, ink }) {
 
 // Windows 기본 알림(오른쪽 아래 알림 센터 팝업). 창을 닫아 트레이에만 있어도 뜬다.
 // 앱 이름·아이콘은 설치 때 만든 시작 메뉴 바로가기(AppUserModelId = com.company.uptalk, 이름 큐엠톡)를 따른다.
-const live = new Set() // 알림 객체를 잡아 둬야 클릭이 동작한다
+// 띄운 알림은 장부(toastbook)에 적어 둔다: 객체를 잡아 둬야 클릭이 동작하고, 다른 기기에서 읽으면 알림 센터에서 지울 수 있다
+const { createToastBook, cleanHistory } = require('./toastbook.cjs')
+const APP_ID = 'com.company.uptalk'
+let book = null
+const toastBook = () => (book ||= createToastBook({
+  file: path.join(app.getPath('userData'), 'toasts.json'),
+  removeByTag: (tags) => cleanHistory(APP_ID, tags),
+  clearAll: () => { if (app.isPackaged) cleanHistory(APP_ID) }
+}))
 // 알림을 띄웠으면 true 를 돌려준다 → 화면 쪽이 큐엠 목소리 알림음을 들려준다 (Windows 기본 소리는 끈다)
-function nativeToast({ title, body, roomId }) {
+function nativeToast({ title, body, roomId, at, key, view }) {
   if (win && win.isVisible() && win.isFocused()) return false
   const pp = roomId && pops.get(roomId)
   if (pp && !pp.isDestroyed() && pp.isFocused()) return false
   if (!Notification.isSupported()) { showToast({ title, body, roomId }); return true }
   const t = String(title || '큐엠톡').slice(0, 80), b = String(body || '').slice(0, 250)
   const x = (v) => String(v).replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]))
-  const opts = { title: t, body: b, icon: icon(), silent: true }
+  const tag = require('crypto').randomUUID()
+  const opts = { id: tag, title: t, body: b, icon: icon(), silent: true }
   // Windows: 방 알림에는 [답장] [읽음] 버튼을 붙인다
   if (process.platform === 'win32' && app.isPackaged && roomId) {
     const r = encodeURIComponent(roomId)
@@ -754,16 +763,19 @@ function nativeToast({ title, body, roomId }) {
       `<actions><action content="답장" activationType="protocol" arguments="qmtalk://reply/${r}"/><action content="읽음" activationType="protocol" arguments="qmtalk://read/${r}"/></actions><audio silent="true"/></toast>`
   }
   const n = new Notification(opts)
-  live.add(n)
-  const done = () => live.delete(n)
+  toastBook().add(n, tag, { roomId, at, key, view })
+  const done = () => toastBook().forget(tag)
   n.on('click', () => { openRoom(roomId); done() })
-  n.on('close', done)
+  // 시간이 지나 팝업만 사라진 것(timedOut)은 알림 센터에 남아 있으니 장부에 둔다
+  n.on('close', (e) => { if (e?.reason === 'userCanceled') done() })
   n.on('failed', () => { done(); showToast({ title, body, roomId }) })
   n.show()
   if (win && !win.isFocused()) win.flashFrame(true)
   return true
 }
 ipcMain.handle('notify', (_e, data) => nativeToast(data || {}))
+// 다른 기기에서 읽었거나 처리한 알림을 알림 센터에서 지운다 { reads, keys, view }
+ipcMain.handle('notify:clear', (_e, o) => toastBook().clear(o || {}))
 
 // ---------- 화면 캡처 (카카오톡처럼): 내 창을 잠깐 숨기고 화면 전체를 찍어서 돌려준다. 자르기는 화면에서 ----------
 ipcMain.handle('capture:screen', async (e) => {
@@ -863,6 +875,8 @@ app.whenReady().then(() => {
   }
   createWindow()
   createTray(); applyNoSleep()
+  toastBook().expire()
+  setInterval(() => toastBook().expire(), 10 * 60 * 1000)
   // 꺼져 있을 때 작업표시줄 채팅 목록에서 방을 고르면 그 주소를 받아 켜진다
   const link = process.argv.find((a) => String(a).startsWith('qmtalk://'))
   if (link) handleLink(link)
