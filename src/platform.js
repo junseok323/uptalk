@@ -201,13 +201,22 @@ export const widget = {
   status: () => (QmWidget ? QmWidget.status().catch(() => null) : Promise.resolve(null)),
   pin: () => (QmWidget ? QmWidget.pin().then((r) => r?.ok).catch(() => false) : Promise.resolve(false))
 }
+// 바탕화면 바로가기: 누르면 qmtalk://photo/load 로 앱이 열려 바로 카메라가 뜬다 (native 19+, android/.../QmShortcutPlugin.java)
+const QmShortcut = isAndroid ? registerPlugin('QmShortcut') : null
+export const photoShortcut = {
+  // { canPin, pinned: ['load', 'gear'] }. 쓸 수 없는 앱이면 null
+  status: async () => (QmShortcut && (await nativeLevel()) >= 19 ? QmShortcut.status().catch(() => null) : null),
+  pin: (kind) => QmShortcut.pin({ kind }).then((r) => !!r?.ok).catch(() => false)
+}
 // 위젯을 누르면 qmtalk://cal/2026-12-16 같은 주소로 앱이 열린다
 export function onAppLink(fn) {
   if (!isAndroid) return () => {}
   // 같은 주소가 두 길(appUrlOpen, 네이티브 보관)로 와도 한 번만
   let lastUrl = '', lastAt = 0
-  const go = (url) => { if (!url || (url === lastUrl && Date.now() - lastAt < 3000)) return; lastUrl = url; lastAt = Date.now(); fn(url) }
-  const take = () => QmShareP?.takeLink().then((r) => go(r?.url)).catch(() => {})
+  // 사진 바로가기는 한 번 누르면 한 번만: 꺼내면 비워지는 네이티브 보관함으로만 받는다 (getLaunchUrl 은 화면이 새로고침될 때마다 같은 주소를 또 준다)
+  const isPhoto = (url) => /^qmtalk:\/\/photo\//.test(url || '')
+  const go = (url) => { if (!url || isPhoto(url) || (url === lastUrl && Date.now() - lastAt < 3000)) return; lastUrl = url; lastAt = Date.now(); fn(url) }
+  const take = () => QmShareP?.takeLink().then((r) => (isPhoto(r?.url) ? fn(r.url) : go(r?.url))).catch(() => {})
   CapApp.getLaunchUrl().then((r) => r?.url && go(r.url)).catch(() => {})
   take()
   const hs = [

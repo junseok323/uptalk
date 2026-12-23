@@ -79,6 +79,7 @@ const when = (iso) => {
 export default function Mobile(p) {
   const { me, rooms, msgs, roomId, setRoomId, setView, unread, dialog, setDialog, error, setError, panel, setPanel, panelProps } = p
   const [tab, setTab] = useState('chat') // chat | cal | tasks | more
+  const [photoReq, setPhotoReq] = useState(null) // 바탕화면 바로가기로 연 사진 종류 {kind}
   const [inRoom, setInRoom] = useState(false)
   const [only, setOnly] = useState(false) // 채팅 목록: 안 읽은 방만
   const [update, setUpdate] = useState(null) // { cur, next, asked }
@@ -202,9 +203,10 @@ export default function Mobile(p) {
   useEffect(() => { if (widgetData) widget.update(JSON.parse(widgetData), here) }, [widgetData, here])
   // 위젯을 누르면 그 날짜의 캘린더나 업무 화면으로
   useEffect(() => onAppLink((url) => {
-    const m = url.match(/^qmtalk:\/\/(cal|add|tasks|room)\/?([\w-]*)/)
+    const m = url.match(/^qmtalk:\/\/(cal|add|tasks|room|photo)\/?([\w-]*)/)
     if (!m) return
     setPanel(false); setInRoom(false)
+    if (m[1] === 'photo') { closeHwp(); setDialog(null); setPhotoReq({ kind: m[2] }); return setTab('tasks') }
     if (m[1] === 'tasks') return setTab('tasks')
     if (m[1] === 'room') { if (m[2]) { setRoomId(isNaN(m[2]) ? m[2] : Number(m[2])); setTab('chat'); setInRoom(true) } else setTab('chat'); return }
     setTab('cal')
@@ -276,7 +278,7 @@ export default function Mobile(p) {
   } else if (tab === 'cal') {
     screen = <Cal {...p} events={p.calEvents || p.events} />
   } else if (tab === 'tasks') {
-    screen = <Tasks {...p} onOrders={() => setTab('orders')} />
+    screen = <Tasks {...p} photoReq={photoReq} onPhotoReq={() => setPhotoReq(null)} onOrders={() => setTab('orders')} />
   } else if (tab === 'orders') {
     screen = (
       <>
@@ -1058,7 +1060,7 @@ function Cal({ events, cats, feeds, profiles, me, isManager, calSel, setCalSel, 
   )
 }
 
-function Tasks({ me, tasks, profiles, actions, setDialog, biz, onOrders, tl, isAdmin }) {
+function Tasks({ me, tasks, profiles, actions, setDialog, biz, onOrders, tl, isAdmin, photoReq, onPhotoReq }) {
   const [pick, setPick] = useState(null) // + 를 누르면 먼저 담당자 고르기 (검색어)
   const [, tick] = useState(0)
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 60000); return () => clearInterval(t) }, [])
@@ -1069,7 +1071,7 @@ function Tasks({ me, tasks, profiles, actions, setDialog, biz, onOrders, tl, isA
       </Top>
       <div className="scroll">
         <div className="measrow"><MeasButton me={me} mobile /></div>
-        <SitePhotos me={me} profiles={profiles} />
+        <SitePhotos me={me} profiles={profiles} req={photoReq} onReq={onPhotoReq} />
         <TaskBook mobile onWeekly={() => setDialog({ type: 'weekly' })} isAdmin={isAdmin} me={me} tasks={tasks} profiles={profiles} onTask={actions.taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={actions.delTask} tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })} />
       </div>
       <button className="fab" aria-label="업무 추가" onClick={() => setPick('')}><PlusIcon /></button>
