@@ -27,7 +27,7 @@ export const teamOf = (tasks, me, profiles) => {
   return tasks.filter((t) => { const p = parseTask(t); return p.group && p.team === dept && p.acceptedAt && !t.done && !p.cancelled && t.assignee !== me.id && t.created_by !== me.id }).sort(sortOpen)
 }
 
-export default function TaskBook({ me, isAdmin, tasks, profiles, onTask, onEdit, onDel, seg: seg0 = 'mine', mobile, tl, onLog, onWeekly }) {
+export default function TaskBook({ me, isAdmin, tasks, profiles, onTask, onEdit, onDel, seg: seg0 = 'mine', mobile, tl, onLog, onWeekly, onPoints }) {
   const [seg, setSeg] = useState(seg0)
   const [mon, setMon] = useState(null)
   const { mine, given } = openOf(tasks, me)
@@ -82,6 +82,7 @@ export default function TaskBook({ me, isAdmin, tasks, profiles, onTask, onEdit,
         <button role="tab" aria-selected={seg === 'given'} className={seg === 'given' ? 'on' : ''} onClick={() => setSeg('given')}>지시한 업무 {given.length}</button>
         <button role="tab" aria-selected={seg === 'done'} className={seg === 'done' ? 'on' : ''} onClick={() => setSeg('done')}>완료 기록</button>
         <button role="tab" aria-selected={seg === 'fail'} className={`${seg === 'fail' ? 'on' : ''} ${fails.length ? 'failtab' : ''}`} onClick={() => setSeg('fail')}>실패 {fails.length}</button>
+        {onPoints && <button className="wkbtn" onClick={onPoints} title="실시간 순위와 고마워요 보내기">포인트</button>}
         {onWeekly && <button className="wkbtn" onClick={onWeekly} title="지난주 업무 완료율·기한 지난 업무·출장 횟수">주간 리포트</button>}
       </div>
       <div className="tblist">
