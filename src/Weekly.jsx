@@ -9,6 +9,7 @@ import { parseTask } from './taskmeta.js'
 import { isAndroid, CHAT_CHANNEL, NOTIFY_SOUND } from './platform.js'
 import { SOLO, ds, addDays, fmt } from './util.js'
 import { deptOf, isPerson } from './config.js'
+import { ensureReport, NoticeMisses, ReportArchive } from './Reports.jsx'
 
 export function lastWeek(now = new Date()) {
   const d = new Date(now); d.setHours(0, 0, 0, 0)
@@ -56,6 +57,14 @@ export function WeeklyDialog({ me, isManager, isAdmin, tasks, profiles, onFail, 
   const [sendMsg, setSendMsg] = useState('')
   const [openUid, setOpenUid] = useState(null)
   const [armed, setArmed] = useState(null) // [실패] 한 번 누르면 확인 버튼으로 바뀐다
+  const [archive, setArchive] = useState(false) // 지난 주간·월간 리포트 보관함
+  const [rep, setRep] = useState(null) // 지난주 저장 리포트 (공지 미확인 등). false = 서버 설정 전
+  useEffect(() => {
+    if (!isManager) return
+    ensureReport('week', wk.start).then((r) => setRep(r.error ? false : r.data))
+    const now = new Date(), m0 = new Date(now.getFullYear(), now.getMonth() - 1, 1)
+    ensureReport('month', m0) // 지난달 리포트도 없으면 만들어 둔다
+  }, [isManager, wk])
   const loadLog = () => {
     if (!isManager) return
     supabase.from('weekly_undone_log').select('user_id,sent_at').eq('week', ds(wk.end)).then(({ data, error }) => {
@@ -120,7 +129,8 @@ export function WeeklyDialog({ me, isManager, isAdmin, tasks, profiles, onFail, 
   const lates = rows.flatMap((r) => r.late.map((x) => ({ ...x, uid: r.uid }))).sort((a, b) => a.p.dueAt - b.p.dueAt).slice(0, 30)
   return (
     <Modal title={`주간 리포트 · ${fmt(ds(wk.start))} ~ ${fmt(ds(addDays(wk.end, -1)))}`} ok="확인" onClose={onClose} onSubmit={onClose} hideCancel wide>
-      <div className="weekly">
+      {archive ? <ReportArchive onBack={() => setArchive(false)} /> : <div className="weekly">
+        {isManager && <button type="button" className="link rarch" onClick={() => setArchive(true)}>지난 주간·월간 리포트 보기 ›</button>}
         <p className="wsub">{isManager ? '전체 직원' : '내 업무'} 기준이에요.</p>
         <div className="wtiles">
           <div><b>{pct(sum.dueDone, sum.due)}</b><span>지난주 기한 업무 완료율<br />({sum.dueDone}/{sum.due}건)</span></div>
@@ -147,6 +157,10 @@ export function WeeklyDialog({ me, isManager, isAdmin, tasks, profiles, onFail, 
               <small>{sendMsg || '안 한 업무 목록을 직원마다 나와의 1:1 대화로 보내요. 매주 월요일 오전 9시에는 자동으로 가요.'}</small>
             </div>
           </> : <p className="wsub">지시받고 안 한 업무가 없어요.</p>}
+        </>}
+        {isManager && <>
+          <h4>지난주 공지 확인 안 한 직원</h4>
+          {rep === null ? <p className="wsub">불러오는 중…</p> : rep === false ? <p className="wsub">서버 설정(SQL 022) 후에 보여요.</p> : <NoticeMisses data={rep} />}
         </>}
         {isManager && <>
           <h4>실패 포인트 · 직원별 (누적)</h4>
@@ -176,7 +190,7 @@ export function WeeklyDialog({ me, isManager, isAdmin, tasks, profiles, onFail, 
             <li key={t.id}><b>{p.title}</b><span>{isManager ? name(uid) + ' · ' : ''}기한 {fmt(ds(p.dueAt))}</span></li>
           ))}</ul>
         </>}
-      </div>
+      </div>}
     </Modal>
   )
 }
