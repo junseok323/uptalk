@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="qm_yellow">#FFC000</color>
+    <!-- 바탕화면 사진 바로가기 아이콘 배경 -->
+    <color name="photo_load">#FFC000</color>
+    <color name="photo_gear">#1F6FEB</color>
 </resources>

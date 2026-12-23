@@ -15,6 +15,7 @@ import Mobile, { useMobile } from './mobile/Mobile.jsx'
 import { notify, onScreen, isAndroid, isIOS, clearRoomNotify, clearViewNotify, onNotifyAction, registerPush } from './platform.js'
 import TopBar, { WindowButton } from './TopBar.jsx'
 import WhatsNew from './WhatsNew.jsx'
+import { useCamOpen } from './mobile/sitecam.jsx'
 import TipTicker, { PC_TIPS, recentNotices } from './Tips.jsx'
 import { UI_VERSION } from './changelog.js'
 import ProfileDialog, { PhoneAsk } from './ProfileDialog.jsx'
@@ -798,6 +799,7 @@ function Workspace({ me }) {
   const gcal = useGcal(me)
   const calEvents = useMemo(() => (gcal.events.length ? [...events, ...gcal.events] : events), [events, gcal.events])
   const calls = useCalls(me, profiles)
+  const camOpen = useCamOpen()
   const openRoom = (rid) => { setView('chat'); setRoomId(rid); calls.dropNudge(rid) }
 
   // 방 정보 패널 (PC 오른쪽 / 휴대폰 전체 화면 공용)
@@ -817,10 +819,10 @@ function Workspace({ me }) {
   }
   const dialogs = (
     <>
-      <FailAck tasks={tasks.filter((t) => t.assignee === me.id && (() => { const p = parseTask(t); return p.failMarked && !p.failAcked })())} profiles={profiles}
-        points={failPoints(tasks, me.id)} onAck={(t) => saveTask(t, { y: new Date() })} />
-      <TaskAsk tasks={tasks.filter((t) => t.assignee === me.id && parseTask(t).status === 'wait')} profiles={profiles}
-        onAccept={(t) => taskAction('accept', t)} onReject={(t, why) => taskAction('reject', t, why)} />
+      {!camOpen && <FailAck tasks={tasks.filter((t) => t.assignee === me.id && (() => { const p = parseTask(t); return p.failMarked && !p.failAcked })())} profiles={profiles}
+        points={failPoints(tasks, me.id)} onAck={(t) => saveTask(t, { y: new Date() })} />}
+      {!camOpen && <TaskAsk tasks={tasks.filter((t) => t.assignee === me.id && parseTask(t).status === 'wait')} profiles={profiles}
+        onAccept={(t) => taskAction('accept', t)} onReject={(t, why) => taskAction('reject', t, why)} />}
       {dialog?.type === 'event' && <EventDialog me={me} ev={dialog.ev} draft={dialog.draft} date={dialog.date} endDate={dialog.endDate} cats={cats} profiles={profiles}
         rooms={rooms.filter((r) => r.type !== 'notice' || isManager)} roomId={view === 'chat' ? roomId : null} roomName={roomName}
         onClose={close} onSave={(ev, share) => (dialog.ev ? updateEvent(dialog.ev.id, ev) : addEvent(ev, share))}
@@ -870,7 +872,7 @@ function Workspace({ me }) {
           actions={{ send, resend, dropFailed, editMsg, react, delMsg, pin, delEvent, taskAction, delTask, openDm, nudge: (to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '') }}
         />
         {dialogs}
-        <WhatsNew />
+        {!camOpen && <WhatsNew />}
         <div className="mob-alerts">
           <AlarmBar me={me} alarms={alarms} onDismiss={dismissAlarm} onDone={(t) => !t.done && taskAction('done', t)} />
           <AcceptBar tasks={tasks.filter((t) => t.assignee === me.id && parseTask(t).status === 'wait')} profiles={profiles} onAccept={(t) => taskAction('accept', t)} />
@@ -878,7 +880,7 @@ function Workspace({ me }) {
           <CallStatus out={calls.outgoing} profiles={profiles} onClose={calls.clearOutgoing} />
         </div>
         <CallOverlay calls={calls.incoming} profiles={profiles} onAnswer={calls.answer} />
-        <NoticePopup notices={pending} profiles={profiles} onAck={ackNotice} onOpen={openRoom} />
+        {!camOpen && <NoticePopup notices={pending} profiles={profiles} onAck={ackNotice} onOpen={openRoom} />}
       </>
     )
   }

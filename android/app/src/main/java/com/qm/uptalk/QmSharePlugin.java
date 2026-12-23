@@ -54,6 +54,8 @@ public class QmSharePlugin extends Plugin {
         if (intent == null) return false;
         String a = intent.getAction();
         if (Intent.ACTION_VIEW.equals(a) && intent.getData() != null && "qmtalk".equals(intent.getData().getScheme())) {
+            // 최근 앱 목록에서 다시 열면 예전 인텐트가 또 온다: 사진 바로가기는 다시 카메라를 열지 않는다
+            if ("photo".equals(intent.getData().getHost()) && (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return true;
             link = intent.getData().toString();
             if (instance != null) instance.notifyListeners("link", new JSObject(), true);
             return true;
