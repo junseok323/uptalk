@@ -502,7 +502,7 @@ function Workspace({ me }) {
   // 공지·1:1 메시지를 10분 넘게 안 읽고 있으면 한 번 더 알린다 (방마다 한 번)
   const unreadSince = useRef({})
   const liveUnread = useRef({})
-  liveUnread.current = { unread, rooms }
+  liveUnread.current = { unread, rooms, roomName }
   useEffect(() => {
     const late = (s) => s && !s.done && Date.now() - s.at > 10 * 60000
     const i = setInterval(async () => {
@@ -520,7 +520,7 @@ function Workspace({ me }) {
         const s = (seen[r.id] ||= { at: now, done: false })
         if (late(s)) {
           s.done = true
-          notify({ title: `안 읽은 ${r.type === 'notice' ? '공지' : '메시지'} ${n}개가 있어요`, body: `${roomName(r)} · 눌러서 확인해 주세요`, roomId: r.id, initial: '!' })
+          notify({ title: `안 읽은 ${r.type === 'notice' ? '공지' : '메시지'} ${n}개가 있어요`, body: `${liveUnread.current.roomName(r)} · 눌러서 확인해 주세요`, roomId: r.id, initial: '!' })
         }
       }
     }, 60000)
