@@ -317,15 +317,27 @@ header .sp,.btn.sp{flex:none}
 /* ── 업무 마감 단계 ── */
 .task .cd{font-weight:400}
 .tag-urgent{font-style:normal;font-size:11px;font-weight:600;color:#fff;background:#d93025;padding:0 5px;margin-right:6px;line-height:17px;display:inline-block;vertical-align:1px}
-.task.lv-warm .cd{color:var(--acc)}
-.task.lv-hot{box-shadow:inset 3px 0 0 var(--acc)}
-.task.lv-hot .cd{color:var(--acc);font-weight:600}
-.task.lv-fire,.task.lv-over{box-shadow:inset 3px 0 0 #e5534b;background:#e5534b14}
-.task.lv-fire .cd,.task.lv-over .cd{color:#ff7b72;font-weight:600}
 .task.lv-fire .cd{animation:qmBlink 1.2s ease-in-out infinite}
-.task.lv-over{animation:qmGlow 2s ease-in-out infinite}
+/* 업무 색깔 (taskmeta.js tone): 은은하게. 글씨는 늘 본문 색이고, 왼쪽 줄·이름표·아주 옅은 바탕만 상태 색을 쓴다 */
+:root,[data-theme=light]{--go:#2f6b47;--soon:#a33a32;--fix:#80530f;--fin:#3a5a94}
+[data-theme=gray],[data-theme=dark],aside{--go:#8fc3a3;--soon:#eba69f;--fix:#dcb584;--fin:#a5bde6}
+.t-wait{--tone:var(--ink);--tint:#8882}
+.t-go{--tone:var(--go);--tint:#4f9e6e26;--wash:#4f9e6e12}
+.t-soon{--tone:var(--soon);--tint:#d0605726;--wash:#d0605712}
+.t-fix{--tone:var(--fix);--tint:#c98a3426;--wash:#c98a3412}
+.t-fin{--tone:var(--fin);--tint:#5a82c826;--wash:#5a82c812}
+.t-end,.t-rej,.t-fail{--tone:var(--mute);--tint:#8882}
+aside .t-wait{--tone:var(--side-ink)}
+aside .t-end,aside .t-rej,aside .t-fail{--tone:var(--side-mute)}
+.tchip,.tag-over{font-style:normal;display:inline-block;font-size:11px;font-weight:600;line-height:18px;padding:0 7px;margin-right:6px;border-radius:4px;color:var(--tone);background:var(--tint)}
+.task.t-go,.task.t-soon,.task.t-fix,.task.t-fin{box-shadow:inset 3px 0 0 var(--tone);background:var(--wash)}
+.task.t-soon .cd{color:var(--tone);font-weight:600}
+.bk.t-wait,.bk.t-go,.bk.t-soon,.bk.t-fix,.bk.t-fin{border-left:3px solid var(--tone)}
+.bk.t-go,.bk.t-soon,.bk.t-fix,.bk.t-fin{background:linear-gradient(var(--wash),var(--wash)),var(--card)}
+[data-theme=dark] .bk.t-wait,[data-theme=gray] .bk.t-wait{border-left-color:#000}
+.tsort{align-self:flex-end;font-size:12.5px;padding:4px 12px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink)}
+aside h2 .tsort{width:auto;height:22px;padding:0 7px;margin-left:auto;font-size:11.5px;line-height:20px;font-weight:400;border-color:var(--side-line);background:none;color:var(--side-mute)}
 @keyframes qmBlink{50%{opacity:.35}}
-@keyframes qmGlow{50%{background:#e5534b2e}}
 .chip.urgent{color:#e5534b;border-color:#e5534b80}
 .chip.urgent.on{background:#e5534b;color:#fff;border-color:#e5534b}
 
@@ -792,10 +804,6 @@ aside .dml{max-height:none}
 .tipwin span{display:inline-block;padding-left:100%;animation:tipflow linear 1 both}
 @keyframes tipflow{from{transform:translateX(0)}to{transform:translateX(-100%)}}
 .tipbar>button{flex:none;width:22px;height:22px;border:0;background:none;color:var(--mute);font-size:15px;line-height:1;cursor:pointer;border-radius:50%}
-/* 기한이 지난 업무: 더 눈에 띄게 */
-.tag-over{font-style:normal;font-size:11px;font-weight:700;color:#fff;background:#d93025;padding:0 6px;margin-right:6px;line-height:17px;display:inline-block;vertical-align:1px;border-radius:4px;animation:qmBlink 1.4s ease-in-out infinite}
-.task.lv-over{box-shadow:inset 3px 0 0 #e5534b,inset 0 0 0 1px #e5534b66}
-.task.lv-over .tt{color:#ff8a80;font-weight:600}
 /* 꿀팁 줄: 더 진하고 읽기 쉽게, 마우스를 올리면 멈춤 */
 .tipbar{height:30px;font-size:13px;color:var(--ink);background:var(--card)}
 .tipbar>b{font-size:11px;color:var(--on-acc);background:var(--acc);padding:1px 7px;border-radius:999px;letter-spacing:0}
@@ -922,11 +930,11 @@ dialog.taskask::backdrop{background:#000a;backdrop-filter:blur(2px)}
 .bk{border:1px solid var(--line);border-radius:var(--r2);padding:10px 12px;background:var(--card);display:flex;flex-direction:column;gap:3px}
 .bk .bt{font-weight:600}
 .bk small{color:var(--mute)}
-.bk small.late{color:#d93025}
-.bk .rej{color:#d93025}
+.bk small.late{color:var(--tone)}
 .bk.done .bt{color:var(--mute)}
 .bk .urg{font-style:normal;background:#d93025;color:#fff;font-size:11px;padding:1px 6px;border-radius:6px;margin-right:6px}
-.bk .urg.fail,.tag-over.fail{background:#7a1c17;color:#fff;animation:none}
+.bk .urg.fail,.task .tag-over.fail{float:right;margin:0 0 0 8px;background:none;color:inherit;border:1px solid #8888;font-weight:400;animation:none}
+.ta.failbtn{margin-left:auto}
 .months{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
 .months button{border:1px solid var(--line);border-radius:14px;padding:3px 12px;font-size:13px;background:var(--card);color:var(--ink)}
 .months button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -1129,7 +1137,6 @@ dialog.failack{border:2px solid #d93025}
 .failack .tk-acts .btn{min-width:140px;font-weight:800}
 .failack .tk-acts .btn.danger{background:#d93025;color:#fff;border-color:#d93025}
 .weekly b.bad{color:#e5534b}
-.seg button.failtab{color:#d93025;font-weight:700}
 .tblist h4.tteam{margin:14px 2px 2px;font-size:13px;font-weight:700}
 .tblist h4.tteam small{margin-left:6px;color:var(--mute);font-weight:400;font-size:12px}
 /* 계측 데이터 보기 */
