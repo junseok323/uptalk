@@ -294,7 +294,7 @@ export function ReworkDialog({ task, who, onClose, onSend }) {
     <Modal title="보완 요청" ok={busy ? '보내는 중' : '보완 요청'} onClose={onClose} onSubmit={submit}>
       <p style={{ margin: 0 }}>"{parseTask(task).title}" 업무를 {who}님에게 다시 돌려보내요.</p>
       <label>보완이 필요한 이유 ({who}님에게 보여요)
-        <textarea id="rw-note" className="f" rows={3} autoFocus maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="예: 사진이 흐려요. 배전반 안쪽을 다시 찍어 올려 주세요" />
+        <textarea id="rw-note" className="f" rows={3} autoFocus maxLength={500} value={note} onChange={(e) => { setNote(e.target.value); setErr('') }} placeholder="예: 사진이 흐려요. 배전반 안쪽을 다시 찍어 올려 주세요" />
       </label>
       {err && <small role="alert" style={{ color: '#e5534b' }}>{err}</small>}
     </Modal>
