@@ -37,31 +37,6 @@ export function NoticeMisses({ data }) {
   )
 }
 
-// 월간 리포트의 활용 포인트 순위 (서버 023). 포상 기간이 아닌 달이나 서버 설정 전이면 안 보인다
-function MonthPoints({ data }) {
-  const [rows, setRows] = useState(null)
-  const start = String(data.start).slice(0, 10)
-  useEffect(() => {
-    let live = true
-    setRows(null)
-    supabase.from('app_settings').select('value').eq('key', 'points_season').maybeSingle().then(async (s) => {
-      if (!s.data || start < JSON.parse(s.data.value).start) return
-      const r = await supabase.rpc('points_rank', { p_month: start })
-      if (live && !r.error) setRows(r.data.filter((x) => x.total > 0))
-    })
-    return () => { live = false }
-  }, [start])
-  if (!rows?.length) return null
-  const name = (id) => data.people?.find((p) => p.id === id)?.name || '알 수 없음'
-  return <>
-    <h4>활용 포인트 순위</h4>
-    <table className="wtable">
-      <thead><tr><th>이름</th><th>순위</th><th>합계</th><th>업무</th><th>사진</th><th>공지</th><th>당번</th><th>고마워요</th></tr></thead>
-      <tbody>{rows.map((r) => <tr key={r.user_id}><td>{name(r.user_id)}</td><td>{r.rank}등</td><td>{r.total}점</td><td>{r.task}</td><td>{r.photo}</td><td>{r.notice}</td><td>{r.duty}</td><td>{r.kudos}</td></tr>)}</tbody>
-    </table>
-  </>
-}
-
 export function ReportView({ data }) {
   const ppl = data.people || []
   const s = ppl.reduce((a, p) => ({ due: a.due + p.due, dd: a.dd + p.due_done, done: a.done + p.done, undone: a.undone + p.undone, failed: a.failed + p.failed, nm: a.nm + p.notice_missed }), { due: 0, dd: 0, done: 0, undone: 0, failed: 0, nm: 0 })
@@ -85,7 +60,6 @@ export function ReportView({ data }) {
             <td>{p.fail_points}점</td><td className={p.notice_missed ? 'bad' : ''}>{p.notice_missed}</td></tr>
         ))}</tbody>
       </table>
-      {data.kind === 'month' && <MonthPoints data={data} />}
       <h4>공지 확인 안 한 직원</h4>
       <NoticeMisses data={data} />
       {(data.notices || []).some((n) => n.missing.length) && <>
