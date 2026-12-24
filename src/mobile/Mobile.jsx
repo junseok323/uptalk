@@ -699,8 +699,11 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
     else if (r.how === 'copied') flash(isAndroid ? '복사했어요. 카톡에 붙여넣어 주세요. (앱을 업데이트하면 카톡으로 바로 보내져요)' : '복사했어요. 카톡에 붙여넣어 주세요.')
     else if (!r.ok && r.error) flash('카톡으로 보내지 못했어요: ' + r.error)
   }
-  const showReads = room.type === 'project' || room.type === 'dm'
-  const unreadIds = (m) => roomMembers.filter((x) => x.user_id !== m.user_id && new Date(x.last_read_at) < new Date(m.created_at)).map((x) => x.user_id)
+  // 안 읽은 사람 수: PC처럼 전체채팅방·팀방에서도, 다른 사람 글에도 보인다 (공지는 [확인 n명]이 따로 있다)
+  const showReads = room.type !== 'notice'
+  // 전체방에는 부서 없는 계정(테스트용)도 들어 있어서 직원만 센다
+  const staff = room.type === 'open' ? roomMembers.filter((x) => deptOf(profiles[x.user_id])) : roomMembers
+  const unreadIds = (m) => staff.filter((x) => x.user_id !== m.user_id && new Date(x.last_read_at) < new Date(m.created_at)).map((x) => x.user_id)
   const unreadBy = (m) => unreadIds(m).length
   const pinned = room.pinned_message_id && byId[room.pinned_message_id]
 
@@ -739,7 +742,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
           const cont = !sep && !k && !m.reply_to && prev && prev.user_id === m.user_id && new Date(m.created_at) - new Date(prev.created_at) < 5 * 60e3
           const pr = profiles[m.user_id]
           const ev = m.event_id && events.find((e) => e.id === m.event_id)
-          const n = showReads && mine ? unreadBy(tail) : 0
+          const n = showReads ? unreadBy(tail) : 0
           const isImg = m.file_url && m.file_type?.startsWith('image/')
           const rx = (reactions[m.id] || []).filter((r) => r.emoji !== HIDE && !(parsePoll(m.body) && /^\d\uFE0F\u20E3$/.test(r.emoji)))
           const grouped = [...new Set(rx.map((r) => r.emoji))].map((e) => ({ e, who: rx.filter((r) => r.emoji === e).map((r) => r.user_id) }))
@@ -871,7 +874,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
       ) : <p className="locked-m">공지방은 경영지원부와 방을 만든 사람만 글을 쓸 수 있어요.</p>}
 
       {poll && <PollSheet onClose={() => setPoll(false)} onSend={(body) => { actions.send({ body }); stick.current = true }} />}
-      {readers && <ReadersSheet m={readers} roomMembers={roomMembers} profiles={profiles} onClose={() => setReaders(null)} />}
+      {readers && <ReadersSheet m={readers} roomMembers={staff} profiles={profiles} onClose={() => setReaders(null)} />}
       {sched != null && <SchedSheet text={sched} onClose={() => setSched(null)} onSave={(body, at) => { addSched({ room_id: room.id, user_id: me.id, body, at }); setText(''); flash('예약했어요.') }} />}
       {pasteImg && (
         <div className="mpaste" onClick={() => { URL.revokeObjectURL(pasteImg.url); setPasteImg(null) }}>

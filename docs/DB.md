@@ -24,7 +24,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
   - 공지·전체방은 로그인 시 자동으로 멤버 행을 만든다 (안 읽은 수 계산용)
   - 1:1 방은 두 사람 모두 role 'owner', 이름은 상대방 이름으로 표시
 - `rpc('unread_counts')` → `[{room_id, n}]` 내 방별 안 읽은 수
-- 읽음 숫자: 프로젝트·1:1 방에서 메시지 created_at 보다 last_read_at 이 이른 멤버 수
+- 읽음 숫자: 메시지 created_at 보다 last_read_at 이 이른 멤버 수
 - 실시간: messages, rooms, room_members, events, tasks, profiles 가 supabase_realtime 에 들어 있다
 
 ## 프로필 사진과 접속 중 표시
