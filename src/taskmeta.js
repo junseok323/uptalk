@@ -93,6 +93,17 @@ export function urgency(t, now = Date.now()) {
   return null
 }
 
+// 업무 색깔 (styles.css 의 .t-*): wait 수락 전(검정) · go 진행 중(초록) · soon 마감 24시간 안·긴급·기한 지남(빨강)
+// · fix 보완 요청(주황) · fin 완료, 확인 전(파랑) · end 확인됨·취소(회색) · rej 거절 · fail 실패 (둘 다 색 없음)
+export function tone(t, now = Date.now()) {
+  const p = parseTask(t)
+  if (p.failed || p.failMarked) return 'fail'
+  if (t.done) return p.checked || p.cancelled || p.self ? 'end' : 'fin'
+  if (p.status === 'rejected') return 'rej'
+  if (urgency(t, now)) return 'soon'
+  return p.status === 'wait' ? 'wait' : p.rework ? 'fix' : 'go'
+}
+
 const dur = (ms) => {
   const m = Math.max(1, Math.round(ms / MIN))
   if (m < 60) return `${m}분`
