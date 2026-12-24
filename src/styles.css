@@ -330,6 +330,10 @@ header .sp,.btn.sp{flex:none}
 aside .t-wait{--tone:var(--side-ink)}
 aside .t-end,aside .t-rej,aside .t-fail{--tone:var(--side-mute)}
 .tchip,.tag-over{font-style:normal;display:inline-block;font-size:11px;font-weight:600;line-height:18px;padding:0 7px;margin-right:6px;border-radius:4px;color:var(--tone);background:var(--tint)}
+/* 보완 요청 이유 */
+.rwk{display:block;margin:4px 0;padding:6px 10px;border-radius:8px;background:#c98a341f;color:var(--ink);font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+aside .rwk{color:var(--side-ink)}
+.rwk b{margin-right:6px;font-size:11.5px;font-weight:600;color:var(--fix)}
 .task.t-go,.task.t-soon,.task.t-fix,.task.t-fin{box-shadow:inset 3px 0 0 var(--tone);background:var(--wash)}
 .task.t-soon .cd{color:var(--tone);font-weight:600}
 .bk.t-wait,.bk.t-go,.bk.t-soon,.bk.t-fix,.bk.t-fin{border-left:3px solid var(--tone)}

@@ -53,6 +53,7 @@ export default function TaskBook({ me, isAdmin, tasks, profiles, onTask, onEdit,
         <div className="bt">{pt.failed && <em className="urg fail" title={pt.failMarked ? '실패 처리된 업무' : '기한이 하루 넘게 지났어요'}>실패</em>}{pt.urgent && !t.done && <em className="urg">긴급</em>}{!t.done && <TagChip log={tl?.tagOf(t.id)} onClick={() => onLog?.(t)} />}{!t.done && (() => { const q = tl?.askOf?.(t); return q && <TagChip log={{ tag: FLOW[q.kind].label + (q.user_id !== me.id ? ' · 답 필요' : ''), color: FLOW[q.kind].color, note: q.note }} onClick={() => onLog?.(t)} /> })()}{pt.title}</div>
         {pt.memo && <small className="desc">{pt.memo}</small>}
         <TaskFiles files={t.files} />
+        {kind !== 'team' && tl?.reworkOf?.(t) && <div className="rwk"><b>보완할 점</b>{tl.reworkOf(t)}</div>}
         <small className={soon ? 'late' : ''}>
           {st} · {who}{kind === 'done'
             ? pt.completedAt && ` · 완료 ${pt.completedAt.getMonth() + 1}/${pt.completedAt.getDate()}`
