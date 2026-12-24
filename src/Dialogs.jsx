@@ -278,6 +278,29 @@ export function EditRoomDialog({ room, onClose, onSave }) {
   )
 }
 
+// 보완 요청: 무엇을 고쳐야 하는지 이유를 꼭 적는다. 저장에 실패하면 적은 글이 남도록 창을 닫지 않는다
+export function ReworkDialog({ task, who, onClose, onSend }) {
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const submit = () => {
+    if (busy) return false
+    if (!note.trim()) { setErr('보완이 필요한 이유를 적어 주세요.'); return false }
+    setBusy(true); setErr('')
+    onSend(note.trim()).then((ok) => { if (ok) return onClose(); setBusy(false); setErr('보내지 못했어요. 잠시 뒤 다시 해 주세요.') })
+    return false
+  }
+  return (
+    <Modal title="보완 요청" ok={busy ? '보내는 중' : '보완 요청'} onClose={onClose} onSubmit={submit}>
+      <p style={{ margin: 0 }}>"{parseTask(task).title}" 업무를 {who}님에게 다시 돌려보내요.</p>
+      <label>보완이 필요한 이유 ({who}님에게 보여요)
+        <textarea id="rw-note" className="f" rows={3} autoFocus maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="예: 사진이 흐려요. 배전반 안쪽을 다시 찍어 올려 주세요" />
+      </label>
+      {err && <small role="alert" style={{ color: '#e5534b' }}>{err}</small>}
+    </Modal>
+  )
+}
+
 export function ConfirmDialog({ title, text, ok = '확인', onClose, onOk }) {
   return (
     <Modal title={title} ok={ok} onClose={onClose} onSubmit={onOk}>

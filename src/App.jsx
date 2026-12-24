@@ -9,7 +9,7 @@ import Chat from './Chat.jsx'
 import Calendar from './Calendar.jsx'
 import RoomPanel from './RoomPanel.jsx'
 import MiniCal from './MiniCal.jsx'
-import { teamOf, TaskDialog, OrderDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog } from './Dialogs.jsx'
+import { teamOf, TaskDialog, OrderDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog, ReworkDialog } from './Dialogs.jsx'
 import UpdateBar from './UpdateBar.jsx'
 import Mobile, { useMobile } from './mobile/Mobile.jsx'
 import { notify, onScreen, isAndroid, isIOS, clearRoomNotify, clearReadNotify, clearKeyNotify, clearViewNotify, onNotifyAction, registerPush } from './platform.js'
@@ -107,6 +107,7 @@ function Workspace({ me }) {
   const [lastFrom, setLastFrom] = useState({}) // roomId -> 마지막으로 보낸 사람 (안 읽은 대화 동그라미에 쓴다)
   const [calSel, setCalSel] = useState(null)
   const [dialog, setDialog] = useState(null)
+  const reworkSeen = useRef(null) // useTaskLogs 의 reworkSeen (아래에서 만들어진다)
   const [panel, setPanel] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [error, setError] = useState('')
@@ -368,7 +369,11 @@ function Workspace({ me }) {
             notify({ title: `${name(p.new.created_by)}님이 업무를 다시 지시했어요`, body: b.title, initial: '!', view: 'tasks', key: `ask:${p.new.id}` })
           }
           if (p.new.assignee === me.id && p.new.created_by !== me.id && !a.rework && b.rework) {
-            notify({ title: `${name(p.new.created_by)}님이 보완을 요청했어요`, body: b.title, initial: '!', color: '#d93025', ink: '#fff', view: 'tasks', key: `task:${p.new.id}` })
+            // 이유가 담긴 알림은 tasklog.js 가 띄운다. 이유 없이 온 요청(예전 버전에서 보냄)만 여기서 알린다
+            setTimeout(() => {
+              if (Date.now() - (reworkSeen.current?.current[p.new.id] || 0) < 60e3) return
+              notify({ title: `${name(p.new.created_by)}님이 보완을 요청했어요`, body: b.title, initial: '!', color: '#d93025', ink: '#fff', view: 'tasks', key: `task:${p.new.id}` })
+            }, 2000)
           }
         }
       })
@@ -687,10 +692,16 @@ function Workspace({ me }) {
     if (kind === 'done') return setDialog({ type: 'confirm', title: '업무 완료', text: `"${name}" 업무를 완료로 표시할까요? 지시한 사람에게 알려요.`, ok: '완료', run: () => saveTask(t, { c: new Date(), f: false, ...(parseTask(t).acceptedAt ? {} : { a: new Date() }) }, true) })
     if (kind === 'undo') return saveTask(t, { c: null, k: false }, false)
     if (kind === 'check') return saveTask(t, { k: true })
-    if (kind === 'rework') return setDialog({ type: 'confirm', title: '보완 요청', text: `"${name}" 업무를 다시 담당자에게 돌려보낼까요?`, ok: '보완 요청', run: () => saveTask(t, { c: null, k: false, f: true }, false) })
+    if (kind === 'rework') return setDialog({ type: 'rework', task: t })
     if (kind === 'fail') return setDialog({ type: 'confirm', title: '업무 실패', text: `"${name}" 업무를 지금 실패로 처리할까요? ${profiles[t.assignee]?.name ?? '담당자'}님에게 1:1 메시지로 알려요.`, ok: '실패 처리', run: () => failTask(t, true) })
     if (kind === 'unfail' && !isAdmin) return setError('실패 취소는 관리자만 할 수 있어요.')
     if (kind === 'unfail') return setDialog({ type: 'confirm', title: '실패 취소', text: `"${name}" 업무의 실패를 취소할까요? 다시 자동으로 실패되지 않아요.`, ok: '실패 취소', run: () => failTask(t, false) })
+  }
+  // 보완 요청: 이유를 먼저 기록(task_logs)에 남기고 업무를 담당자에게 돌려보낸다. 이유를 못 남기면 돌려보내지 않는다
+  const sendRework = async (t, note) => {
+    if (!(await tl.addLog(t.id, { kind: 'rework', note }))) return false
+    await saveTask(t, { c: null, k: false, f: true }, false)
+    return true
   }
   // 실패 처리·취소: 서버 함수(017)가 상태를 바꾸고 담당자에게 1:1 메시지를 보낸다. 서버 설정 전이면 내가 지시한 업무만 표시만 바꾼다
   const failTask = async (t, on) => {
@@ -825,6 +836,7 @@ function Workspace({ me }) {
   const [weeklyDue, setWeeklyDue] = useWeeklyPrompt(me.id) // 월요일 아침 주간 리포트
   useEffect(() => { if (weeklyDue && !dialog) { setWeeklyDue(false); setDialog({ type: 'weekly' }) } }, [weeklyDue, dialog]) // eslint-disable-line react-hooks/exhaustive-deps
   const tl = useTaskLogs(me, tasks, profiles, fail) // 업무 진행 기록(태그·메모 이력)
+  reworkSeen.current = tl.reworkSeen
   usePhotoReceiver(me, notify) // '사진 받는 PC'로 켠 PC: 현장 사진을 Synology Drive 폴더로
   // '계측 점검 PC'로 켠 PC: [계측 데이터 보기] 요청을 맡아 점검하고 전체채팅방에 올린다
   useMeasWorker(me, (body) => allRoom && sendTo(allRoom.id, { body }), notify)
@@ -881,6 +893,7 @@ function Workspace({ me }) {
       {dialog?.type === 'profile' && <ProfileDialog me={me} profile={myProfile} isAdmin={isAdmin} onClose={close} onSaved={loadProfiles} />}
       {dialog?.type === 'admin' && isAdmin && <AdminDialog me={me} onClose={close} onChanged={() => { loadProfiles(); loadAdmins() }} />}
       {dialog?.type === 'call' && <CallDialog to={dialog.to} group={dialog.group} profiles={profiles} onClose={close} onCall={calls.call} />}
+      {dialog?.type === 'rework' && <ReworkDialog task={dialog.task} who={profiles[dialog.task.assignee]?.name ?? '담당자'} onClose={close} onSend={(note) => sendRework(dialog.task, note)} />}
       {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
       {dialog?.type === 'gcal' && <GcalDialog me={me} gcal={gcal} onClose={close} />}
       {dialog?.type === 'duty' && <DutyDialog me={me} profiles={profiles} duties={duties} canEdit={isManager || isAdmin} onChanged={loadDuties} onClose={close} />}
@@ -958,6 +971,7 @@ function Workspace({ me }) {
       {dialog?.type === 'vendors' && <VendorDialog me={me} isManager={isManager} biz={biz} onClose={() => setDialog(dialog.back || null)} />}
       {dialog?.type === 'order2' && <OrderForm me={me} profiles={profiles} biz={biz} order={dialog.order} onClose={close} />}
       {dialog?.type === 'tasklog' && <TaskLogDialog me={me} task={tasks.find((x) => x.id === dialog.task.id) || dialog.task} profiles={profiles} tl={tl} onClose={close} onFlow={taskFlow} />}
+        {dialog?.type === 'rework' && <ReworkDialog task={dialog.task} who={profiles[dialog.task.assignee]?.name ?? '담당자'} onClose={close} onSend={(note) => sendRework(dialog.task, note)} />}
         {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
       </div>
     )
