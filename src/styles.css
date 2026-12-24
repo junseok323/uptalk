@@ -1236,6 +1236,13 @@ dialog.hwpv,dialog.hwpv *{-webkit-app-region:no-drag}
 .ptduty span{flex:1}
 .points .ptsend{display:grid;grid-template-columns:minmax(130px,1fr) 2fr auto;gap:8px}
 .points .ptthanks{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px;font-size:13px;max-height:160px;overflow:auto}
-.points .ptrules{list-style:none;margin:0;padding:0;display:grid;gap:5px;font-size:13px}
-.points .ptrules li{display:grid;grid-template-columns:62px 1fr;gap:8px}
+.points .pthow{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;margin-bottom:10px;padding:11px 14px;border:1px solid var(--line);border-radius:var(--r2);text-align:left}
+.points .pthow:hover{background:var(--hov)}
+.points .pthow span{color:var(--acc-ink);font-weight:600;font-size:13px}
+.points .ptrules{list-style:none;margin:0 0 14px;padding:0 14px}
+.points .ptrules li{display:grid;grid-template-columns:58px 1fr auto;gap:10px;padding:10px 0;font-size:14px}
+.points .ptrules li+li{border-top:1px solid var(--line)}
+.points .ptrules div{word-break:keep-all}
+.points .ptrules p{margin:0}.points .ptrules small{color:var(--mute);font-size:12.5px}
+.points .ptrules em{font-style:normal;font-weight:700;white-space:nowrap}
 @media (max-width:560px){.points .ptsend{grid-template-columns:1fr}}
