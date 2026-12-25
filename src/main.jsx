@@ -1,8 +1,8 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
-import { HwpHost } from './HwpViewer.jsx'
+import { ViewerHost } from './FileViewer.jsx'
 import './styles.css'
 import './theme.js'
 
-createRoot(document.getElementById('root')).render(<><App /><HwpHost /></>)
+createRoot(document.getElementById('root')).render(<><App /><ViewerHost /></>)

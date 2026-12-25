@@ -1189,7 +1189,7 @@ dialog.failack{border:2px solid #d93025}
 .vid{margin-top:6px;max-width:320px}
 .vid video{display:block;max-width:100%;max-height:360px;border-radius:var(--r);background:#000}
 
-/* 한글 파일 보기 (HwpViewer.jsx) */
+/* 파일 보기: 한글·엑셀·워드·PDF (FileViewer.jsx) */
 dialog.hwpv{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;border:0;border-radius:0;background:#3a3b3e;color:#eee;overflow:hidden}
 dialog.hwpv[open]{display:flex;flex-direction:column;animation:none}
 dialog.hwpv,dialog.hwpv *{-webkit-app-region:no-drag}
@@ -1205,6 +1205,7 @@ dialog.hwpv,dialog.hwpv *{-webkit-app-region:no-drag}
 .hwpbar .hwpx{background:#ffc000;border-color:#ffc000;color:#1a1a1a;font-weight:700}
 .hwpbox{flex:1;min-height:0;overflow:auto;padding:12px 12px calc(12px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));touch-action:pan-x pan-y;overscroll-behavior:contain}
 .hwpp{position:relative;margin:0 auto 12px;background:#fff;box-shadow:0 1px 6px #0006}
+.hwpp canvas{display:block;width:100%;height:100%}
 .hwpp img{display:block;width:100%;height:100%;user-select:none}
 .hwpbad{position:absolute;inset:0;display:grid;place-items:center;margin:0;color:#666}
 .hwpmsg{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:0 24px;font-size:15px;line-height:1.6}
@@ -1225,3 +1226,18 @@ dialog.hwpv,dialog.hwpv *{-webkit-app-region:no-drag}
 .weekly .rlist small{color:var(--muted,#8a8d93)}
 .weekly .wsub.bad{color:#e5534b}
 .weekly .wlate li b small{font-weight:400;color:var(--muted,#8a8d93);margin-left:6px}
+.docxv{margin:0 auto}
+.docxv iframe{display:block;border:0;transform-origin:0 0;background:transparent}
+.hwpbox.xlbox{padding:0;background:#fff;color:#000}
+.hwpbox.xlbox .hwpmsg{color:#555}
+.xlv{width:max-content;min-width:100%}
+.xlnote{position:sticky;left:0;width:fit-content;margin:0;padding:8px 12px;color:#666;font-size:13px}
+.xlv table{border-collapse:collapse;table-layout:fixed;font:11pt/1.25 "맑은 고딕","Malgun Gothic",Pretendard,"Apple SD Gothic Neo",sans-serif}
+.xlv td{padding:0 3px;overflow:hidden;white-space:pre;border:1px solid transparent}
+.xlv table.xlgrid td{border-color:#e1e3e6}
+.xlv th{position:sticky;background:#f1f2f4;color:#666;font-size:12px;font-weight:400;border:1px solid #d5d8dc;padding:0;text-align:center;overflow:hidden}
+.xlv thead th{top:0;height:22px;z-index:2}
+.xlv tbody th{left:0;z-index:1}
+.xltabs{display:flex;flex:none;gap:4px;overflow-x:auto;background:#1f2023;padding:6px 10px calc(6px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))}
+.xltabs button{flex:none;min-height:36px;padding:0 14px;border:1px solid transparent;border-radius:8px;background:none;color:#bbb;font:inherit;font-size:13px;cursor:pointer}
+.xltabs button[aria-selected=true]{background:#3a3b3e;color:#fff;border-color:#55565b}

@@ -5,9 +5,9 @@ import { readFileSync } from 'node:fs'
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8'))
 const { version } = read('./package.json')
-const rhwp = read('./node_modules/@rhwp/core/package.json').version
+const lib = (name) => JSON.stringify(read(`./node_modules/${name}/package.json`).version)
 
-// 한글 뷰어 엔진(rhwp, 약 12MB)은 화면 파일에 넣지 않는다. 처음 한글 파일을 열 때만 받는다 (src/hwp.js, scripts/hwp-engine.mjs).
+// 한글 뷰어 엔진(rhwp, 약 12MB)은 화면 파일에 넣지 않는다. 처음 한글 파일을 열 때만 받는다 (src/viewer.js, scripts/viewer-engines.mjs).
 // 이 줄을 그대로 두면 vite 가 엔진을 화면 파일 안에 통째로 넣어 버린다
 const hwpEngineOutside = {
   name: 'hwp-engine-outside',
@@ -26,5 +26,5 @@ export default defineConfig({
   plugins: [hwpEngineOutside, react(), viteSingleFile()],
   base: './',
   optimizeDeps: { exclude: ['@rhwp/core'] },
-  define: { __APP_VERSION__: JSON.stringify(version), __UI_BUILD__: JSON.stringify(Number(process.env.UI_BUILD) || 0), __RHWP__: JSON.stringify(rhwp) }
+  define: { __APP_VERSION__: JSON.stringify(version), __UI_BUILD__: JSON.stringify(Number(process.env.UI_BUILD) || 0), __RHWP__: lib('@rhwp/core'), __PDFJS__: lib('pdfjs-dist'), __XLSX__: lib('xlsx') }
 })
