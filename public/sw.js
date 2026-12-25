@@ -12,7 +12,7 @@ self.addEventListener('activate', (e) => {
 })
 self.addEventListener('fetch', (e) => {
   const req = e.request
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin || req.url.endsWith('.wasm.gz')) return // 한글 뷰어 엔진은 src/hwp.js 가 따로 저장한다
+  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin || req.url.endsWith('.gz')) return // 파일 뷰어 엔진은 src/viewer.js 가 따로 저장한다
   e.respondWith(
     fetch(req, { cache: 'no-cache' })
       .then((res) => {

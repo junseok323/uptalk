@@ -1,6 +1,6 @@
 // 휴대폰 화면 (안드로이드 앱, 폰 브라우저). 데이터와 쓰기 함수는 App.jsx 의 Workspace 에서 받는다.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { closeHwp, isHwp, openHwp } from '../hwp.js'
+import { closeViewer, canView, openViewer } from '../viewer.js'
 import { supabase } from '../supabase.js'
 import { SendState, MsgTr } from '../Chat.jsx'
 import Avatar from '../Avatar.jsx'
@@ -206,7 +206,7 @@ export default function Mobile(p) {
     const m = url.match(/^qmtalk:\/\/(cal|add|tasks|room|photo)\/?([\w-]*)/)
     if (!m) return
     setPanel(false); setInRoom(false)
-    if (m[1] === 'photo') { closeHwp(); setDialog(null); setPhotoReq({ kind: m[2] }); return setTab('tasks') }
+    if (m[1] === 'photo') { closeViewer(); setDialog(null); setPhotoReq({ kind: m[2] }); return setTab('tasks') }
     if (m[1] === 'tasks') return setTab('tasks')
     if (m[1] === 'room') { if (m[2]) { setRoomId(isNaN(m[2]) ? m[2] : Number(m[2])); setTab('chat'); setInRoom(true) } else setTab('chat'); return }
     setTab('cal')
@@ -231,7 +231,7 @@ export default function Mobile(p) {
   // 안드로이드 뒤로 가기 버튼
   const back = useRef(null)
   back.current = () => {
-    if (closeHwp()) return // 한글 파일 보기가 맨 위
+    if (closeViewer()) return // 파일 보기 창이 맨 위
     // 아래에서 올라온 창·사진 보기 등이 떠 있으면 그것만 닫는다 (맨 위 것부터)
     const over = [...document.querySelectorAll('.mob .sheet-bg, .mob .mviewer, .mob .mpaste')]
     if (over.length) return over[over.length - 1].click()
@@ -768,7 +768,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
                         : isImg && <button className="mimg" onClick={() => setViewer(m)}><Thumb url={m.file_url} alt={m.file_name} /></button>}
                       {m.file_url && m.file_type?.startsWith('video/') && <VideoMsg url={m.file_url} name={m.file_name} className="vid m" />}
                       {m.file_url && !isImg && !m.file_type?.startsWith('audio/') && !m.file_type?.startsWith('video/') && (
-                        <button className="mfile" onClick={() => (isHwp(m.file_name) ? openHwp(m.file_url, m.file_name) : openUrl(m.file_url))}><ClipIcon /><span><b>{m.file_name}</b><small>{sizeText(m.file_size)} · {isHwp(m.file_name) ? '눌러서 바로 보기' : '열기'}</small></span></button>
+                        <button className="mfile" onClick={() => (canView(m.file_name) ? openViewer(m.file_url, m.file_name) : openUrl(m.file_url))}><ClipIcon /><span><b>{m.file_name}</b><small>{sizeText(m.file_size)} · {canView(m.file_name) ? '눌러서 바로 보기' : '열기'}</small></span></button>
                       )}
                       {m.event_id && (ev ? (
                         <button className="evc" onClick={() => onOpenEvent(ev.date)}>
