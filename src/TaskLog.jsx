@@ -1,4 +1,5 @@
 // 업무 진행 기록 창: 태그(문제 발생·자재 대기 등) + 메모를 남기고, 지금까지의 이력을 본다. 태그는 여기서 추가·수정·삭제
+import { plusWorkdays } from './holidays.js'
 import { useState } from 'react'
 import { Modal } from './Dialogs.jsx'
 import { parseTask } from './taskmeta.js'
@@ -110,7 +111,7 @@ function FlowBox({ me, task, profiles, ask, onFlow }) {
   const [mode, setMode] = useState(null)
   const [note, setNote] = useState('')
   const base = pt.dueAt || new Date()
-  const [d, setD] = useState(dstr(new Date(base.getTime() + 864e5)))
+  const [d, setD] = useState(plusWorkdays(1, base))
   const [tm, setTm] = useState(`${pad(base.getHours())}:${pad(base.getMinutes())}`)
   const [to, setTo] = useState('')
   const [busy, setBusy] = useState(false)

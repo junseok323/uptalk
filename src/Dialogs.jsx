@@ -1,6 +1,7 @@
 import TimePicker, { timeText } from './TimePicker.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { COLORS, today } from './util.js'
+import { isWorkday, plusWorkdays } from './holidays.js'
 import { END_HOUR, buildTitle, parseTask, rebuildTitle } from './taskmeta.js'
 import { DEPTS, isPerson } from './config.js'
 import PeoplePicker from './PeoplePicker.jsx'
@@ -46,8 +47,7 @@ export function EventDialog({ date, rooms, roomId, roomName, onClose, onSave }) 
   )
 }
 
-// 업무 추가·지시. 마감은 긴급(몇 시간 안), 기본 1일, 긴 업무 3일, 또는 날짜 직접 선택
-const plusDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+// 업무 추가·지시. 마감은 긴급(몇 시간 안), 기본 1일, 긴 업무 3일, 또는 날짜 직접 선택. 1일·3일은 쉬는 날(토·일·공휴일)을 빼고 센다
 const DUE = [['urgent', '긴급', null], ['1', '기본 (1일)', 1], ['3', '긴 업무 (3일)', 3], ['custom', '날짜 선택', null]]
 const RUSH = [[1, '1시간 안'], [2, '2시간 안'], [4, '4시간 안'], ['eod', '오늘 6시까지']]
 const rushAt = (h) => {
@@ -66,7 +66,7 @@ export function TaskDialog({ me, profiles, assignee: preset, task, onClose, onSa
   const [title, setTitle] = useState(pt?.title || '')
   const [memo, setMemo] = useState(pt?.memo || '')
   const [kind, setKind] = useState(task ? 'custom' : '1')
-  const [due, setDue] = useState(task ? task.due || '' : plusDays(1))
+  const [due, setDue] = useState(task ? task.due || '' : plusWorkdays(1))
   const [rush, setRush] = useState(2)
   // 마감 시각 (기본 오후 6시). 6시가 아니면 제목 끝 ⏱ 줄에 시각을 저장한다
   const [time, setTime] = useState(pt?.dueAt && !pt.urgent ? hhmm(pt.dueAt) : `${END_HOUR}:00`)
@@ -77,7 +77,7 @@ export function TaskDialog({ me, profiles, assignee: preset, task, onClose, onSa
   const drops = dropHandlers((fs) => setFiles((x) => [...x, ...fs].slice(0, 5 - kept.length)), setOver)
   const people = Object.values(profiles).filter(isPerson).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
   const inDept = (d) => people.filter((p) => p.color === d.color)
-  const pickKind = (k, n) => { setKind(k); if (n) setDue(plusDays(n)) }
+  const pickKind = (k, n) => { setKind(k); if (n) setDue(plusWorkdays(n)) }
   const other = assignee !== me.id
   const teamOf = assignee.startsWith('team:') ? DEPTS.find((d) => d.color === assignee.slice(5)) : null
   const urgent = kind === 'urgent'
@@ -120,7 +120,7 @@ export function TaskDialog({ me, profiles, assignee: preset, task, onClose, onSa
           ))}
         </select></label>
       )}
-      {teamOf && <p className="muted small" style={{ margin: 0 }}>{teamOf.name} 팀원 모두에게 가고, 먼저 수락한 한 명이 맡아서 끝내요. 아무도 수락하지 않고 기한이 하루 지나면 팀원 모두 실패예요.</p>}
+      {teamOf && <p className="muted small" style={{ margin: 0 }}>{teamOf.name} 팀원 모두에게 가고, 먼저 수락한 한 명이 맡아서 끝내요. 아무도 수락하지 않고 기한이 근무일로 하루 지나면 팀원 모두 실패예요.</p>}
       {!task && <><div>
         <span className="lbl">마감</span>
         <div className="chips">
@@ -145,7 +145,7 @@ export function TaskDialog({ me, profiles, assignee: preset, task, onClose, onSa
         </div>
       )}
       <p className="muted small" style={{ margin: 0 }}>
-        {urgent ? `오늘 ${hhmm(rushAt(rush))}까지 · 마감이 다가오면 1시간, 30분, 10분 전에 알려요` : `마감: ${fmtDay(due)} ${timeText(time)} · 하루 전과 2시간 전에 알려요`}
+        {urgent ? `오늘 ${hhmm(rushAt(rush))}까지 · 마감이 다가오면 1시간, 30분, 10분 전에 알려요` : `마감: ${fmtDay(due)} ${timeText(time)}${due && !isWorkday(due) ? ' · 쉬는 날이에요' : ''} · 하루 전과 2시간 전에 알려요 (토·일·공휴일은 빼고 세요)`}
       </p></>}
       </div>
     </Modal>
@@ -160,7 +160,7 @@ export function OrderDialog({ me, profiles, onClose, onSave }) {
   const [qty, setQty] = useState('1')
   const [memo, setMemo] = useState('')
   const [assignee, setAssignee] = useState('')
-  const [due, setDue] = useState(plusDays(3))
+  const [due, setDue] = useState(plusWorkdays(3))
   const people = Object.values(profiles).filter((p) => isPerson(p) && DEPTS.some((d) => d.color === p.color)).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
   const inDept = (d) => people.filter((p) => p.color === d.color)
   return (
