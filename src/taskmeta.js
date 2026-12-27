@@ -1,13 +1,14 @@
 // 업무 마감 시각과 긴급 여부.
 // DB 의 tasks 테이블은 마감을 날짜(due)로만 가지므로, 시각이 필요한 긴급 업무는
 // title 마지막 줄에 "⏱<ISO 시각>!" 를 붙여 저장한다 (! = 긴급). 날짜만 있는 업무는 그날 18시 마감으로 본다.
-import { pd, fmt } from './util.js'
+import { pd, ds, fmt } from './util.js'
+import { isWorkday, workMs } from './holidays.js'
 
 // 진행 상태는 마지막 줄 "⁂a=<수락시각>,c=<완료시각>,f=1(보완 요청),k=1(지시자 확인)" 에 둔다 (시각은 초 단위 36진수)
 const STATE = /\n⁂([^\n]*)$/
 const META = /\n?⏱(\S+?)(!?)$/
 export const END_HOUR = 18
-export const FAIL_AFTER = 24 * 3600e3 // 기한 뒤 이만큼 지나면 실패
+export const FAIL_AFTER = 24 * 3600e3 // 기한 뒤 이만큼(쉬는 날 빼고) 지나면 실패
 const enc = (d) => Math.floor(d / 1000).toString(36)
 const safeDec = (v) => { try { return decodeURIComponent(v) } catch { return v } }
 const dec = (v) => (v && v !== '1' ? new Date(parseInt(v, 36) * 1000) : null)
@@ -31,11 +32,11 @@ export function parseTask(t) {
   const self = !t.created_by || t.created_by === t.assignee
   const acceptedAt = dec(st.a) || (self ? new Date(t.created_at || Date.now()) : null)
   const cancelled = st.x === '1', rejected = !!st.r && !acceptedAt
-  // 실패: 지시받은 업무가 기한 하루가 지나도록 안 끝났거나, 지시자·관리자가 [실패]를 눌렀을 때 (z=0 은 실패 취소)
-  // 서버(017)가 30분마다 z 를 붙이고 담당자에게 알린다. 붙기 전에도 화면에는 실패로 보인다
+  // 실패: 지시받은 업무가 기한에서 근무일로 하루가 지나도록 안 끝났거나, 지시자·관리자가 [실패]를 눌렀을 때 (z=0 은 실패 취소)
+  // 서버(017, 024)가 30분마다 z 를 붙이고 담당자에게 알린다. 붙기 전에도 화면에는 실패로 보인다
   const failedAt = st.z && st.z !== '0' ? dec(st.z) : null
   const failed = !t.done && !cancelled && !rejected && (st.z ? st.z !== '0'
-    : !self && !!dueAt && Date.now() - dueAt.getTime() > FAIL_AFTER)
+    : !self && !!dueAt && workMs(dueAt, Date.now(), FAIL_AFTER) > FAIL_AFTER)
   return {
     title, memo: rest.join(' '), dueAt, urgent: !!(m && m[2]),
     self, acceptedAt, completedAt: dec(st.c), rework: st.f === '1', checked: st.k === '1',
@@ -79,13 +80,19 @@ export function rebuildTitle(t, title, memo, dueAt, urgent) {
 }
 
 const MIN = 60000, HOUR = 60 * MIN
+// 마감까지 남은(+) / 지난(-) 시간. 토·일·공휴일은 빼고 센다.
+// 긴급 업무나 마감일이 쉬는 날인 업무는 쉬는 날에도 하기로 한 것이라, 마감 전까지는 실제 시간으로 센다
+function leftMs(dueAt, urgent, now) {
+  if (dueAt < now) return -workMs(dueAt, now)
+  return urgent || !isWorkday(ds(dueAt)) ? dueAt - now : workMs(now, dueAt)
+}
 // 마감이 얼마나 다가왔나: null(여유) → warm → hot → fire → over(지남)
 export function urgency(t, now = Date.now()) {
   if (t.done) return null
   const { dueAt, urgent } = parseTask(t)
   if (!dueAt) return null
-  const ms = dueAt - now
-  if (ms < 0) return 'over'
+  if (dueAt < now) return 'over'
+  const ms = leftMs(dueAt, urgent, now)
   if (urgent) return ms <= 30 * MIN ? 'fire' : 'hot'
   if (ms <= 2 * HOUR) return 'fire'
   if (ms <= 6 * HOUR) return 'hot'
@@ -114,34 +121,37 @@ const dur = (ms) => {
 const pad = (n) => String(n).padStart(2, '0')
 // "2시간 10분 남음", "15분 지남", "12월 18일 (금)"
 export function dueLabel(t, now = Date.now()) {
-  const { dueAt } = parseTask(t)
+  const { dueAt, urgent } = parseTask(t)
   if (!dueAt) return ''
-  const ms = dueAt - now
   if (t.done) return fmt(t.due || `${dueAt.getFullYear()}-${pad(dueAt.getMonth() + 1)}-${pad(dueAt.getDate())}`)
-  if (ms < 0) return `${dur(-ms)} 지남`
-  if (ms < 24 * HOUR) return `${dur(ms)} 남음`
+  if (dueAt < now) { const past = -leftMs(dueAt, urgent, now); return past < MIN ? '기한 지남' : `${dur(past)} 지남` }
+  if (dueAt - now < 24 * HOUR) return `${dur(leftMs(dueAt, urgent, now))} 남음` // 사이에 쉬는 날이 끼면 헷갈리지 않게 날짜로 보인다
   return fmt(`${dueAt.getFullYear()}-${pad(dueAt.getMonth() + 1)}-${pad(dueAt.getDate())}`)
 }
 
-// 알림 시점 (마감 몇 분 전). 지난 뒤에는 긴급 30분, 보통 3시간마다 최대 4번 더 알린다
+// 알림 시점 (마감 몇 분 전, 쉬는 날 빼고). 지난 뒤에는 긴급 30분, 보통 3시간마다 최대 4번 더 알린다
 const BEFORE = { urgent: [60, 30, 10, 0], normal: [24 * 60, 120, 30, 0] }
 const AFTER = { urgent: 30, normal: 180 }
-// 지금 시점에 해당하는 가장 최근 알림 단계 (없으면 null)
+// 지금 시점에 해당하는 가장 최근 알림 단계 (없으면 null). left = 남은 분(쉬는 날 빼고), over = 지났는지, off = 사이에 쉬는 날이 있는지
 export function alertStep(t, now = Date.now()) {
   if (t.done) return null
   const { dueAt, urgent } = parseTask(t)
   if (!dueAt) return null
-  const left = (dueAt - now) / MIN
+  const left = leftMs(dueAt, urgent, now) / MIN, over = dueAt < now
+  const step = (key) => ({ key, left, over, off: Math.abs(Math.abs(dueAt - now) / MIN - Math.abs(left)) >= 1 })
   const kind = urgent ? 'urgent' : 'normal'
-  if (left < 0) {
+  if (over) {
     const n = Math.floor(-left / AFTER[kind])
     // 지난 뒤: 몇 번 더 알리고, 그 뒤로도 안 끝내면 하루에 한 번씩 계속 알린다
-    return n === 0 ? { key: 'due', left } : n <= 4 ? { key: `o${n}`, left } : { key: `d${Math.floor(-left / (24 * 60))}`, left }
+    return step(n === 0 ? 'due' : n <= 4 ? `o${n}` : `d${Math.floor(-left / (24 * 60))}`)
   }
   const passed = BEFORE[kind].filter((b) => b > 0 && left <= b)
-  return passed.length ? { key: `b${Math.min(...passed)}`, left } : null
+  return passed.length ? step(`b${Math.min(...passed)}`) : null
 }
-export const leftText = (left) => (left < 0 ? `마감이 ${dur(-left * MIN)} 지났어요` : `마감까지 ${dur(left * MIN)} 남았어요`)
+export const leftText = ({ left, over, off }) => {
+  const d = (off ? '쉬는 날 빼고 ' : '') + dur(Math.abs(left) * MIN)
+  return over ? (left > -1 ? '마감이 지났어요' : `마감이 ${d} 지났어요`) : `마감까지 ${d} 남았어요`
+}
 
 // 실패 포인트: 내가 담당이었고 실패 처리된(z) 업무 수. 실패 취소(z=0)하면 빠진다
 export const failPoints = (tasks, uid) => (tasks || []).filter((t) => t.assignee === uid && parseTask(t).failMarked).length

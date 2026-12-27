@@ -8,12 +8,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { supabase } from './supabase.js'
 import { isAndroid, notify, askNotifyPermission, CHAT_CHANNEL, NOTIFY_SOUND } from './platform.js'
-import { HOLIDAYS } from './holidays.js'
+import { isWorkday } from './holidays.js'
 import { SOLO, ds, pd, addDays } from './util.js'
 
 export const DEFAULT_TIMES = ['09:00', '13:00', '17:00']
-
-export const isWorkday = (s) => { const w = pd(s).getDay(); return w !== 0 && w !== 6 && !HOLIDAYS[s] }
 
 const monday = (d) => addDays(d, -((d.getDay() + 6) % 7))
 

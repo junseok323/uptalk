@@ -5,7 +5,8 @@ import { Modal } from './Dialogs.jsx'
 import Avatar from './Avatar.jsx'
 import { deptOf } from './config.js'
 import { WD, addDays, ds, pd, today } from './util.js'
-import { DEFAULT_TIMES, dutyOn, isWorkday } from './duty.js'
+import { DEFAULT_TIMES, dutyOn } from './duty.js'
+import { isWorkday } from './holidays.js'
 
 const enterBlur = (e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }
 const md = (s) => { const d = pd(s); return `${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]})` }

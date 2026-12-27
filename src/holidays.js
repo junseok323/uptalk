@@ -1,5 +1,7 @@
 // 대한민국 공휴일 (PC·휴대폰 공용). 출처: 인사혁신처 공고 기준 정리(kholidayz.com, 2026-12 확인).
-// 해가 바뀌면 다음 해를 추가한다.
+// 해가 바뀌면 다음 해를 추가한다. 서버의 holidays 표(024)에도 같이 넣을 것.
+import { ds, pd, addDays } from './util.js'
+
 export const HOLIDAYS = {
   '2026-01-01': '신정', '2026-02-16': '설날 연휴', '2026-02-17': '설날', '2026-02-18': '설날 연휴',
   '2026-03-01': '삼일절', '2026-03-02': '대체공휴일', '2026-05-01': '노동절', '2026-05-05': '어린이날',
@@ -24,4 +26,23 @@ export function dayKind(dateStr) {
   if (HOLIDAYS[dateStr] || wd === 0) return 'red'
   if (wd === 6) return 'blue'
   return ''
+}
+
+// 근무일 계산: 우리 회사는 토·일·공휴일에 모두 쉰다. 업무 기간은 쉬는 날을 빼고 센다 (서버 024 와 같은 규칙)
+export const isWorkday = (dateStr) => { const w = pd(dateStr).getDay(); return w !== 0 && w !== 6 && !HOLIDAYS[dateStr] }
+// from(Date)에서 근무일로 n일 뒤 날짜 'YYYY-MM-DD'. 금요일 + 1 = 월요일
+export function plusWorkdays(n, from = new Date()) {
+  let d = from
+  while (n > 0) { d = addDays(d, 1); if (isWorkday(ds(d))) n-- }
+  return ds(d)
+}
+// a 부터 b 까지(ms) 쉬는 날을 뺀 시간. limit 를 넘으면 거기서 그만 센다
+export function workMs(a, b, limit = Infinity) {
+  let sum = 0, t = +a
+  while (t < b && sum <= limit) {
+    const day = new Date(t), next = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime()
+    if (isWorkday(ds(day))) sum += Math.min(next, +b) - t
+    t = next
+  }
+  return sum
 }
