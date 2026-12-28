@@ -1,19 +1,25 @@
-// 파일 바로 보기: 한글(hwp, hwpx)·엑셀(xlsx, xlsm, xls)·워드(docx)·PDF 를 다른 앱 없이 큐엠톡 안에서 연다.
-// 파일은 이 기기 안에서만 읽는다. 창은 FileViewer.jsx, 읽는 방법은 hwp.js · sheet.js · docx.js · pdf.js
+// 파일 바로 보기: 한글(hwp, hwpx)·엑셀(xlsx, xlsm, xls)·워드(docx)·PDF·캐드(dwg, dxf)·압축파일(zip, 7z, rar, tar)을 다른 앱 없이 큐엠톡 안에서 연다.
+// 파일은 이 기기 안에서만 읽는다. 창은 FileViewer.jsx, 읽는 방법은 hwp.js · sheet.js · docx.js · pdf.js · cad.js · archive.js
 import { WEB_URL } from './platform.js'
 
-const KINDS = [['hwp', /\.hwpx?$/i], ['sheet', /\.(xlsx|xlsm|xls)$/i], ['docx', /\.docx$/i], ['pdf', /\.pdf$/i]]
-export const kindOf = (name) => KINDS.find(([, re]) => re.test(name || ''))?.[0] || null
+const KINDS = [['hwp', /\.hwpx?$/i], ['sheet', /\.(xlsx|xlsm|xls)$/i], ['docx', /\.docx$/i], ['pdf', /\.pdf$/i], ['cad', /\.(dwg|dxf)$/i], ['archive', /\.(zip|7z|rar|tar|tgz)$|\.tar\.gz$/i]]
+// 압축파일 안에서만: 사진과 글 (채팅의 사진은 원래 보던 창으로 본다)
+const INNER = [['image', /\.(jpe?g|png|gif|webp|bmp)$/i], ['text', /\.(txt|csv|log|ini|json|xml|md)$/i]]
+const find = (list, name) => list.find(([, re]) => re.test(name || ''))?.[0] || null
+export const kindOf = (name, inner) => find(KINDS, name) || (inner ? find(INNER, name) : null)
 export const canView = (name) => !!kindOf(name)
 
 // ── 보기 창 열고 닫기 (창은 FileViewer.jsx 의 ViewerHost 하나) ──
-let cur = null
+// 압축파일 안의 파일을 열면 목록 창 위에 하나 더 쌓인다. 닫으면 목록으로 돌아온다
+let stack = []
 const subs = new Set()
-const set = (v) => { cur = v; subs.forEach((f) => f()) }
-export const viewerStore = { get: () => cur, sub: (f) => { subs.add(f); return () => subs.delete(f) } }
-export const openViewer = (url, name) => set({ url, name })
-// 열려 있던 창을 닫았으면 true (안드로이드 뒤로 가기)
-export const closeViewer = () => { if (!cur) return false; set(null); return true }
+const set = (v) => { stack = v; subs.forEach((f) => f()) }
+export const viewerStore = { get: () => stack, sub: (f) => { subs.add(f); return () => subs.delete(f) } }
+export const openViewer = (url, name) => set([{ url, name }])
+// load(): 파일 내용(ArrayBuffer)을 돌려주는 함수
+export const openInner = (load, name) => set([...stack, { url: load, name, inner: true }])
+// 맨 위 창을 닫는다. all 이면 전부. 열려 있던 창을 닫았으면 true (안드로이드 뒤로 가기)
+export const closeViewer = (all) => { if (!stack.length) return false; set(all === true ? [] : stack.slice(0, -1)); return true }
 // 파일 링크(<a>)에 다는 onClick: 볼 수 있는 파일이면 브라우저 대신 큐엠톡 안에서 연다
 export const viewClick = (url, name) => (canView(name) ? (e) => { e.preventDefault(); openViewer(url, name) } : undefined)
 
@@ -22,7 +28,9 @@ export const fail = (msg, retry) => Object.assign(new Error(msg), { shown: true,
 export const LOCKED = '암호가 걸린 파일이라 여기서는 열 수 없어요. 파일을 받아서 열어 주세요.'
 export const BROKEN = '이 파일은 여기서 열지 못했어요. 파일을 받아서 열어 주세요.'
 
+// url: 주소 또는 내용을 돌려주는 함수 (압축파일 안의 파일)
 export async function getFile(url) {
+  if (typeof url === 'function') return url()
   try {
     const r = await fetch(url)
     if (!r.ok) throw r

@@ -206,7 +206,7 @@ export default function Mobile(p) {
     const m = url.match(/^qmtalk:\/\/(cal|add|tasks|room|photo)\/?([\w-]*)/)
     if (!m) return
     setPanel(false); setInRoom(false)
-    if (m[1] === 'photo') { closeViewer(); setDialog(null); setPhotoReq({ kind: m[2] }); return setTab('tasks') }
+    if (m[1] === 'photo') { closeViewer(true); setDialog(null); setPhotoReq({ kind: m[2] }); return setTab('tasks') }
     if (m[1] === 'tasks') return setTab('tasks')
     if (m[1] === 'room') { if (m[2]) { setRoomId(isNaN(m[2]) ? m[2] : Number(m[2])); setTab('chat'); setInRoom(true) } else setTab('chat'); return }
     setTab('cal')

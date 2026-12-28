@@ -26,5 +26,5 @@ export default defineConfig({
   plugins: [hwpEngineOutside, react(), viteSingleFile()],
   base: './',
   optimizeDeps: { exclude: ['@rhwp/core'] },
-  define: { __APP_VERSION__: JSON.stringify(version), __UI_BUILD__: JSON.stringify(Number(process.env.UI_BUILD) || 0), __RHWP__: lib('@rhwp/core'), __PDFJS__: lib('pdfjs-dist'), __XLSX__: lib('xlsx') }
+  define: { __APP_VERSION__: JSON.stringify(version), __UI_BUILD__: JSON.stringify(Number(process.env.UI_BUILD) || 0), __RHWP__: lib('@rhwp/core'), __PDFJS__: lib('pdfjs-dist'), __XLSX__: lib('xlsx'), __CAD__: lib('@node-projects/acad-ts'), __LIBARCHIVE__: lib('libarchive.js') }
 })
