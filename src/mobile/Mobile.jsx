@@ -36,7 +36,7 @@ import { OrderBook } from '../Biz.jsx'
 import InstallShare from '../InstallShare.jsx'
 import TaskBook, { openOf } from '../TaskBook.jsx'
 import SitePhotos from './sitephotos.jsx'
-import { MeasButton } from '../Meas.jsx'
+import { MeasButton, GearTestButton } from '../Meas.jsx'
 import TipTicker, { MOBILE_TIPS, showTips, recentNotices } from '../Tips.jsx'
 import { HIDE } from '../Chat.jsx'
 import { QuickBar, NavSheet, NAV_APPS, navAppName, TripLog } from './nav.jsx'
@@ -1070,7 +1070,7 @@ function Tasks({ me, tasks, profiles, actions, setDialog, biz, onOrders, tl, isA
         <button className="ib txt" aria-label="발주" onClick={() => (biz?.ready ? onOrders() : setDialog({ type: 'order' }))}>발주</button>
       </Top>
       <div className="scroll">
-        <div className="measrow"><MeasButton me={me} mobile /></div>
+        <div className="measrow"><MeasButton me={me} mobile /><GearTestButton mobile /></div>
         <SitePhotos me={me} profiles={profiles} req={photoReq} onReq={onPhotoReq} />
         <TaskBook mobile onWeekly={() => setDialog({ type: 'weekly' })} isAdmin={isAdmin} me={me} tasks={tasks} profiles={profiles} onTask={actions.taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={actions.delTask} tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })} />
       </div>
