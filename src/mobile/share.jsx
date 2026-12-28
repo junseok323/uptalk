@@ -31,16 +31,17 @@ async function sendInBackground({ files, text, room, me, label }) {
 export function ShareSheet({ share, me, rooms, roomName, isManager, onClose, onDone }) {
   const [text, setText] = useState(share.text || '')
   const [q, setQ] = useState('')
+  const [stay, setStay] = useState(false) // 보낸 뒤 보던 앱으로 돌아갈지. 공유할 때마다 기본은 큐엠톡
   const thumbs = useMemo(() => share.files.map((f) => (f.type.startsWith('image/') ? URL.createObjectURL(f) : null)), [share])
   useEffect(() => () => thumbs.forEach((u) => u && URL.revokeObjectURL(u)), [thumbs])
   const list = rooms
     .filter((r) => r.type !== 'notice' || isManager)
     .filter((r) => !q || roomName(r).includes(q))
-  // 보내기를 누르면 창은 바로 닫고 (원래 앱으로 돌아간다) 올리기는 뒤에서 알아서 한다
+  // 방을 누르면 창은 바로 닫고 올리기는 뒤에서 알아서 한다. 고른 대로 보낸 방을 열어 두거나 보던 앱으로 돌아간다
   const send = (r) => {
     sendInBackground({ files: share.files, text: text.trim(), room: r, me, label: roomName(r) })
     onDone(r.id)
-    if (isAndroid) CapApp.minimizeApp().catch(() => {})
+    if (isAndroid && stay) CapApp.minimizeApp().catch(() => {})
   }
   return (
     <div className="sheet-bg" onClick={onClose}>
@@ -54,6 +55,13 @@ export function ShareSheet({ share, me, rooms, roomName, isManager, onClose, onD
           </div>
         )}
         <textarea rows={2} placeholder={share.files.length ? '함께 보낼 말 (선택)' : '보낼 글'} value={text} onChange={(e) => setText(e.target.value)} />
+        {isAndroid && (
+          <div className="sha" role="group" aria-label="보낸 뒤에">
+            <span>보낸 뒤에</span>
+            <button className={stay ? '' : 'on'} aria-pressed={!stay} onClick={() => setStay(false)}>큐엠톡 열기</button>
+            <button className={stay ? 'on' : ''} aria-pressed={stay} onClick={() => setStay(true)}>보던 앱으로</button>
+          </div>
+        )}
         <input className="shq" placeholder="방 이름 찾기" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="shr">
           {list.map((r) => (

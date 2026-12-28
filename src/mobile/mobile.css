@@ -344,6 +344,10 @@
 .mshare .shf .fi{flex:none;max-width:200px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mshare .shf .fi small{display:block;color:var(--mute)}
 .mshare textarea,.mshare .shq{margin:0 16px 8px;padding:9px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:15px;resize:none}
+.mshare .sha{display:flex;align-items:center;gap:6px;padding:0 16px 8px}
+.mshare .sha span{flex:none;margin:0 4px;font-size:13px;color:var(--mute)}
+.mshare .sha button{flex:1;width:auto;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:14px;font-size:14px;text-align:center}
+.mshare .sha button.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
 .mshare .shr{flex:1;overflow-y:auto;min-height:120px;border-top:1px solid var(--line)}
 .mshare .shr button{display:flex;align-items:center;gap:8px;width:100%;padding:14px 20px;text-align:left;border-radius:0}
 .mshare .shr .nm{flex:1;font-size:15px}
