@@ -1,23 +1,54 @@
-// 한글·엑셀·워드·PDF 보기 창. 채팅·업무·공지 어디서든 openViewer(url, name) 으로 열고, 닫으면 보던 큐엠톡 화면 그대로다
+// 한글·엑셀·워드·PDF·캐드·압축파일 보기 창. 채팅·업무·공지 어디서든 openViewer(url, name) 으로 열고, 닫으면 보던 큐엠톡 화면 그대로다
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { BROKEN, closeViewer, kindOf, viewerStore } from './viewer.js'
+import { BROKEN, closeViewer, fail, getFile, kindOf, openInner, viewerStore } from './viewer.js'
 import { readHwp } from './hwp.js'
 import { readSheet } from './sheet.js'
 import { readDocx } from './docx.js'
 import { readPdf } from './pdf.js'
+import { readCad, drawCad, fitView } from './cad.js'
+import { readArchive } from './archive.js'
 import { isNative, openUrl } from './platform.js'
+import { sizeText } from './files.js'
 import { desktop } from './util.js'
 
-const READ = { hwp: readHwp, sheet: readSheet, docx: readDocx, pdf: readPdf }
+// 압축파일 안의 사진과 글
+async function readImage(url, _, name) {
+  const buf = await getFile(url)
+  const type = { png: 'image/png', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp' }[name.split('.').pop().toLowerCase()] || 'image/jpeg'
+  const src = URL.createObjectURL(new Blob([buf], { type }))
+  const free = () => URL.revokeObjectURL(src)
+  const img = new Image()
+  img.src = src
+  try { await img.decode() } catch { free(); throw fail(BROKEN) }
+  return { kind: 'image', src, width: img.naturalWidth, free }
+}
+async function readText(url) {
+  const buf = await getFile(url)
+  const part = buf.slice(0, 1e6)
+  const u16 = new Uint8Array(part)
+  let text
+  if (u16[0] === 0xff && u16[1] === 0xfe) text = new TextDecoder('utf-16le').decode(part)
+  // 자른 자리에서 글자가 반 토막 날 수 있어서 stream 으로 읽는다
+  else try { text = new TextDecoder('utf-8', { fatal: true }).decode(part, { stream: true }) } catch { text = new TextDecoder('euc-kr').decode(part) }
+  return { kind: 'text', text, more: buf.byteLength > part.byteLength, free: () => {} }
+}
+const READ = { hwp: readHwp, sheet: readSheet, docx: readDocx, pdf: readPdf, cad: readCad, archive: readArchive, image: readImage, text: readText }
+
+// 압축파일 안의 파일 하나를 이 기기에 받는다 (PC·브라우저)
+async function saveInner(load, name) {
+  const u = URL.createObjectURL(new Blob([await load()])), a = document.createElement('a')
+  a.href = u; a.download = name; a.click()
+  setTimeout(() => URL.revokeObjectURL(u), 60000)
+}
 
 const clamp = (z) => Math.min(4, Math.max(0.5, z))
 
 export function ViewerHost() {
   const cur = useSyncExternalStore(viewerStore.sub, viewerStore.get)
-  return cur && <Viewer key={cur.url} {...cur} />
+  return cur.map((c, i) => <Viewer key={i + ':' + (c.inner ? c.name : c.url)} {...c} />)
 }
 
-function Viewer({ url, name }) {
+function Viewer({ url, name, inner }) {
   const dlg = useRef(null), box = useRef(null)
   const [doc, setDoc] = useState(null)
   const [msg, setMsg] = useState('여는 중…')
@@ -26,6 +57,8 @@ function Viewer({ url, name }) {
   const [zoom, setZoom] = useState(1) // 1 = 화면 너비에 맞춤
   const [page, setPage] = useState(1)
   const [tab, setTab] = useState(0) // 엑셀 시트
+  const [say, setSay] = useState('') // 아래쪽 짧은 안내
+  const cad = useRef(null) // 도면은 크기와 자리를 스스로 다룬다
   const pickTab = (i) => { setTab(i); box.current.scrollTo(0, 0) }
 
   // <dialog> 라서 업무 창 같은 다른 창 위에도 뜬다
@@ -33,13 +66,13 @@ function Viewer({ url, name }) {
   useEffect(() => {
     let live = true, d = null
     setErr(null); setMsg('여는 중…'); setTab(0)
-    READ[kindOf(name)](url, (step, n) => live && setMsg(step === 'engine' ? `파일 뷰어를 받는 중… ${n}% (처음 한 번만)` : '여는 중…'))
+    READ[kindOf(name, inner)](url, (step, n) => live && setMsg(step === 'engine' ? `파일 뷰어를 받는 중… ${n}% (처음 한 번만)` : '여는 중…'), name)
       .then((x) => { if (live) { d = x; setDoc(x) } else x.free() }, (e) => live && setErr(e.shown ? e : { message: '열지 못했어요.', retry: true }))
     return () => { live = false; setDoc(null); d?.free() }
   }, [url, turn])
 
   // 크기를 바꿔도 보던 자리를 지킨다
-  const zoomTo = (f) => setZoom((z) => {
+  const zoomTo = (f) => cad.current ? cad.current(f) : setZoom((z) => {
     const n = clamp(f(z)), b = box.current
     if (b && n !== z) {
       const x = (b.scrollLeft + b.clientWidth / 2) / b.scrollWidth, y = (b.scrollTop + b.clientHeight / 2) / b.scrollHeight
@@ -69,26 +102,33 @@ function Viewer({ url, name }) {
     const i = [...b.querySelectorAll('.hwpp')].findIndex((x) => x.getBoundingClientRect().bottom > mid)
     if (i >= 0) setPage(i + 1)
   }
-  const dl = url + (url.includes('?') ? '&' : '?') + 'download=' + encodeURIComponent(name)
+  const dl = inner ? null : url + (url.includes('?') ? '&' : '?') + 'download=' + encodeURIComponent(name)
+  const save = (load, n) => { setSay('받는 중…'); saveInner(load, n).then(() => setSay(''), (e) => setSay(e.shown ? e.message : '받지 못했어요.')) }
+  const tabs = doc?.kind === 'sheet' || doc?.kind === 'cad' ? doc.sheets : []
 
   return (
     <dialog ref={dlg} className={`hwpv ${desktop?.frameless ? 'frameless' : ''}`} aria-label="파일 보기" onCancel={(e) => { e.preventDefault(); closeViewer() }} onKeyDown={(e) => e.stopPropagation()}>
       <div className="hwpbar">
         <b data-notr title={name}>{name}</b>
         {doc?.pages && <span className="hwpn">{page} / {doc.pages.length}</span>}
-        {doc && <span className="hwpz">
+        {doc && doc.kind !== 'archive' && <span className="hwpz">
           <button type="button" aria-label="작게" onClick={() => zoomTo((z) => z / 1.25)}>−</button>
           <button type="button" aria-label="화면에 맞추기" onClick={() => zoomTo(() => 1)}>{Math.round(zoom * 100)}%</button>
           <button type="button" aria-label="크게" onClick={() => zoomTo((z) => z * 1.25)}>+</button>
         </span>}
-        <a href={dl} target="_blank" rel="noreferrer" onClick={(e) => { if (isNative) { e.preventDefault(); openUrl(dl) } }}>받기</a>
-        <button type="button" className="hwpx" autoFocus onClick={closeViewer}>닫기</button>
+        {inner ? !isNative && <button type="button" onClick={() => save(url, name)}>받기</button>
+          : <a href={dl} target="_blank" rel="noreferrer" onClick={(e) => { if (isNative) { e.preventDefault(); openUrl(dl) } }}>받기</a>}
+        <button type="button" className="hwpx" autoFocus onClick={closeViewer}>{inner ? '목록으로' : '닫기'}</button>
       </div>
-      <div className={`hwpbox ${doc?.kind === 'sheet' ? 'xlbox' : ''}`} ref={box} onScroll={onScroll}>
+      <div className={`hwpbox ${{ sheet: 'xlbox', cad: 'cadbox', archive: 'zipbox', text: 'xlbox' }[doc?.kind] || ''}`} ref={box} onScroll={onScroll}>
         {doc && !err ? <>
           {doc.kind === 'hwp' && doc.pages.map((p, i) => <HwpPage key={i} doc={doc} i={i} p={p} zoom={zoom} box={box} />)}
           {doc.kind === 'pdf' && doc.pages.map((p, i) => <PdfPage key={i} doc={doc} i={i} p={p} zoom={zoom} box={box} />)}
           {doc.kind === 'docx' && <DocxBody doc={doc} zoom={zoom} box={box} bindZoom={bindZoom} onBad={() => setErr({ message: BROKEN })} />}
+          {doc.kind === 'cad' && doc.sheets[tab] && <CadBody key={tab} doc={doc} sheet={doc.sheets[tab]} api={cad} onZoom={setZoom} />}
+          {doc.kind === 'archive' && <ArchiveBody doc={doc} onSave={save} />}
+          {doc.kind === 'image' && <img className="imgv" src={doc.src} alt={name} draggable={false} style={{ width: `calc(min(100%, ${doc.width}px) * ${zoom})` }} />}
+          {doc.kind === 'text' && <div className="txtv" style={{ zoom }} data-notr>{doc.more && <p className="xlnote">글이 아주 길어서 앞부분만 보여요.</p>}<pre>{doc.text}</pre></div>}
           {doc.kind === 'sheet' && doc.sheets[tab] && <SheetBody key={tab} doc={doc} sheet={doc.sheets[tab]} zoom={zoom} box={box} />}
         </>
           : <div className="hwpmsg" role="status">
@@ -96,8 +136,9 @@ function Viewer({ url, name }) {
             {err?.retry && <button type="button" onClick={() => setTurn((x) => x + 1)}>다시 열기</button>}
           </div>}
       </div>
-      {doc?.kind === 'sheet' && doc.sheets.length > 1 && <div className="xltabs" role="tablist" data-notr>
-        {doc.sheets.map((s, i) => <button key={i} type="button" role="tab" aria-selected={i === tab} onClick={() => pickTab(i)}>{s.name}</button>)}
+      {say && <p className="hwpsay" role="status">{say}</p>}
+      {tabs.length > 1 && <div className="xltabs" role="tablist" data-notr>
+        {tabs.map((s, i) => <button key={i} type="button" role="tab" aria-selected={i === tab} onClick={() => pickTab(i)}>{s.name}</button>)}
       </div>}
     </dialog>
   )
@@ -242,4 +283,99 @@ function Cell({ c, next, styles }) {
   // 엑셀처럼 긴 글자는 옆 칸이 비어 있으면 넘쳐서 보인다
   if (c.t && !c.n && !c.cs && s.textAlign === 'left' && s.whiteSpace !== 'pre-wrap' && next && !next.t) s.overflow = 'visible'
   return <td colSpan={c.cs} rowSpan={c.rs} style={s}>{c.t}</td>
+}
+
+// 압축파일 목록
+function ArchiveBody({ doc, onSave }) {
+  let dir = null
+  return (
+    <div className="zipv">
+      <p className="zipn">파일 {doc.files.length}개. 누르면 여기서 바로 열려요.</p>
+      <ul data-notr>{doc.files.map((f, i) => {
+        const can = kindOf(f.name, true), head = f.dir !== dir && f.dir
+        dir = f.dir
+        const act = f.locked ? '암호' : can ? '열기' : isNative ? '여기서는 못 열어요' : '받기'
+        return <li key={i}>
+          {head && <h4>{f.dir}</h4>}
+          <button type="button" disabled={f.locked || (!can && isNative)} onClick={() => (can ? openInner(f.load, f.name) : onSave(f.load, f.name))}>
+            <i>{(f.name.match(/\.([^.]{1,5})$/)?.[1] || '파일').toUpperCase()}</i><b>{f.name}</b><small>{sizeText(f.size)}</small><em>{act}</em>
+          </button>
+        </li>
+      })}</ul>
+    </div>
+  )
+}
+
+// 캐드 도면 한 장. 끌어서 옮기고, 휠이나 두 손가락으로 크게 본다
+const CAD_BG = 'qm-cad-white'
+function CadBody({ doc, sheet, api, onZoom }) {
+  const cv = useRef(null)
+  const [dark, setDark] = useState(() => localStorage.getItem(CAD_BG) !== '1')
+  const bg = useRef(dark)
+  const redraw = useRef(null)
+  useEffect(() => { bg.current = dark; redraw.current?.() }, [dark])
+  useEffect(() => {
+    const c = cv.current
+    let w = 0, h = 0, v = null, base = 1, frame = 0, timer = 0, cost = 0, shot = null // shot: 마지막으로 제대로 그린 자리
+    const full = () => {
+      frame = 0; clearTimeout(timer)
+      if (!v) return
+      const t = performance.now()
+      drawCad(c, doc, sheet, v, w, h, bg.current)
+      cost = performance.now() - t; shot = { ...v }
+      c.style.transform = ''
+    }
+    // 큰 도면은 움직이는 동안 그려 둔 그림을 옮기고 늘리다가, 멈추면 또렷하게 다시 그린다
+    const show = () => {
+      if (cost < 30 || !shot) { frame ||= requestAnimationFrame(full); return }
+      const r = v.k / shot.k
+      c.style.transform = `translate(${v.x - shot.x * r}px,${v.y - shot.y * r}px) scale(${r})`
+      clearTimeout(timer); timer = setTimeout(full, 140)
+    }
+    redraw.current = full
+    const zoomAt = (r, x, y) => {
+      const k = Math.min(base * 4000, Math.max(base * 0.2, v.k * r)), q = k / v.k
+      v = { k, x: x - (x - v.x) * q, y: y - (y - v.y) * q }
+      onZoom(k / base); show()
+    }
+    const fit = () => { v = fitView(sheet.fit || sheet.box, w, h); base = v.k; onZoom(1) }
+    api.current = (f) => { if (v) { const z = v.k / base, n = f(z); if (n === 1) { fit(); show() } else zoomAt(n / z, w / 2, h / 2) } }
+    const o = new ResizeObserver(() => {
+      const nw = c.parentElement.clientWidth, nh = c.parentElement.clientHeight
+      if (!nw || !nh) return
+      if (!v || Math.abs(v.k / base - 1) < 1e-6) { w = nw; h = nh; fit() } else { v = { ...v, x: v.x + (nw - w) / 2, y: v.y + (nh - h) / 2 }; w = nw; h = nh }
+      full()
+    })
+    o.observe(c.parentElement)
+
+    const el = c.parentElement, at = new Map()
+    const xy = (e) => { const b = el.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top] }
+    const down = (e) => { if (e.target.closest('button')) return; el.setPointerCapture(e.pointerId); at.set(e.pointerId, xy(e)) }
+    const moved = (e) => {
+      const p = at.get(e.pointerId)
+      if (!p || !v) return
+      const n = xy(e), q = [...at.entries()].find(([id]) => id !== e.pointerId)?.[1]
+      at.set(e.pointerId, n)
+      if (!q) { v = { ...v, x: v.x + n[0] - p[0], y: v.y + n[1] - p[1] }; return show() }
+      const d0 = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, d1 = Math.hypot(n[0] - q[0], n[1] - q[1]) || 1
+      v = { ...v, x: v.x + (n[0] - p[0]) / 2, y: v.y + (n[1] - p[1]) / 2 }
+      zoomAt(d1 / d0, (n[0] + q[0]) / 2, (n[1] + q[1]) / 2)
+    }
+    const up = (e) => at.delete(e.pointerId)
+    const wheel = (e) => { e.preventDefault(); e.stopPropagation(); if (v) zoomAt(Math.exp(-Math.max(-150, Math.min(150, e.deltaY * (e.deltaMode ? 30 : 1))) * 0.0018), ...xy(e)) }
+    const stop = (e) => e.stopPropagation()
+    el.addEventListener('pointerdown', down); el.addEventListener('pointermove', moved); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up)
+    el.addEventListener('wheel', wheel, { passive: false }); el.addEventListener('touchstart', stop, { passive: true }); el.addEventListener('touchmove', stop, { passive: true })
+    return () => { // el 은 이 도면과 함께 사라진다
+      api.current = redraw.current = null; o.disconnect(); clearTimeout(timer); cancelAnimationFrame(frame); c.width = c.height = 0
+    }
+  }, [doc, sheet, api, onZoom])
+  const flip = () => { localStorage.setItem(CAD_BG, dark ? '1' : '0'); setDark(!dark) }
+  return (
+    <div className="cadv" style={{ background: dark ? '#1e1f22' : '#fff' }}>
+      <canvas ref={cv} role="img" aria-label="캐드 도면" />
+      {doc.note && <p className={`cadn ${dark ? '' : 'w'}`}>{doc.note}</p>}
+      <button type="button" className="cadbg" onClick={flip}>{dark ? '흰 바탕' : '검은 바탕'}</button>
+    </div>
+  )
 }

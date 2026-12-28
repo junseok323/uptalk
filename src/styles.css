@@ -1241,3 +1241,25 @@ dialog.hwpv,dialog.hwpv *{-webkit-app-region:no-drag}
 .xltabs{display:flex;flex:none;gap:4px;overflow-x:auto;background:#1f2023;padding:6px 10px calc(6px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))}
 .xltabs button{flex:none;min-height:36px;padding:0 14px;border:1px solid transparent;border-radius:8px;background:none;color:#bbb;font:inherit;font-size:13px;cursor:pointer}
 .xltabs button[aria-selected=true]{background:#3a3b3e;color:#fff;border-color:#55565b}
+.hwpbox.cadbox{padding:0;overflow:hidden}
+.cadv{position:relative;width:100%;height:100%;overflow:hidden;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.cadv:active{cursor:grabbing}
+.cadv canvas{display:block;width:100%;height:100%;transform-origin:0 0}
+.cadn{position:absolute;left:10px;top:8px;right:10px;margin:0;color:#aaa;font-size:12px;pointer-events:none}
+.cadn.w{color:#666}
+.cadbg{position:absolute;right:10px;bottom:calc(10px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));min-height:36px;padding:0 12px;border:1px solid #4a4b50;border-radius:8px;background:#2b2c30;color:#eee;font:inherit;font-size:13px;cursor:pointer}
+.imgv{display:block;margin:0 auto;user-select:none}
+.txtv pre{margin:0;padding:12px;font:14px/1.6 Pretendard,"맑은 고딕","Malgun Gothic","Apple SD Gothic Neo",sans-serif;white-space:pre-wrap;overflow-wrap:anywhere}
+.hwpsay{flex:none;margin:0;padding:8px 14px;background:#1f2023;color:#ddd;font-size:13px}
+.zipv{max-width:760px;margin:0 auto}
+.zipn{margin:2px 4px 10px;color:#bbb;font-size:13px}
+.zipv ul{list-style:none;margin:0;padding:0}
+.zipv h4{margin:16px 4px 6px;color:#ccc;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.zipv li button{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;margin-bottom:4px;padding:6px 12px;border:0;border-radius:8px;background:#2b2c30;color:#eee;font:inherit;font-size:14px;text-align:left;cursor:pointer}
+.zipv li button:hover:enabled{background:#34353a}
+.zipv li button:disabled{cursor:default}
+.zipv li button:disabled b{color:#999}
+.zipv i{flex:none;width:46px;padding:3px 0;border-radius:5px;background:#46484e;color:#ddd;font-size:11px;font-style:normal;text-align:center}
+.zipv li b{flex:1;min-width:0;font-weight:500;overflow-wrap:anywhere}
+.zipv small{flex:none;color:#aaa;font-size:12px}
+.zipv em{flex:none;color:#ccc;font-size:12px;font-style:normal}
