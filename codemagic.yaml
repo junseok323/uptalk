@@ -1,0 +1,28 @@
+# 깃허브 맥 서버가 배정되지 않을 때 쓰는 아이폰 빌드 (Codemagic, 무료 맥 빌드 시간 사용)
+# Codemagic 의 환경 변수 그룹 "asc" 에 넣어 둘 값: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, APPLE_TEAM_ID (깃허브 Secrets 와 같은 값)
+workflows:
+  ios-testflight:
+    name: 아이폰 TestFlight 올리기
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      groups:
+        - asc
+      node: 24
+      xcode: latest
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+      cancel_previous_builds: false
+    when:
+      changeset:
+        includes:
+          - package.json
+          - ios/
+          - capacitor.config.json
+    scripts:
+      - name: 빌드해서 TestFlight 로 올리고 직원 그룹에 넣기
+        script: IOS_BUILD_NUMBER=$((5000 + BUILD_NUMBER)) ./scripts/ios-upload.sh
