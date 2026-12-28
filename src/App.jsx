@@ -42,7 +42,7 @@ import DutyDialog from './DutyDialog.jsx'
 import { useBiz } from './biz.js'
 import { usePhotoReceiver } from './photos.js'
 import { useMeasWorker } from './meas.js'
-import { MeasButton } from './Meas.jsx'
+import { MeasButton, GearTestButton } from './Meas.jsx'
 import { VendorDialog, OrderForm, OrderBook } from './Biz.jsx'
 import TaskBook from './TaskBook.jsx'
 
@@ -1057,6 +1057,7 @@ function Workspace({ me }) {
               </button>
               <div><h1>내 업무 관리</h1><p>진행 중인 업무와 달별 완료 기록</p></div>
               <MeasButton me={me} />
+              <GearTestButton />
               <button className="btn sp" style={{ marginLeft: 0 }} onClick={() => setDialog({ type: 'task' })}>업무 추가</button>
             </header>
             <div className="pagebody"><TaskBook onWeekly={() => setDialog({ type: 'weekly' })} isAdmin={isAdmin} me={me} tasks={tasks} profiles={profiles} onTask={taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={delTask} tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })} /></div>
