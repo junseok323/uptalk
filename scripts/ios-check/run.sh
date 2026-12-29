@@ -1,0 +1,39 @@
+#!/bin/bash
+# 맥에서 가상 아이폰을 띄워 채팅 입력칸이 키보드에 가려지는지 본다 (Codemagic 의 ios-check, 손으로 시작).
+# 서버 대신 가짜 자료를 쓴다 (mock.js). 결과는 check/*.png. 서명도 업로드도 안 한다
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+OUT="$PWD/check"; mkdir -p "$OUT"
+npm ci
+npx vite build
+npx cap sync ios
+node -e "
+const fs = require('fs'), f = 'ios/App/App/public/index.html', mock = fs.readFileSync('scripts/ios-check/mock.js', 'utf8')
+fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('<head>', () => '<head><script>' + mock + '</script>'))"
+
+ID=$(xcrun simctl list devices available -j | node -e "
+const d = JSON.parse(require('fs').readFileSync(0)).devices
+const os = Object.keys(d).filter((k) => /iOS/.test(k) && d[k].some((x) => /^iPhone/.test(x.name))).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).pop()
+const p = d[os].filter((x) => /^iPhone/.test(x.name)); const x = p.find((x) => /Pro$/.test(x.name)) || p[0]
+console.error(os, x.name); console.log(x.udid)")
+defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
+xcrun simctl boot "$ID" || true
+xcrun simctl bootstatus "$ID" -b
+open -a Simulator --args -CurrentDeviceUDID "$ID" || true
+
+shot() { # 이름
+  xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
+    -destination "id=$ID" -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO build > "$OUT/$1-build.log" 2>&1 \
+    || { grep -E 'error:' "$OUT/$1-build.log" | sort -u | head -40; exit 1; }
+  xcrun simctl uninstall "$ID" com.qm.uptalk || true
+  xcrun simctl install "$ID" /tmp/dd/Build/Products/Debug-iphonesimulator/App.app
+  xcrun simctl launch "$ID" com.qm.uptalk
+  sleep 40
+  xcrun simctl io "$ID" screenshot "$OUT/$1.png"
+}
+shot after
+# 고치기 전과 견주기: 키보드 자리를 무시하던 예전 방식
+sed -i '' 's/\.ignoresSafeArea(\.container)/.ignoresSafeArea()/' ios/App/App/App.swift
+shot before
+git checkout ios/App/App/App.swift
+ls -la "$OUT"

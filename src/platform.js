@@ -45,8 +45,12 @@ export const APK_URL = `https://github.com/${REPO}/releases/download/android/upt
 
 // 카톡처럼 보이는 메시지 알림 (android/.../QmNotifyPlugin.java)
 const QmNotify = isAndroid ? registerPlugin('QmNotify') : null
+// 아이폰 푸시(APNs)와 앱 아이콘 숫자 (ios/App/App/CapacitorView.swift 의 QmPushPlugin)
+const QmPush = isIOSApp ? registerPlugin('QmPush') : null
 // 그 방을 보면 알림창에 쌓인 그 방 알림을 지운다
-export const clearRoomNotify = (roomId) => QmNotify?.clear({ roomId: String(roomId) }).catch(() => {})
+export const clearRoomNotify = (roomId) => (QmNotify || QmPush)?.clear({ roomId: String(roomId) }).catch(() => {})
+// 아이폰 앱 아이콘의 빨간 숫자 (안드로이드는 쌓인 알림 수로 휴대폰이 알아서 단다)
+export const setAppBadge = (count) => QmPush?.setBadge({ count }).catch(() => {})
 // PC: 읽은 시각까지 온 방 알림을 Windows 알림 센터에서 지운다. reads = { 방 id: 읽은 시각 } (예전 PC 앱에는 이 기능이 없다)
 export const clearReadNotify = (reads) => desktop?.clearNotify?.({ reads })?.catch(() => {})
 // PC: 이미 처리한 업무의 알림을 지운다 (notify 의 key 로 찾는다)
@@ -86,6 +90,8 @@ export function askNotifyPermission() {
       return ok
     })
     .catch(() => false)
+    // 거절했다가 나중에 휴대폰 설정에서 켤 수 있으니, 꺼짐은 기억해 두지 않고 다음에 다시 확인한다
+    .then((ok) => { if (!ok) notifReady = null; return ok })
   return notifReady
 }
 
@@ -107,6 +113,8 @@ export async function notify(n) {
     const reg = await swReady
     return reg?.showNotification(String(n.title || '큐엠톡').slice(0, 80), { body: String(n.body || '').slice(0, 200), tag: n.roomId ? `room-${n.roomId}` : undefined, icon: './icon-192.png' }).catch(() => {})
   }
+  // 아이폰: 앱을 보고 있지 않으면 채팅 알림은 서버 푸시가 띄운다 (둘 다 띄우면 두 번 울린다)
+  if (isIOSApp && n.msgId && !active && localStorage.getItem(PUSH_KEY)) return
   if (!(await askNotifyPermission())) return
   if (QmNotify) {
     return QmNotify.show({
@@ -130,12 +138,15 @@ export function playNotifySound() {
   try { const a = new Audio(qmSound); a.volume = 0.9; a.play().catch(() => {}) } catch {}
 }
 
-// ── 앱을 닫아도 오는 푸시 (안드로이드: Firebase Cloud Messaging) ──
+// ── 앱을 닫아도 오는 푸시 (안드로이드: Firebase Cloud Messaging, 아이폰: APNs) ──
 // 이 휴대폰의 푸시 주소를 서버(push_tokens)에 올려 두면, 새 메시지가 오면 Edge Function 'push' 가 이 주소로 보낸다.
 // sb: supabase 클라이언트. 로그인 뒤 한 번 부른다. Firebase 설정 없이 만든 앱이면 아무것도 안 한다
 const PUSH_KEY = 'qm-push-token'
+const mutedRooms = () => { try { return JSON.parse(localStorage.getItem('qm-room-mute') || '[]').map(String) } catch { return [] } }
 export async function registerPush(sb, userId) {
-  if (!QmNotify || !userId) return
+  if (!userId) return
+  if (QmPush) return registerIosPush(sb, userId)
+  if (!QmNotify) return
   try {
     if (!(await askNotifyPermission())) return
     const { token } = await QmNotify.pushToken()
@@ -144,8 +155,27 @@ export async function registerPush(sb, userId) {
     if (!error) localStorage.setItem(PUSH_KEY, token)
   } catch {}
 }
+// 아이폰: 주소와 함께 알림 끈 방도 올린다 (앱이 꺼져 있으면 아이폰이 거를 수 없어서 서버가 거른다)
+let iosPush = null
+async function registerIosPush(sb, userId) {
+  iosPush = { sb, userId }
+  try {
+    if (!(await askNotifyPermission())) return
+    const { token } = await QmPush.register()
+    if (!token || iosPush?.userId !== userId) return
+    const { error } = await sb.from('push_tokens').upsert({ token, user_id: userId, platform: 'ios', muted: mutedRooms(), updated_at: new Date().toISOString() })
+    if (!error) localStorage.setItem(PUSH_KEY, token)
+  } catch {}
+}
+if (QmPush && typeof window !== 'undefined') {
+  const again = () => { if (iosPush) registerIosPush(iosPush.sb, iosPush.userId) }
+  window.addEventListener('qm-room-prefs', again) // 방 알림을 켜고 끌 때
+  window.addEventListener('qm-active', again) // 휴대폰 설정에서 알림을 켜고 돌아왔을 때
+}
 // 로그아웃 전에 부른다: 이 휴대폰으로 다른 사람 메시지 알림이 가지 않게
 export async function unregisterPush(sb) {
+  iosPush = null
+  setAppBadge(0)
   const token = localStorage.getItem(PUSH_KEY)
   if (!token) return
   localStorage.removeItem(PUSH_KEY)
@@ -154,9 +184,7 @@ export async function unregisterPush(sb) {
 // 알림 끈 방 목록을 앱 본체에 알려 둔다 (앱이 꺼져 있을 때 온 푸시도 따르게). 화면을 내릴 때마다 맞춘다
 if (QmNotify && typeof document !== 'undefined') {
   const sync = () => {
-    let rooms = []
-    try { rooms = JSON.parse(localStorage.getItem('qm-room-mute') || '[]').map(String) } catch {}
-    QmNotify.setMuted({ rooms }).catch(() => {})
+    QmNotify.setMuted({ rooms: mutedRooms() }).catch(() => {})
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') sync() })
   sync()
@@ -165,7 +193,8 @@ if (QmNotify && typeof document !== 'undefined') {
 export function onNotifyTap(cb) {
   if (!isNative) return () => {}
   const h = LocalNotifications.addListener('localNotificationActionPerformed', (a) => cb(a.notification?.extra || {}))
-  return () => { h.then((x) => x.remove()) }
+  const push = QmPush?.addListener('tap', (d) => cb(d || {})) // 아이폰: 서버가 보낸 알림을 눌렀을 때
+  return () => { h.then((x) => x.remove()); push?.then((x) => x.remove()) }
 }
 
 export async function appVersion() {
@@ -196,7 +225,7 @@ export const openUrl = (url) => (isNative && /^(tel|mailto|sms):/.test(url) ? (w
 export { CapApp }
 
 // 앱이 화면에 떠 있는지 (안드로이드는 백그라운드로 가도 hasFocus 가 true 로 남는 경우가 있다)
-let active = true
+let active = true // (notify 도 쓴다)
 // 앱이 다시 앞으로 오면 'qm-active' 를 알린다 (visibilitychange 가 먼저 와서 active 가 아직 false 인 경우 대비)
 if (isNative) CapApp.addListener('appStateChange', (s) => { active = s.isActive; if (s.isActive) window.dispatchEvent(new Event('qm-active')) })
 export const onScreen = () => (isNative ? active && document.visibilityState === 'visible' : document.hasFocus())

@@ -138,6 +138,6 @@ export function useRoomPrefs() {
   // 방 정보 패널(PC 공용)에서도 바꿀 수 있어서, 그릴 때마다 저장값을 다시 읽는다
   const [, tick] = useState(0)
   const pin = getSet('qm-room-pin'), mute = getSet('qm-room-mute')
-  const flip = (k, set) => (id) => { const n = new Set(set); n.has(id) ? n.delete(id) : n.add(id); localStorage.setItem(k, JSON.stringify([...n])); tick((x) => x + 1) }
+  const flip = (k, set) => (id) => { const n = new Set(set); n.has(id) ? n.delete(id) : n.add(id); localStorage.setItem(k, JSON.stringify([...n])); tick((x) => x + 1); window.dispatchEvent(new Event('qm-room-prefs')) }
   return { pin, mute, togglePin: flip('qm-room-pin', pin), toggleMute: flip('qm-room-mute', mute) }
 }

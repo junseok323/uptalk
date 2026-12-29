@@ -16,3 +16,4 @@ for x in "$EXT" "$APP"; do
   got=$(codesign -d --entitlements - --xml "$x" 2>/dev/null || true)
   [[ "$got" == *group.com.qm.uptalk* ]] || { echo "앱 그룹 권한이 빠졌어요: $x"; exit 1; }
 done
+[[ "$(codesign -d --entitlements - --xml "$APP" 2>/dev/null || true)" == *aps-environment* ]] || { echo "푸시 알림 권한이 빠졌어요"; exit 1; }

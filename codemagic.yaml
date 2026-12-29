@@ -26,3 +26,16 @@ workflows:
     scripts:
       - name: 빌드해서 TestFlight 로 올리고 직원 그룹에 넣기
         script: IOS_BUILD_NUMBER=$((5000 + BUILD_NUMBER)) ./scripts/ios-upload.sh
+  # 가상 아이폰에서 채팅 입력칸과 키보드를 확인한다. 자동으로는 안 돌고, 필요할 때 브랜치를 골라 손으로 시작한다
+  ios-check:
+    name: 가상 아이폰 시험
+    instance_type: mac_mini_m2
+    max_build_duration: 40
+    environment:
+      node: 24
+      xcode: latest
+    scripts:
+      - name: 가상 아이폰에서 채팅 입력칸 찍기
+        script: ./scripts/ios-check/run.sh
+    artifacts:
+      - check/*
