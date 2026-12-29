@@ -932,7 +932,7 @@ function Workspace({ me }) {
       {askPhone && !dialog && <PhoneAsk me={me} onClose={() => setPhoneAsked(true)} onSaved={loadProfiles} />}
       {dialog?.type === 'profile' && <ProfileDialog me={me} profile={myProfile} isAdmin={isAdmin} onClose={close} onSaved={loadProfiles} />}
       {dialog?.type === 'admin' && isAdmin && <AdminDialog me={me} requests={pwReqs} onClose={close} onChanged={() => { loadProfiles(); loadAdmins(); loadPwReqs() }} />}
-      {dialog?.type === 'commute' && <CommuteDialog me={me} isAdmin={isAdmin} isManager={isManager} profiles={profiles} events={events} cats={cats} commute={commute} onClose={close} />}
+      {dialog?.type === 'commute' && <CommuteDialog me={me} isAdmin={isAdmin} isManager={isManager} profiles={profiles} commute={commute} onClose={close} />}
       {dialog?.type === 'call' && <CallDialog to={dialog.to} group={dialog.group} profiles={profiles} onClose={close} onCall={calls.call} />}
       {dialog?.type === 'apno' && <ReworkDialog ap task={dialog.task} who={profiles[dialog.task.created_by]?.name ?? '요청한 사람'} onClose={close} onSend={(note) => sendApReject(dialog.task, note)} />}
       {dialog?.type === 'rework' && <ReworkDialog task={dialog.task} who={profiles[dialog.task.assignee]?.name ?? '담당자'} onClose={close} onSend={(note) => sendRework(dialog.task, note)} />}

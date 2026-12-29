@@ -100,4 +100,4 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 - `commutes(user_id, work_date, in_at, in_place, out_at, out_place)`: 한 사람 하루 한 줄. 본인과 `is_manager()` 만 읽는다. 쓰기는 `commute_punch(p_kind, p_lat, p_lng, p_acc)` 로만 하고, 반경 안인지 서버가 계산한다. 좌표는 저장하지 않는다.
 - 밤샘 근무: 20시간 안에 출근한 줄에 퇴근을 붙인다. `work_date` 는 출근한 날(한국 시간).
 - `find_address(p_query)`: 카카오 주소 검색을 서버가 대신 부른다. 키는 `server_keys` 에 있고 앱에서는 읽을 수 없다. 관리자가 `set_kakao_key` 로 넣는다.
-- CSV 는 `src/commutecsv.js`. 쉬는 날과 월차·반차는 캘린더 기준.
+- CSV 는 `src/commutecsv.js`: 날짜, 이름, 부서, 출근 시각, 출근 장소, 퇴근 시각, 퇴근 장소. 누른 기록이 있는 줄만.

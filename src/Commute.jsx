@@ -4,7 +4,7 @@ import { supabase } from './supabase.js'
 import { Modal } from './Dialogs.jsx'
 import { getLocation } from './mobile/media.js'
 import { isIOSApp, isNative, openUrl } from './platform.js'
-import { currentOf, findAddress, firstDay, loadPlaces, loadRange, punch } from './commute.js'
+import { currentOf, findAddress, loadPlaces, loadRange, punch } from './commute.js'
 import { csvRows, noteOf, spanOf, toCsv } from './commutecsv.js'
 import { addDays, desktop, ds, fmt, hm, today } from './util.js'
 import './commute.css'
@@ -25,7 +25,7 @@ export function CommuteCard({ commute, onOpen }) {
   )
 }
 
-export default function CommuteDialog({ me, isAdmin, isManager, profiles, events, cats, commute, onClose }) {
+export default function CommuteDialog({ me, isAdmin, isManager, profiles, commute, onClose }) {
   const [tab, setTab] = useState('me')
   return (
     <Modal title="출퇴근" ok="닫기" hideCancel wide onClose={onClose} onSubmit={() => true}>
@@ -37,7 +37,7 @@ export default function CommuteDialog({ me, isAdmin, isManager, profiles, events
         </div>
       )}
       {tab === 'me' && <Mine commute={commute} />}
-      {tab === 'all' && <All profiles={profiles} events={events} cats={cats} />}
+      {tab === 'all' && <All profiles={profiles} />}
       {tab === 'place' && <Places isAdmin={isAdmin} />}
     </Modal>
   )
@@ -101,7 +101,7 @@ function Rows({ rows, profiles }) {
 }
 
 // 관리자·경영지원부: 달마다 전체 직원 기록과 CSV
-function All({ profiles, events, cats }) {
+function All({ profiles }) {
   const [m, setM] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
   const [rows, setRows] = useState(null)
   const [err, setErr] = useState('')
@@ -114,8 +114,8 @@ function All({ profiles, events, cats }) {
     return () => { dead = true }
   }, [from, to])
   const move = (n) => setM(new Date(m.getFullYear(), m.getMonth() + n, 1))
-  const down = async () => {
-    const csv = toCsv(csvRows({ rows, profiles, events, cats, from, to, since: await firstDay() }))
+  const down = () => {
+    const csv = toCsv(csvRows(rows, profiles))
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
     a.download = `출퇴근기록_${from.slice(0, 7)}.csv`

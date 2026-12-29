@@ -63,11 +63,6 @@ export async function loadRange(from, to) {
     if (data.length < 1000) return all
   }
 }
-export async function firstDay() {
-  const { data } = await supabase.from('commutes').select('work_date').order('work_date').limit(1)
-  return data?.[0]?.work_date || null
-}
-
 export async function findAddress(q) {
   const { data, error } = await supabase.rpc('find_address', { p_query: q })
   if (error || !data) return { error: error?.code ? error.message : NET }
