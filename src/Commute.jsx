@@ -5,7 +5,7 @@ import { Modal } from './Dialogs.jsx'
 import { getLocation } from './mobile/media.js'
 import { isIOSApp, isNative, openUrl } from './platform.js'
 import { currentOf, findAddress, loadPlaces, loadRange, punch } from './commute.js'
-import { csvRows, noteOf, spanOf, toCsv } from './commutecsv.js'
+import { csvRows, noteOf, spanOf, toCsv, toXlsx } from './commutecsv.js'
 import { addDays, desktop, ds, fmt, hm, today } from './util.js'
 import './commute.css'
 
@@ -105,6 +105,7 @@ function All({ profiles }) {
   const [m, setM] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
   const [rows, setRows] = useState(null)
   const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
   const from = ds(m), to = ds(addDays(new Date(m.getFullYear(), m.getMonth() + 1, 1), -1))
   const label = `${m.getFullYear()}년 ${m.getMonth() + 1}월`
   useEffect(() => {
@@ -114,13 +115,24 @@ function All({ profiles }) {
     return () => { dead = true }
   }, [from, to])
   const move = (n) => setM(new Date(m.getFullYear(), m.getMonth() + n, 1))
-  const down = () => {
-    const csv = toCsv(csvRows(rows, profiles))
+  const year = m.getFullYear()
+  const save = (data, type, name) => {
     const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-    a.download = `출퇴근기록_${from.slice(0, 7)}.csv`
+    a.href = URL.createObjectURL(new Blob([data], { type }))
+    a.download = name
     document.body.append(a); a.click(); a.remove()
     setTimeout(() => URL.revokeObjectURL(a.href), 60000)
+  }
+  const downCsv = () => save(toCsv(csvRows(rows, profiles)), 'text/csv;charset=utf-8', `출퇴근기록_${from.slice(0, 7)}.csv`)
+  // 한 해를 한 파일로, 달마다 시트 하나
+  const downXlsx = async () => {
+    setBusy(true); setErr('')
+    try {
+      const all = await loadRange(`${year}-01-01`, `${year}-12-31`)
+      if (all.length) save(await toXlsx(all, profiles), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `출퇴근기록_${year}년.xlsx`)
+      else setErr(`${year}년 기록이 없어요.`)
+    } catch (e) { setErr('엑셀 파일을 만들지 못했어요: ' + errText(e)) }
+    setBusy(false)
   }
   return (
     <>
@@ -128,9 +140,12 @@ function All({ profiles }) {
         <button type="button" className="btn ghost" aria-label="지난달" onClick={() => move(-1)}>‹</button>
         <b>{label}</b>
         <button type="button" className="btn ghost" aria-label="다음 달" disabled={to >= today()} onClick={() => move(1)}>›</button>
-        {!isNative && <button type="button" className="btn" disabled={!rows} onClick={down}>CSV 받기</button>}
+        {!isNative && <span className="cmt-dl">
+          <button type="button" className="btn ghost" disabled={!rows} onClick={downCsv} title={`${label} 기록만 CSV로`}>이달 CSV</button>
+          <button type="button" className="btn" disabled={busy} onClick={downXlsx} title="달마다 시트를 나눈 엑셀 파일">{busy ? '만드는 중…' : `${year}년 엑셀`}</button>
+        </span>}
       </div>
-      {isNative && <p className="muted small" style={{ margin: 0 }}>CSV 파일은 PC 큐엠톡에서 받을 수 있어요.</p>}
+      {isNative && <p className="muted small" style={{ margin: 0 }}>엑셀·CSV 파일은 PC 큐엠톡에서 받을 수 있어요.</p>}
       {err && <p className="cmt-msg bad">{err}</p>}
       {!rows ? !err && <p className="muted small">불러오는 중…</p> : rows.length ? <Rows rows={rows} profiles={profiles} /> : <p className="muted small">{label} 기록이 없어요.</p>}
     </>

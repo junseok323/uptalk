@@ -34,3 +34,16 @@ const cell = (v) => {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 export const toCsv = (rows) => '\ufeff' + [CSV_HEAD, ...rows].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n'
+
+// 엑셀: 달마다 시트 하나 ('2026년 12월'), 칸은 CSV 와 같다. 기록이 있는 달만 만든다
+export async function toXlsx(rows, profiles) {
+  const m = await import('xlsx/dist/xlsx.mini.min.js')
+  const X = m.utils ? m : m.default
+  const wb = X.utils.book_new()
+  for (const mon of [...new Set(rows.map((r) => r.work_date.slice(0, 7)))].sort()) {
+    const ws = X.utils.aoa_to_sheet([CSV_HEAD, ...csvRows(rows.filter((r) => r.work_date.startsWith(mon)), profiles)])
+    ws['!cols'] = [12, 10, 12, 10, 20, 14, 20].map((wch) => ({ wch }))
+    X.utils.book_append_sheet(wb, ws, `${+mon.slice(0, 4)}년 ${+mon.slice(5)}월`)
+  }
+  return X.write(wb, { type: 'array', bookType: 'xlsx' })
+}
