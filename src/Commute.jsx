@@ -27,8 +27,7 @@ export function CommuteCard({ commute, onOpen }) {
 
 export default function CommuteDialog({ me, isAdmin, isManager, profiles, commute, onClose }) {
   const [tab, setTab] = useState('me')
-  // 전체 기록은 관리자만 (서버 권한도 같다, 029). 회사·현장 관리는 경영지원부도
-  const tabs = [['me', '내 출퇴근'], ...(isAdmin ? [['all', '전체 기록']] : []), ['office', '회사'], ['site', '현장']]
+  const tabs = [['me', '내 출퇴근'], ['all', '전체 기록'], ['office', '회사'], ['site', '현장']] // 관리자·경영지원부만
   return (
     <Modal title="출퇴근" ok="닫기" hideCancel wide onClose={onClose} onSubmit={() => true}>
       {isManager && (
@@ -39,7 +38,7 @@ export default function CommuteDialog({ me, isAdmin, isManager, profiles, commut
         </div>
       )}
       {tab === 'me' && <Mine commute={commute} />}
-      {tab === 'all' && isAdmin && <All profiles={profiles} />}
+      {tab === 'all' && <All profiles={profiles} />}
       {(tab === 'office' || tab === 'site') && <Places key={tab} kind={tab} isAdmin={isAdmin} />}
     </Modal>
   )
@@ -102,7 +101,7 @@ function Rows({ rows, profiles }) {
   )
 }
 
-// 관리자만: 달마다 전체 직원 기록과 CSV
+// 관리자·경영지원부: 달마다 전체 직원 기록과 CSV
 function All({ profiles }) {
   const [m, setM] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
   const [rows, setRows] = useState(null)

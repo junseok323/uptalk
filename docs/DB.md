@@ -14,7 +14,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 | 26 | `supabase/migrations/026_change_password.sql` | 임시 비밀번호 표시, 직원이 비밀번호 직접 바꾸기 |
 | 27 | `supabase/migrations/027_ios_push.sql` | 아이폰 푸시: push_tokens 에 platform·muted, 앱 아이콘 숫자 `push_badges` |
 | 28 | `supabase/migrations/028_commute.sql` | 출퇴근 기록, 회사·현장, 주소 찾기 |
-| 29 | `supabase/migrations/029_commute_admin.sql` | 출퇴근 전체 기록은 관리자만, 회사·현장 구분 |
+| 29 | `supabase/migrations/029_commute_kind.sql` | 출퇴근 장소를 회사·현장으로 구분 |
 | 7 | `supabase/migrations/007_admin.sql` | 관리자(`admins`), 가입자 관리 함수 `admin_*` |
 
 ## 로그인
@@ -98,7 +98,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 
 ## 출퇴근 (028, 029)
 - `work_places(kind, name, address, lat, lng, radius)`: 회사(`office`)·현장(`site`). 모두 읽고, 추가·삭제는 `is_manager()`. 반경은 200m.
-- `commutes(user_id, work_date, in_at, in_place, out_at, out_place)`: 한 사람 하루 한 줄. 본인과 관리자(`is_admin()`)만 읽는다. 쓰기는 `commute_punch(p_kind, p_lat, p_lng, p_acc)` 로만 하고, 반경 안인지 서버가 계산한다. 좌표는 저장하지 않는다.
+- `commutes(user_id, work_date, in_at, in_place, out_at, out_place)`: 한 사람 하루 한 줄. 본인과 `is_manager()` 만 읽는다. 쓰기는 `commute_punch(p_kind, p_lat, p_lng, p_acc)` 로만 하고, 반경 안인지 서버가 계산한다. 좌표는 저장하지 않는다.
 - 밤샘 근무: 20시간 안에 출근한 줄에 퇴근을 붙인다. `work_date` 는 출근한 날(한국 시간).
 - `find_address(p_query)`: 카카오 주소 검색을 서버가 대신 부른다. 키는 `server_keys` 에 있고 앱에서는 읽을 수 없다. 관리자가 `set_kakao_key` 로 넣는다.
 - CSV 는 `src/commutecsv.js`: 날짜, 이름, 부서, 출근 시각, 출근 장소, 퇴근 시각, 퇴근 장소. 누른 기록이 있는 줄만. 엑셀은 한 해를 한 파일로, 같은 칸을 달마다 시트로 나눈다.
