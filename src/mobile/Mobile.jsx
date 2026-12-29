@@ -25,7 +25,7 @@ import { AdminTag } from '../AdminDialog.jsx'
 import { HOLIDAYS, holidayOf, dayKind } from '../holidays.js'
 import { IcAlbum, IcCamera, IcFile, IcPlace, IcMic, IcCal, IcPoll, IcClock } from './icons.jsx'
 import { MEAS_URL } from '../TopBar.jsx'
-import { APK_URL, WEB_URL, IOS_URL, isNative, isIOSApp, isIOS, isStandalone, isWebApp, webNotifyState, askWebNotify, checkWebUpdate, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl, widget, onAppLink, canAutoUpdate, autoUpdate, applyUi, uiReady, installApk, onShare, nativeLevel, readClip, unregisterPush, shareOut } from '../platform.js'
+import { APK_URL, WEB_URL, IOS_URL, isNative, isIOSApp, isIOS, isStandalone, isWebApp, webNotifyState, askWebNotify, checkWebUpdate, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl, widget, onAppLink, canAutoUpdate, autoUpdate, applyUi, uiReady, installApk, onShare, nativeLevel, readClip, unregisterPush, shareOut, setAppBackground } from '../platform.js'
 import { SystemBars, SystemBarsStyle } from '@capacitor/core'
 import mark from '../qm-mark.png'
 import { REQUEST_ROOM } from '../TopBar.jsx'
@@ -100,6 +100,8 @@ export default function Mobile(p) {
   useEffect(() => { if (isNative) askNotifyPermission() }, [])
   useEffect(() => {
     if (isNative) SystemBars.setStyle({ style: theme === 'light' ? SystemBarsStyle.Light : SystemBarsStyle.Dark }).catch(() => {})
+    const el = document.querySelector('.mob')
+    if (el) setAppBackground(getComputedStyle(el).backgroundColor)
   }, [theme])
 
   // 채팅방 목록의 마지막 메시지 미리보기 (앱으로 돌아올 때도 다시 받는다: 자는 동안 놓친 메시지)

@@ -145,7 +145,7 @@ public class QmShareInPlugin: CAPPlugin, CAPBridgedPlugin {
 }
 
 // 앱을 꺼 두어도 오는 채팅 알림(APNs)과 앱 아이콘 숫자. 보내는 쪽은 supabase/functions/push
-// register() -> { token } · setBadge({ count }) · clear({ roomId }) 그 방 알림 지우기 · 'tap' { roomId } 알림을 눌렀을 때
+// register() -> { token } · setBadge({ count }) · clear({ roomId }) 그 방 알림 지우기 · setBackground({ r, g, b }) · 'tap' { roomId } 알림을 눌렀을 때
 @objc(QmPushPlugin)
 public class QmPushPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProtocol {
     public let identifier = "QmPushPlugin"
@@ -153,7 +153,8 @@ public class QmPushPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "register", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setBadge", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "clear", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "clear", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setBackground", returnType: CAPPluginReturnPromise)
     ]
     static var launchTap: [AnyHashable: Any]?
     private var waiting: [CAPPluginCall] = [] // 메인 스레드에서만 만진다
@@ -203,6 +204,15 @@ public class QmPushPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
         center.getDeliveredNotifications { list in
             let ids = list.map { $0.request }.filter { $0.content.threadIdentifier == room }.map { $0.identifier }
             center.removeDeliveredNotifications(withIdentifiers: ids)
+            call.resolve()
+        }
+    }
+
+    // 키보드 위쪽 틈으로 비치는 바탕을 앱 화면 색으로 (안 하면 어두운 화면에서도 하얗게 보인다). r, g, b 는 0~255
+    @objc func setBackground(_ call: CAPPluginCall) {
+        let c = ["r", "g", "b"].map { CGFloat(call.getInt($0) ?? 0) / 255 }
+        DispatchQueue.main.async {
+            self.bridge?.viewController?.view.window?.rootViewController?.view.backgroundColor = UIColor(red: c[0], green: c[1], blue: c[2], alpha: 1)
             call.resolve()
         }
     }

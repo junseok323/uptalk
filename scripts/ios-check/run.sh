@@ -13,10 +13,11 @@ fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('<head>', () => '<head><s
 
 ID=$(xcrun simctl list devices available -j | node -e "
 const d = JSON.parse(require('fs').readFileSync(0)).devices
-const os = Object.keys(d).filter((k) => /iOS/.test(k) && d[k].some((x) => /^iPhone/.test(x.name))).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).pop()
-const p = d[os].filter((x) => /^iPhone/.test(x.name)); console.error(p.map((x) => x.name).join(', '))
-const x = p.find((x) => /^iPhone \d+( Pro)?$/.test(x.name)) || p[0]
-console.error(os, x.name); console.log(x.udid)")
+const all = Object.keys(d).filter((k) => /iOS/.test(k)).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
+  .flatMap((os) => d[os].filter((x) => /^iPhone/.test(x.name)).map((x) => ({ ...x, os: os.split('.').pop() })))
+const x = all.find((x) => /^iPhone \d+( Pro)?$/.test(x.name)) || all[0] // 접는 아이폰 말고 보통 아이폰
+require('fs').writeFileSync('/tmp/device', x.name + ' ' + x.os + ' (있는 것: ' + all.map((x) => x.name).join(', ') + ')')
+console.log(x.udid)")
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
 xcrun simctl boot "$ID" || true
 xcrun simctl bootstatus "$ID" -b
@@ -43,6 +44,6 @@ shot after
 sed -i '' 's/\.ignoresSafeArea(\.container)/.ignoresSafeArea()/' ios/App/App/App.swift
 shot before
 git checkout ios/App/App/App.swift
-ls -la "$OUT"
+cat /tmp/device; echo
 say after
 say before

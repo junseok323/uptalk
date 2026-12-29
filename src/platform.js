@@ -47,6 +47,11 @@ export const APK_URL = `https://github.com/${REPO}/releases/download/android/upt
 const QmNotify = isAndroid ? registerPlugin('QmNotify') : null
 // 아이폰 푸시(APNs)와 앱 아이콘 숫자 (ios/App/App/CapacitorView.swift 의 QmPushPlugin)
 const QmPush = isIOSApp ? registerPlugin('QmPush') : null
+// 아이폰: 키보드 위 틈으로 비치는 바탕색을 화면 색과 맞춘다. css: 'rgb(26, 26, 26)'
+export const setAppBackground = (css) => {
+  const [r, g, b] = (String(css).match(/\d+/g) || []).map(Number)
+  if (b != null) QmPush?.setBackground({ r, g, b }).catch(() => {})
+}
 // 그 방을 보면 알림창에 쌓인 그 방 알림을 지운다
 export const clearRoomNotify = (roomId) => (QmNotify || QmPush)?.clear({ roomId: String(roomId) }).catch(() => {})
 // 아이폰 앱 아이콘의 빨간 숫자 (안드로이드는 쌓인 알림 수로 휴대폰이 알아서 단다)
