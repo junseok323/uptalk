@@ -13,7 +13,7 @@ import MiniCal from './MiniCal.jsx'
 import { teamOf, TaskDialog, OrderDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog, ReworkDialog } from './Dialogs.jsx'
 import UpdateBar from './UpdateBar.jsx'
 import Mobile, { useMobile } from './mobile/Mobile.jsx'
-import { notify, onScreen, isAndroid, isIOS, clearRoomNotify, clearReadNotify, clearKeyNotify, clearViewNotify, onNotifyAction, registerPush } from './platform.js'
+import { notify, onScreen, isAndroid, isIOS, clearRoomNotify, clearReadNotify, clearKeyNotify, clearViewNotify, onNotifyAction, registerPush, setAppBadge } from './platform.js'
 import TopBar, { WindowButton } from './TopBar.jsx'
 import WhatsNew from './WhatsNew.jsx'
 import { useCamOpen } from './mobile/sitecam.jsx'
@@ -487,7 +487,7 @@ function Workspace({ me }) {
   }, [view, reading, roomId, splitId, markRead, (unread[roomId] || 0) + (splitId ? unread[splitId] || 0 : 0)])
 
   const totalUnread = Object.entries(unread).filter(([k]) => rooms.some((r) => r.id === k)).reduce((a, [, b]) => a + b, 0)
-  useEffect(() => { desktop?.badge(totalUnread) }, [totalUnread])
+  useEffect(() => { desktop?.badge(totalUnread); setAppBadge(totalUnread) }, [totalUnread])
   // 작업표시줄 큐엠 아이콘 오른쪽 클릭 목록: 안 읽은 방 먼저, 그다음 최근에 대화한 방
   const lastAt = (r) => { const a = msgs[r.id]; if (!a?.length) return 0; return Math.max(Date.parse(a[0].created_at) || 0, Date.parse(a[a.length - 1].created_at) || 0) }
   const jumpRooms = rooms

@@ -12,6 +12,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 | 23 | `supabase/migrations/023_points.sql` | 활용 포인트 (고마워요, 당번 완료, 월별 순위, 포상 설정). 앱에서는 안 씀 |
 | 25 | `supabase/migrations/025_password_requests.sql` | 비밀번호 찾기 요청 (로그인 화면 → 관리자) |
 | 26 | `supabase/migrations/026_change_password.sql` | 임시 비밀번호 표시, 직원이 비밀번호 직접 바꾸기 |
+| 27 | `supabase/migrations/027_ios_push.sql` | 아이폰 푸시: push_tokens 에 platform·muted, 앱 아이콘 숫자 `push_badges` |
 | 7 | `supabase/migrations/007_admin.sql` | 관리자(`admins`), 가입자 관리 함수 `admin_*` |
 
 ## 로그인

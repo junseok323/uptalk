@@ -1,6 +1,7 @@
 import SwiftUI
 import Capacitor
 import Photos
+import UserNotifications
 
 public struct CapacitorView: UIViewControllerRepresentable {
     public func makeUIViewController(context: Context) -> CAPBridgeViewController {
@@ -15,6 +16,7 @@ class QmBridgeViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(QmPhotoPlugin())
         bridge?.registerPluginInstance(QmShareInPlugin())
+        bridge?.registerPluginInstance(QmPushPlugin())
     }
 }
 
@@ -140,4 +142,88 @@ public class QmShareInPlugin: CAPPlugin, CAPBridgedPlugin {
         if files.isEmpty && text.isEmpty { return [:] }
         return ["share": ["text": text, "files": files, "failed": failed] as [String: Any]]
     }
+}
+
+// 앱을 꺼 두어도 오는 채팅 알림(APNs)과 앱 아이콘 숫자. 보내는 쪽은 supabase/functions/push
+// register() -> { token } · setBadge({ count }) · clear({ roomId }) 그 방 알림 지우기 · setBackground({ r, g, b }) · 'tap' { roomId } 알림을 눌렀을 때
+@objc(QmPushPlugin)
+public class QmPushPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProtocol {
+    public let identifier = "QmPushPlugin"
+    public let jsName = "QmPush"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "register", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setBadge", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "clear", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setBackground", returnType: CAPPluginReturnPromise)
+    ]
+    static var launchTap: [AnyHashable: Any]?
+    private var waiting: [CAPPluginCall] = [] // 메인 스레드에서만 만진다
+
+    override public func load() {
+        bridge?.notificationRouter.pushNotificationHandler = self
+        let nc = NotificationCenter.default
+        nc.addObserver(self, selector: #selector(registered(_:)), name: .capacitorDidRegisterForRemoteNotifications, object: nil)
+        nc.addObserver(self, selector: #selector(failed(_:)), name: .capacitorDidFailToRegisterForRemoteNotifications, object: nil)
+        if let info = QmPushPlugin.launchTap {
+            QmPushPlugin.launchTap = nil
+            tap(info)
+        }
+    }
+
+    @objc func register(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.waiting.append(call)
+            UIApplication.shared.registerForRemoteNotifications()
+        }
+    }
+
+    @objc private func registered(_ n: Notification) {
+        guard let data = n.object as? Data else { return }
+        let token = data.map { String(format: "%02x", $0) }.joined()
+        DispatchQueue.main.async {
+            self.waiting.forEach { $0.resolve(["token": token]) }
+            self.waiting = []
+        }
+    }
+
+    @objc private func failed(_ n: Notification) {
+        let why = (n.object as? Error)?.localizedDescription ?? "푸시 주소를 받지 못했어요"
+        DispatchQueue.main.async {
+            self.waiting.forEach { $0.reject(why) }
+            self.waiting = []
+        }
+    }
+
+    @objc func setBadge(_ call: CAPPluginCall) {
+        UNUserNotificationCenter.current().setBadgeCount(max(0, call.getInt("count") ?? 0)) { _ in call.resolve() }
+    }
+
+    @objc func clear(_ call: CAPPluginCall) {
+        guard let room = call.getString("roomId") else { call.resolve(); return }
+        let center = UNUserNotificationCenter.current()
+        center.getDeliveredNotifications { list in
+            let ids = list.map { $0.request }.filter { $0.content.threadIdentifier == room }.map { $0.identifier }
+            center.removeDeliveredNotifications(withIdentifiers: ids)
+            call.resolve()
+        }
+    }
+
+    // 키보드 위쪽 틈으로 비치는 바탕을 앱 화면 색으로 (안 하면 어두운 화면에서도 하얗게 보인다). r, g, b 는 0~255
+    @objc func setBackground(_ call: CAPPluginCall) {
+        let c = ["r", "g", "b"].map { CGFloat(call.getInt($0) ?? 0) / 255 }
+        DispatchQueue.main.async {
+            self.bridge?.viewController?.view.window?.rootViewController?.view.backgroundColor = UIColor(red: c[0], green: c[1], blue: c[2], alpha: 1)
+            call.resolve()
+        }
+    }
+
+    private func tap(_ info: [AnyHashable: Any]) {
+        guard let room = info["roomId"] as? String else { return }
+        notifyListeners("tap", data: ["roomId": room], retainUntilConsumed: true)
+    }
+
+    // 앱을 보고 있을 때 온 푸시는 띄우지 않는다. 보고 있는 방인지 아는 화면(platform.js notify)이 대신 알린다
+    public func willPresent(notification: UNNotification) -> UNNotificationPresentationOptions { [] }
+
+    public func didReceive(response: UNNotificationResponse) { tap(response.notification.request.content.userInfo) }
 }
