@@ -24,6 +24,29 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private final android.os.Handler blankH = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable blankCheck = this::checkBlank;
+
+    /** 받은 화면을 다 읽었는데도 비어 있으면(하얀 화면) 다시 열기를 기다리지 않고 바로 원래 화면으로 되돌린다 */
+    private void checkBlank() {
+        android.content.SharedPreferences cap = getSharedPreferences(com.getcapacitor.plugin.WebView.WEBVIEW_PREFS_NAME, 0);
+        String path = cap.getString(com.getcapacitor.plugin.WebView.CAP_SERVER_PATH, null);
+        if (path == null || path.isEmpty() || getBridge() == null) return;
+        getBridge().getWebView().evaluateJavascript(
+            "document.readyState!=='complete'?'wait':(document.getElementById('root')||{}).childElementCount?'ok':'blank'",
+            (r) -> {
+                if (isFinishing() || isDestroyed()) return;
+                if ("\"wait\"".equals(r)) { blankH.removeCallbacks(blankCheck); blankH.postDelayed(blankCheck, 5000); return; }
+                if (!"\"blank\"".equals(r)) return;
+                android.content.SharedPreferences up = getSharedPreferences(QmUpdatePlugin.PREFS, 0);
+                long build = up.getLong("ui_build", 0);
+                int n = up.getLong("ui_bad", 0) == build ? up.getInt("ui_bad_n", 0) + 1 : 1;
+                cap.edit().remove(com.getcapacitor.plugin.WebView.CAP_SERVER_PATH).apply();
+                up.edit().putLong("ui_bad", build).putInt("ui_bad_n", n).remove("ui_build").remove("ui_ready").putBoolean("ui_ok", true).putInt("ui_tries", 0).apply();
+                getBridge().setServerAssetPath(com.getcapacitor.Bridge.DEFAULT_WEB_ASSET_DIR);
+            });
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(QmWidgetPlugin.class);
@@ -67,11 +90,14 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         QmPushService.appVisible = true;
+        blankH.removeCallbacks(blankCheck);
+        blankH.postDelayed(blankCheck, 6000);
     }
 
     @Override
     public void onPause() {
         QmPushService.appVisible = false;
+        blankH.removeCallbacks(blankCheck);
         super.onPause();
     }
 
