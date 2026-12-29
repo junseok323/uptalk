@@ -28,9 +28,15 @@ shot() { # 이름
     || { grep -E 'error:' "$OUT/$1-build.log" | sort -u | head -40; exit 1; }
   xcrun simctl uninstall "$ID" com.qm.uptalk || true
   xcrun simctl install "$ID" /tmp/dd/Build/Products/Debug-iphonesimulator/App.app
-  xcrun simctl launch "$ID" com.qm.uptalk
-  sleep 40
+  xcrun simctl launch --console-pty "$ID" com.qm.uptalk > "$OUT/$1-app.log" 2>&1 &
+  sleep 35
   xcrun simctl io "$ID" screenshot "$OUT/$1.png" || xcrun simctl io "$ID" screenshot --display=1 "$OUT/$1.png"
+}
+# 결과를 로그에도 남긴다: 크기 한 줄과 작은 사진 (Codemagic 화면에서 파일을 안 받고 볼 수 있게)
+say() {
+  echo "$1: $(grep -a QMCHECK "$OUT/$1-app.log" | tail -n 1)"
+  sips -s format jpeg -s formatOptions 45 -Z 900 "$OUT/$1.png" --out "/tmp/$1.jpg" > /dev/null
+  echo "IMG:$1:$(base64 -i "/tmp/$1.jpg" | tr -d '\n')"
 }
 shot after
 # 고치기 전과 견주기: 키보드 자리를 무시하던 예전 방식
@@ -38,3 +44,5 @@ sed -i '' 's/\.ignoresSafeArea(\.container)/.ignoresSafeArea()/' ios/App/App/App
 shot before
 git checkout ios/App/App/App.swift
 ls -la "$OUT"
+say after
+say before
