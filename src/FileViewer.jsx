@@ -48,7 +48,7 @@ export function ViewerHost() {
   return cur.map((c, i) => <Viewer key={i + ':' + (c.inner ? c.name : c.url)} {...c} />)
 }
 
-function Viewer({ url, name, inner }) {
+function Viewer({ url, name, inner, any, local }) {
   const dlg = useRef(null), box = useRef(null)
   const [doc, setDoc] = useState(null)
   const [msg, setMsg] = useState('여는 중…')
@@ -66,7 +66,7 @@ function Viewer({ url, name, inner }) {
   useEffect(() => {
     let live = true, d = null
     setErr(null); setMsg('여는 중…'); setTab(0)
-    READ[kindOf(name, inner)](url, (step, n) => live && setMsg(step === 'engine' ? `파일 뷰어를 받는 중… ${n}% (처음 한 번만)` : '여는 중…'), name)
+    READ[kindOf(name, inner || any)](url, (step, n) => live && setMsg(step === 'engine' ? `파일 뷰어를 받는 중… ${n}% (처음 한 번만)` : '여는 중…'), name)
       .then((x) => { if (live) { d = x; setDoc(x) } else x.free() }, (e) => live && setErr(e.shown ? e : { message: '열지 못했어요.', retry: true }))
     return () => { live = false; setDoc(null); d?.free() }
   }, [url, turn])
@@ -102,7 +102,7 @@ function Viewer({ url, name, inner }) {
     const i = [...b.querySelectorAll('.hwpp')].findIndex((x) => x.getBoundingClientRect().bottom > mid)
     if (i >= 0) setPage(i + 1)
   }
-  const dl = inner ? null : url + (url.includes('?') ? '&' : '?') + 'download=' + encodeURIComponent(name)
+  const dl = inner || local ? null : url + (url.includes('?') ? '&' : '?') + 'download=' + encodeURIComponent(name)
   const save = (load, n) => { setSay('받는 중…'); saveInner(load, n).then(() => setSay(''), (e) => setSay(e.shown ? e.message : '받지 못했어요.')) }
   const tabs = doc?.kind === 'sheet' || doc?.kind === 'cad' ? doc.sheets : []
 
@@ -116,7 +116,7 @@ function Viewer({ url, name, inner }) {
           <button type="button" aria-label="화면에 맞추기" onClick={() => zoomTo(() => 1)}>{Math.round(zoom * 100)}%</button>
           <button type="button" aria-label="크게" onClick={() => zoomTo((z) => z * 1.25)}>+</button>
         </span>}
-        {inner ? !isNative && <button type="button" onClick={() => save(url, name)}>받기</button>
+        {local ? null : inner ? !isNative && <button type="button" onClick={() => save(url, name)}>받기</button>
           : <a href={dl} target="_blank" rel="noreferrer" onClick={(e) => { if (isNative) { e.preventDefault(); openUrl(dl) } }}>받기</a>}
         <button type="button" className="hwpx" autoFocus onClick={closeViewer}>{inner ? '목록으로' : '닫기'}</button>
       </div>

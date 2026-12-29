@@ -1,6 +1,6 @@
 // 사진·캡처·파일 첨부 칸 (업무 지시 등). 붙여넣기(Ctrl+V)·끌어다 놓기·[첨부]·[화면 캡처](PC)
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { viewClick } from './viewer.js'
+import { canOpen, openClick, openLocal } from './viewer.js'
 import { desktop } from './util.js'
 import { CaptureDialog } from './Media.jsx'
 import { ClipIcon } from './Icons.jsx'
@@ -34,9 +34,10 @@ export function dropHandlers(add, setOver) {
 function Local({ f, onDel }) {
   const src = useMemo(() => (f.type?.startsWith('image/') ? URL.createObjectURL(f) : null), [f])
   useEffect(() => () => src && URL.revokeObjectURL(src), [src])
+  const pic = src ? <img src={src} alt={f.name} /> : <span className="attf">📎 {f.name}<small>{sizeText(f.size)}</small></span>
   return (
     <span className="att">
-      {src ? <img src={src} alt="" /> : <span className="attf">📎 {f.name}<small>{sizeText(f.size)}</small></span>}
+      {canOpen(f.name) ? <button type="button" className="attv" title={`${f.name} 열어 보기`} onClick={() => openLocal(f)}>{pic}</button> : pic}
       <button type="button" aria-label="빼기" onClick={onDel}>×</button>
     </span>
   )
@@ -61,7 +62,7 @@ export function AttachBox({ files, setFiles, kept = [], setKept }) {
       {(kept.length > 0 || files.length > 0) && <div className="atts">
         {kept.map((k, i) => (
           <span key={k.url} className="att">
-            {k.type?.startsWith('image/') ? <Thumb url={k.url} alt={k.name} /> : <span className="attf">📎 {k.name}</span>}
+            <a href={k.url} target="_blank" rel="noreferrer" title={k.name} onClick={openClick(k.url, k.name)}>{k.type?.startsWith('image/') ? <Thumb url={k.url} alt={k.name} /> : <span className="attf">📎 {k.name}</span>}</a>
             {setKept && <button type="button" aria-label="빼기" onClick={() => setKept(kept.filter((_, j) => j !== i))}>×</button>}
           </span>
         ))}
@@ -79,7 +80,7 @@ export function TaskFiles({ files }) {
   return (
     <span className="tfiles" onClick={(e) => e.stopPropagation()}>
       {files.map((f) => (
-        <a key={f.url} href={f.url} target="_blank" rel="noreferrer" title={f.name} onClick={viewClick(f.url, f.name)}>
+        <a key={f.url} href={f.url} target="_blank" rel="noreferrer" title={f.name} onClick={openClick(f.url, f.name)}>
           {f.type?.startsWith('image/') ? <Thumb url={f.url} alt={f.name} /> : <span className="attf">📎 {f.name}</span>}
         </a>
       ))}

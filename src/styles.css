@@ -1276,3 +1276,10 @@ dialog.hwpv,dialog.hwpv *{-webkit-app-region:no-drag}
 .mypw{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .mypw.open{display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:10px}
 .mypw .pacts{margin:0}
+
+/* 결재 요청 */
+.btn.ap{background:transparent;color:var(--ink);border:1px solid var(--acc)}
+.btn.ap:hover{background:color-mix(in srgb,var(--acc) 16%,transparent)}
+.btn:disabled{opacity:.55;cursor:default}
+.tag-ap{display:inline-block;margin-right:5px;padding:0 6px;border:1px solid currentColor;border-radius:var(--r2);font-size:11px;font-style:normal;font-weight:600;line-height:1.5;opacity:.8}
+.att .attv{position:static;width:auto;height:auto;padding:0;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}

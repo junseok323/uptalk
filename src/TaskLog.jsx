@@ -40,7 +40,7 @@ export function TaskLogDialog({ me, task, profiles, tl, onClose, onFlow }) {
     <Modal title="업무 진행 기록" ok="닫기" hideCancel onClose={onClose} onSubmit={() => true} wide>
       <div className="tl-head">
         <b>{pt.title}</b>
-        <small className="muted">담당 {profiles[task.assignee]?.name ?? ''}{task.created_by && task.created_by !== task.assignee ? ` · ${profiles[task.created_by]?.name ?? ''} 지시` : ''}</small>
+        <small className="muted">{pt.approval ? '결재자' : '담당'} {profiles[task.assignee]?.name ?? ''}{task.created_by && task.created_by !== task.assignee ? ` · ${profiles[task.created_by]?.name ?? ''} ${pt.approval ? '요청' : '지시'}` : ''}</small>
         {cur ? <span className="tl-cur">지금: <TagChip log={cur} />{cur.note && <small> {cur.note}</small>}</span> : <span className="tl-cur muted small">지금 붙은 태그 없음</span>}
       </div>
 
@@ -134,14 +134,14 @@ function FlowBox({ me, task, profiles, ask, onFlow }) {
       </div>}
       {!mode && <div className="flowbtns">
         {mine && <>
-          <button type="button" className="ta" onClick={() => setMode('extend')}>기한 연장 요청</button>
+          {!pt.approval && <button type="button" className="ta" onClick={() => setMode('extend')}>기한 연장 요청</button>}
           <button type="button" className="ta" onClick={() => setMode('question')}>질문하기</button>
-          <button type="button" className="ta bad" onClick={() => setMode('decline')}>못 하게 됐어요</button>
+          {!pt.approval && <button type="button" className="ta bad" onClick={() => setMode('decline')}>못 하게 됐어요</button>}
         </>}
         {gave && <>
-          <button type="button" className="ta" onClick={() => setMode('answer')}>답변·추가 지시</button>
-          <button type="button" className="ta" onClick={() => setMode('reassign')}>다른 사람에게 다시 지시</button>
-          <button type="button" className="ta bad" onClick={() => setMode('cancel')}>업무 취소</button>
+          <button type="button" className="ta" onClick={() => setMode('answer')}>{pt.approval ? '답변하기' : '답변·추가 지시'}</button>
+          {!pt.approval && <button type="button" className="ta" onClick={() => setMode('reassign')}>다른 사람에게 다시 지시</button>}
+          <button type="button" className="ta bad" onClick={() => setMode('cancel')}>{pt.approval ? '결재 요청 취소' : '업무 취소'}</button>
         </>}
       </div>}
       {mode && <div className="flowform">
@@ -159,7 +159,7 @@ function FlowBox({ me, task, profiles, ask, onFlow }) {
           <button type="button" className="btn ghost" onClick={() => { setMode(null); setNote('') }}>취소</button>
           <button type="button" className={`btn ${mode === 'cancel' || mode === 'decline' ? 'danger' : ''}`} disabled={busy || !ok(mode)}
             onClick={() => go(mode, mode === 'extend' ? { meta: { due: `${d}T${tm}:00` } } : mode === 'reassign' ? { meta: { from: task.assignee, to } } : {})}>
-            {{ decline: '못 한다고 알리기', extend: '연장 요청 보내기', question: '질문 보내기', answer: '보내기', extend_no: '연장 거절', reassign: '다시 지시하기', cancel: '업무 취소하기' }[mode]}
+            {{ decline: '못 한다고 알리기', extend: '연장 요청 보내기', question: '질문 보내기', answer: '보내기', extend_no: '연장 거절', reassign: '다시 지시하기', cancel: pt.approval ? '요청 취소하기' : '업무 취소하기' }[mode]}
           </button>
         </div>
         <small className="muted">{mine ? `${who(task.created_by)}님에게 알림이 가요.` : mode === 'reassign' ? '새 담당자에게 업무가 가고, 수락부터 다시 시작해요.' : `${who(task.assignee)}님에게 알림이 가요.`}</small>

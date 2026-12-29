@@ -23,6 +23,12 @@ export const closeViewer = (all) => { if (!stack.length) return false; set(all =
 // 파일 링크(<a>)에 다는 onClick: 볼 수 있는 파일이면 브라우저 대신 큐엠톡 안에서 연다
 export const viewClick = (url, name) => (canView(name) ? (e) => { e.preventDefault(); openViewer(url, name) } : undefined)
 
+// 업무·결재 첨부: 사진도 큐엠톡 안에서 연다
+export const canOpen = (name) => !!kindOf(name, true)
+export const openClick = (url, name) => (canOpen(name) ? (e) => { e.preventDefault(); set([{ url, name, any: true }]) } : undefined)
+// 아직 안 올린 파일을 보내기 전에 열어 본다
+export const openLocal = (file) => set([{ url: () => file.arrayBuffer(), name: file.name, any: true, local: true }])
+
 // 직원에게 그대로 보여 줄 오류
 export const fail = (msg, retry) => Object.assign(new Error(msg), { shown: true, retry })
 export const LOCKED = '암호가 걸린 파일이라 여기서는 열 수 없어요. 파일을 받아서 열어 주세요.'

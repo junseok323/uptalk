@@ -23,10 +23,13 @@ export const FLOW = {
   answer: { label: '답변', color: '#2e9e5b', who: '답변을 남겼어요' },
   reassign: { label: '다시 지시', color: '#8b5cf6', who: '다른 사람에게 다시 지시했어요' },
   cancel: { label: '취소', color: '#8b8b8b', who: '업무를 취소했어요' },
-  rework: { label: '보완 요청', color: '#c98a34', who: '보완을 요청했어요' }
+  rework: { label: '보완 요청', color: '#c98a34', who: '보완을 요청했어요' },
+  ap_no: { label: '반려', color: '#c98a34', who: '결재를 반려했어요' }
 }
 // 보완 요청 이유: 가장 최근 보완 요청 기록의 메모
 export const reworkNote = (list) => (list || []).findLast((l) => l.kind === 'rework')?.note || ''
+// 결재 반려 이유: 가장 최근 반려 기록의 메모
+export const rejectNote = (list) => (list || []).findLast((l) => l.kind === 'ap_no')?.note || ''
 // 아직 답을 기다리는 요청 (연장 요청·질문·못 함): 그 뒤에 상대가 답한 기록이 없으면
 export function pendingAsk(list, task) {
   let ask = null
@@ -71,8 +74,8 @@ export function useTaskLogs(me, tasks, profiles, fail = () => {}) {
         if (!t || (t.assignee !== me.id && t.created_by !== me.id)) return
         const who = live.current.profiles[l.user_id]?.name || '동료'
         const what = FLOW[l.kind]?.who || (l.resolved ? '문제를 해결했어요' : l.tag ? `[${l.tag}] 표시를 달았어요` : '진행 상황을 남겼어요')
-        const rw = l.kind === 'rework'
-        if (rw) reworkSeen.current[l.task_id] = Date.now()
+        const rw = l.kind === 'rework' || l.kind === 'ap_no'
+        if (l.kind === 'rework') reworkSeen.current[l.task_id] = Date.now()
         const hot = rw || (l.tag && !l.resolved)
         notify({ title: `${who}님이 ${FLOW[l.kind] ? '' : '업무에 '}${what}`, body: `${parseTask(t).title}${l.note ? ` · ${l.note}` : ''}`.slice(0, 140), initial: hot ? '!' : '✓', color: hot ? l.color || '#d93025' : undefined, ink: hot ? '#fff' : undefined, view: 'tasks', ...(rw ? { key: `task:${l.task_id}` } : {}) })
       })
@@ -96,5 +99,6 @@ export function useTaskLogs(me, tasks, profiles, fail = () => {}) {
   const tagOf = (taskId) => currentTag(logs[taskId])
   const askOf = (task) => pendingAsk(logs[task.id], task)
   const reworkOf = (task) => (!task.done && parseTask(task).rework ? reworkNote(logs[task.id]) : '')
-  return { ready, tags, logs, tagOf, askOf, reworkOf, reworkSeen, addLog, delLog, addTag, editTag, delTag }
+  const rejectOf = (task) => { const p = parseTask(task); return p.approval && p.status === 'rejected' ? rejectNote(logs[task.id]) : '' }
+  return { ready, tags, logs, tagOf, askOf, reworkOf, rejectOf, reworkSeen, addLog, delLog, addTag, editTag, delTag }
 }

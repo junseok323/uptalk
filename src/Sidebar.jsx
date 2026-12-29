@@ -5,7 +5,7 @@ import { teamOf } from './Dialogs.jsx'
 import { REQUEST_ROOM } from './TopBar.jsx'
 import Avatar from './Avatar.jsx'
 import { today } from './util.js'
-import { parseTask, urgency, dueLabel, foldTeam, tone } from './taskmeta.js'
+import { parseTask, urgency, dueLabel, foldTeam, tone, apLabel } from './taskmeta.js'
 import { SortBtn, sortTasks, useTaskSort } from './TaskSort.jsx'
 import { deptOf, isPerson, DEPTS } from './config.js'
 import { AdminTag } from './AdminDialog.jsx'
@@ -129,31 +129,36 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
     const lv = urgency(t, now)
     const late = lv === 'over'
     const tn = tone(t, now)
-    const label = pt.status === 'wait' ? (gave ? '수락 전' : '수락 대기')
+    const label = pt.approval ? apLabel(pt, gave) : pt.status === 'wait' ? (gave ? '수락 전' : '수락 대기')
       : pt.status === 'rejected' ? (gave ? '거절' : '거절함')
       : pt.status === 'done' ? (pt.cancelled ? '취소됨' : `완료 ${gave ? hm2(pt.completedAt) || '' : ''}`)
       : pt.rework ? '보완 요청' : gave && pt.acceptedAt ? `진행 중 · ${hm2(pt.acceptedAt)} 수락` : '진행 중'
-    const state = <><b className="tchip">{label}</b>{pt.status === 'rejected' && pt.rejectReason ? `${pt.rejectReason} · ` : ''}</>
+    const state = <><b className="tchip">{label}</b>{!pt.approval && pt.status === 'rejected' && pt.rejectReason ? `${pt.rejectReason} · ` : ''}</>
     return (
       <div className={`task ${t.done ? 'done' : ''} t-${tn} ${tn === 'soon' ? 'lv-' + lv : ''}`} onDoubleClick={() => t.created_by === me.id && !t.done && onEditTask?.(t)}>
         <span className="tbody">
-          <span className="tt">{pt.failed ? <em className="tag-over fail">실패</em> : late && <em className="tag-over">기한 지남</em>}{pt.urgent && !t.done && <em className="tag-urgent">긴급</em>}{!t.done && <TagChip log={tl?.tagOf(t.id)} onClick={() => onLog?.(t)} />}{!t.done && (() => { const q = tl?.askOf?.(t); return q && <TagChip log={{ tag: FLOW[q.kind].label + (q.user_id !== me.id ? ' · 답 필요' : ''), color: FLOW[q.kind].color, note: q.note }} onClick={() => onLog?.(t)} /> })()}{pt.title}</span>
+          <span className="tt">{pt.approval && <em className="tag-ap">결재</em>}{pt.failed ? <em className="tag-over fail">실패</em> : late && <em className="tag-over">기한 지남</em>}{pt.urgent && !t.done && <em className="tag-urgent">긴급</em>}{!t.done && <TagChip log={tl?.tagOf(t.id)} onClick={() => onLog?.(t)} />}{!t.done && (() => { const q = tl?.askOf?.(t); return q && <TagChip log={{ tag: FLOW[q.kind].label + (q.user_id !== me.id ? ' · 답 필요' : ''), color: FLOW[q.kind].color, note: q.note }} onClick={() => onLog?.(t)} /> })()}{pt.title}</span>
           {pt.memo && <small>{pt.memo}</small>}
           <TaskFiles files={t.files} />
           {tl?.reworkOf?.(t) && <span className="rwk"><b>보완할 점</b>{tl.reworkOf(t)}</span>}
+          {pt.approval && pt.status === 'rejected' && (tl?.rejectOf?.(t) || pt.rejectReason) && <span className="rwk"><b>반려 이유</b>{tl?.rejectOf?.(t) || pt.rejectReason}</span>}
           <small>{state}{who && <>{who} · </>}<b className="cd">{dueLabel(t, now)}</b></small>
           <span className="tacts">
-            {!gave && pt.status === 'wait' && <button className="ta pri" onClick={() => onTask('accept', t)}>수락</button>}
+            {!gave && pt.approval && !t.done && <>
+              <button className="ta pri" onClick={() => onTask('done', t)}>{pt.status === 'rejected' ? '승인으로 바꾸기' : '승인'}</button>
+              {pt.status === 'wait' && <button className="ta" onClick={() => onTask('reject', t)}>반려</button>}
+            </>}
+            {!gave && !pt.approval && pt.status === 'wait' && <button className="ta pri" onClick={() => onTask('accept', t)}>수락</button>}
             {!gave && pt.status === 'doing' && <button className="ta" onClick={() => onTask('done', t)}>완료</button>}
             {!gave && pt.status === 'done' && <button className="ta ghost" onClick={() => onTask('undo', t)}>되돌리기</button>}
-            {!gave && pt.status === 'rejected' && <button className="ta" onClick={() => onTask('accept', t)}>다시 수락</button>}
-            {gave && pt.status === 'rejected' && <button className="ta pri" title="담당자에게 다시 수락을 받아요" onClick={() => onTask('reassign', t)}>다시 지시</button>}
+            {!gave && !pt.approval && pt.status === 'rejected' && <button className="ta" onClick={() => onTask('accept', t)}>다시 수락</button>}
+            {gave && pt.status === 'rejected' && <button className="ta pri" title={pt.approval ? '고친 뒤 결재를 다시 요청해요' : '담당자에게 다시 수락을 받아요'} onClick={() => onTask('reassign', t)}>{pt.approval ? '다시 요청' : '다시 지시'}</button>}
             {gave && pt.status === 'done' && <>
               <button className="ta pri" onClick={() => onTask('check', t)}>확인</button>
-              <button className="ta ghost" onClick={() => onTask('rework', t)}>보완 요청</button>
+              {!pt.approval && <button className="ta ghost" onClick={() => onTask('rework', t)}>보완 요청</button>}
             </>}
-            {tl?.ready && onLog && pt.status !== 'wait' && <button className="ta ghost" title="문제·진행 상황을 태그와 메모로 남겨요" onClick={() => onLog(t)}>상황{(tl.logs[t.id] || []).length ? ` ${(tl.logs[t.id] || []).length}` : ''}</button>}
-            {gave && !t.done && !pt.cancelled && pt.status !== 'rejected' && (pt.failMarked
+            {tl?.ready && onLog && (pt.approval || pt.status !== 'wait') && <button className="ta ghost" title="문제·진행 상황을 태그와 메모로 남겨요" onClick={() => onLog(t)}>상황{(tl.logs[t.id] || []).length ? ` ${(tl.logs[t.id] || []).length}` : ''}</button>}
+            {gave && !t.done && !pt.approval && !pt.cancelled && pt.status !== 'rejected' && (pt.failMarked
               ? isAdmin && <button className="ta ghost failbtn" onClick={() => onTask('unfail', t)}>실패 취소</button>
               : late && <button className="ta ghost failbtn" title="지금 바로 실패로 처리하고 담당자에게 알려요" onClick={() => onTask('fail', t)}>실패</button>)}
           </span>
@@ -267,7 +272,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
         : <p className="empty">맡은 업무가 없어요</p>}
       {given.length > 0 && <>
         <h2><FoldH k="given" n={given.length}>내가 지시한 업무</FoldH>{given.length > 1 && !folds.has('given') && <SortBtn />}</h2>
-        {!folds.has('given') && given.map((t) => <Task key={t.id} t={t} gave who={t._team ? `${parseTask(t).team} 팀 ${t._team}명 · 아무도 안 맡음` : `담당 ${profiles[t.assignee]?.name ?? ''}`} />)}
+        {!folds.has('given') && given.map((t) => <Task key={t.id} t={t} gave who={t._team ? `${parseTask(t).team} 팀 ${t._team}명 · 아무도 안 맡음` : `${parseTask(t).approval ? '결재자' : '담당'} ${profiles[t.assignee]?.name ?? ''}`} />)}
       </>}
 
       <h2><FoldH k="absent">출근 안 함 {absent.now.length}명</FoldH> <button onClick={onLeave} aria-label="월차·반차 등록" title="월차·반차, 야간 후 출근 등록">+</button></h2>
