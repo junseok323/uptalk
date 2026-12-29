@@ -40,7 +40,7 @@ export function TaskLogDialog({ me, task, profiles, tl, onClose, onFlow }) {
     <Modal title="업무 진행 기록" ok="닫기" hideCancel onClose={onClose} onSubmit={() => true} wide>
       <div className="tl-head">
         <b>{pt.title}</b>
-        <small className="muted">{pt.approval ? '결재자' : '담당'} {profiles[task.assignee]?.name ?? ''}{task.created_by && task.created_by !== task.assignee ? ` · ${profiles[task.created_by]?.name ?? ''} ${pt.approval ? '요청' : '지시'}` : ''}</small>
+        <small className="muted">{pt.approval ? '결재자' : '담당'} {profiles[task.assignee]?.name ?? ''}{task.created_by && task.created_by !== task.assignee ? ` · ${profiles[task.created_by]?.name ?? ''}${pt.approval ? '님이 결재요청' : ' 지시'}` : ''}</small>
         {cur ? <span className="tl-cur">지금: <TagChip log={cur} />{cur.note && <small> {cur.note}</small>}</span> : <span className="tl-cur muted small">지금 붙은 태그 없음</span>}
       </div>
 

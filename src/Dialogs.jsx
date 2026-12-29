@@ -117,7 +117,7 @@ export function TaskDialog({ me, profiles, assignee: preset, task, onClose, onSa
     return onSave({ title: buildTitle(title.trim(), memo.trim(), atOf(due), false), due: due || null, assignee, ...att, ...mark })
   }
   return (
-    <Modal title={task ? (pt.approval ? '결재 요청 수정' : '업무 수정') : teamOf ? `${teamOf.name} 팀 업무 지시` : other ? `${profiles[assignee]?.name ?? ''}님에게 업무 지시` : '업무 추가 · 지시'} ok={task ? '저장' : other ? (urgent ? '긴급 지시하기' : '지시하기') : '추가'} onClose={onClose}
+    <Modal title={task ? (pt.approval ? '결재 요청 수정' : '업무 수정') : teamOf ? `${teamOf.name} 전체에게` : other ? `${profiles[assignee]?.name ?? ''}님에게` : '업무 추가 · 지시'} ok={task ? '저장' : other ? (urgent ? '긴급 지시하기' : '지시하기') : '추가'} onClose={onClose}
       busy={busy} extra={!task && <button type="button" className="btn ap" disabled={busy} onClick={askApproval}>{busy ? '보내는 중' : '결재요청'}</button>}
       onSubmit={() => save()}>
       <div className={`tdrop ${over ? 'over' : ''}`} {...drops}>
