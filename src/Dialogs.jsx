@@ -7,17 +7,19 @@ import { DEPTS, isPerson } from './config.js'
 import PeoplePicker from './PeoplePicker.jsx'
 import { AttachBox, dropHandlers } from './Attach.jsx'
 
-export function Modal({ title, onClose, onSubmit, children, ok = '등록', wide = false, hideCancel = false }) {
+// 파일 고르기 창에서 취소해도 cancel 이 여기까지 올라온다. 그때는 창을 닫지 않는다
+export function Modal({ title, onClose, onSubmit, children, ok = '등록', wide = false, hideCancel = false, extra = null, busy = false }) {
   const ref = useRef(null)
   useEffect(() => { ref.current?.showModal() }, [])
   return (
-    <dialog ref={ref} onClose={onClose} onCancel={onClose} className={wide ? 'wide' : ''}>
+    <dialog ref={ref} onClose={onClose} onCancel={(e) => e.target === e.currentTarget && onClose()} className={wide ? 'wide' : ''}>
       <form onSubmit={(e) => { e.preventDefault(); if (onSubmit() !== false) ref.current?.close() }}>
         <h3>{title}</h3>
         {children}
         <div className="acts">
           {!hideCancel && <button type="button" className="btn ghost" onClick={() => ref.current?.close()}>취소</button>}
-          <button className="btn">{ok}</button>
+          <button className="btn" disabled={busy}>{ok}</button>
+          {extra}
         </div>
       </form>
     </dialog>
@@ -81,8 +83,27 @@ export function TaskDialog({ me, profiles, assignee: preset, task, onClose, onSa
   const other = assignee !== me.id
   const teamOf = assignee.startsWith('team:') ? DEPTS.find((d) => d.color === assignee.slice(5)) : null
   const urgent = kind === 'urgent'
-  const save = () => {
-    if (!title.trim()) return false
+  // 결재요청: 담당자로 고른 한 사람이 결재자가 된다. 파일까지 다 올라가야 보내고, 실패하면 쓴 내용이 남게 창을 닫지 않는다
+  const [apPick, setApPick] = useState(false) // 결재자를 골라야 할 때 (나·팀으로 연 창에서도 고를 수 있게)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const who = useRef(null)
+  const askApproval = async (e) => {
+    const form = e.currentTarget.form
+    if (busy || !form.reportValidity()) return
+    if (!other || teamOf) {
+      setApPick(true); setErr('결재받을 사람 한 명을 골라 주세요.')
+      return setTimeout(() => who.current?.focus(), 0)
+    }
+    setBusy(true); setErr('')
+    const ok = await save(true)
+    if (ok) return form.closest('dialog').close()
+    setBusy(false)
+    if (ok === false) setErr('결재 요청을 보내지 못했어요. 파일 크기(50MB까지)와 인터넷을 확인하고 다시 눌러 주세요.')
+  }
+  const save = (ap = false) => {
+    if (!title.trim()) return ap ? null : false
+    const mark = ap ? { _ap: true } : {}
     const att = files.length || kept.length !== (Array.isArray(task?.files) ? task.files.length : 0) ? { _files: files, _kept: kept } : {}
     const atOf = (d) => (d && time && time !== `${END_HOUR}:00` ? new Date(`${d}T${time}:00`) : null)
     if (task) return onSave(pt.urgent
@@ -91,13 +112,14 @@ export function TaskDialog({ me, profiles, assignee: preset, task, onClose, onSa
     if (urgent) {
       const at = rushAt(rush)
       const d = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`
-      return onSave({ title: buildTitle(title.trim(), memo.trim(), at, true), due: d, assignee, ...att })
+      return onSave({ title: buildTitle(title.trim(), memo.trim(), at, true), due: d, assignee, ...att, ...mark })
     }
-    return onSave({ title: buildTitle(title.trim(), memo.trim(), atOf(due), false), due: due || null, assignee, ...att })
+    return onSave({ title: buildTitle(title.trim(), memo.trim(), atOf(due), false), due: due || null, assignee, ...att, ...mark })
   }
   return (
-    <Modal title={task ? '업무 수정' : teamOf ? `${teamOf.name} 팀 업무 지시` : other ? `${profiles[assignee]?.name ?? ''}님에게 업무 지시` : '업무 추가 · 지시'} ok={task ? '저장' : other ? (urgent ? '긴급 지시하기' : '지시하기') : '추가'} onClose={onClose}
-      onSubmit={save}>
+    <Modal title={task ? (pt.approval ? '결재 요청 수정' : '업무 수정') : teamOf ? `${teamOf.name} 팀 업무 지시` : other ? `${profiles[assignee]?.name ?? ''}님에게 업무 지시` : '업무 추가 · 지시'} ok={task ? '저장' : other ? (urgent ? '긴급 지시하기' : '지시하기') : '추가'} onClose={onClose}
+      busy={busy} extra={!task && <button type="button" className="btn ap" disabled={busy} onClick={askApproval}>{busy ? '보내는 중' : '결재요청'}</button>}
+      onSubmit={() => save()}>
       <div className={`tdrop ${over ? 'over' : ''}`} {...drops}>
       <label>할 일<input id="task-title" className="f" required autoFocus maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: ○○교 계측 보고서 작성" /></label>
       <label>설명 (선택)<input id="task-memo" className="f" maxLength={40} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="참고 사항" /></label>
@@ -108,8 +130,8 @@ export function TaskDialog({ me, profiles, assignee: preset, task, onClose, onSa
             <label>마감일<input id="task-due" className="f" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
             <label>마감 시각<TimePicker id="task-time" value={time} onChange={(e) => setTime(e.target.value)} clearable={false} /></label>
           </div>)}
-      {!task && !preset && (
-        <label>담당자<select id="task-assignee" className="f" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
+      {!task && (!preset || apPick) && (
+        <label>{apPick ? '결재받을 사람' : '담당자'}<select ref={who} id="task-assignee" className="f" value={assignee} onChange={(e) => { setAssignee(e.target.value); setErr('') }}>
           <optgroup label="팀 전체 (한 명이 수락해서 맡아요)">
             {DEPTS.map((d) => inDept(d).some((p) => p.id !== me.id) && <option key={'t' + d.color} value={`team:${d.color}`}>{d.name} 전체 ({inDept(d).filter((p) => p.id !== me.id).length}명)</option>)}
           </optgroup>
@@ -146,7 +168,9 @@ export function TaskDialog({ me, profiles, assignee: preset, task, onClose, onSa
       )}
       <p className="muted small" style={{ margin: 0 }}>
         {urgent ? `오늘 ${hhmm(rushAt(rush))}까지 · 마감이 다가오면 1시간, 30분, 10분 전에 알려요` : `마감: ${fmtDay(due)} ${timeText(time)}${due && !isWorkday(due) ? ' · 쉬는 날이에요' : ''} · 하루 전과 2시간 전에 알려요 (토·일·공휴일은 빼고 세요)`}
-      </p></>}
+      </p>
+      <p className="muted small" style={{ margin: 0 }}>[결재요청]은 담당자에게 결재를 받는 거예요. 붙인 파일을 보고 승인하거나 반려해요.</p>
+      {err && <small role="alert" style={{ color: '#e5534b' }}>{err}</small>}</>}
       </div>
     </Modal>
   )
@@ -279,22 +303,24 @@ export function EditRoomDialog({ room, onClose, onSave }) {
 }
 
 // 보완 요청: 무엇을 고쳐야 하는지 이유를 꼭 적는다. 저장에 실패하면 적은 글이 남도록 창을 닫지 않는다
-export function ReworkDialog({ task, who, onClose, onSend }) {
+// 결재 반려(ap)도 같은 창을 쓴다
+export function ReworkDialog({ task, who, ap = false, onClose, onSend }) {
+  const word = ap ? '반려' : '보완 요청'
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const submit = () => {
     if (busy) return false
-    if (!note.trim()) { setErr('보완이 필요한 이유를 적어 주세요.'); return false }
+    if (!note.trim()) { setErr(ap ? '반려하는 이유를 적어 주세요.' : '보완이 필요한 이유를 적어 주세요.'); return false }
     setBusy(true); setErr('')
     onSend(note.trim()).then((ok) => { if (ok) return onClose(); setBusy(false); setErr('보내지 못했어요. 잠시 뒤 다시 해 주세요.') })
     return false
   }
   return (
-    <Modal title="보완 요청" ok={busy ? '보내는 중' : '보완 요청'} onClose={onClose} onSubmit={submit}>
-      <p style={{ margin: 0 }}>"{parseTask(task).title}" 업무를 {who}님에게 다시 돌려보내요.</p>
-      <label>보완이 필요한 이유 ({who}님에게 보여요)
-        <textarea id="rw-note" className="f" rows={3} autoFocus maxLength={500} value={note} onChange={(e) => { setNote(e.target.value); setErr('') }} placeholder="예: 사진이 흐려요. 배전반 안쪽을 다시 찍어 올려 주세요" />
+    <Modal title={ap ? '결재 반려' : word} ok={busy ? '보내는 중' : word} onClose={onClose} onSubmit={submit}>
+      <p style={{ margin: 0 }}>"{parseTask(task).title}" {ap ? '결재를' : '업무를'} {who}님에게 {ap ? '반려해요' : '다시 돌려보내요'}.</p>
+      <label>{ap ? '반려하는 이유' : '보완이 필요한 이유'} ({who}님에게 보여요)
+        <textarea id="rw-note" className="f" rows={3} autoFocus maxLength={500} value={note} onChange={(e) => { setNote(e.target.value); setErr('') }} placeholder={ap ? '예: 견적 금액을 다시 확인해 주세요' : '예: 사진이 흐려요. 배전반 안쪽을 다시 찍어 올려 주세요'} />
       </label>
       {err && <small role="alert" style={{ color: '#e5534b' }}>{err}</small>}
     </Modal>

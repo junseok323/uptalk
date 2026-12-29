@@ -37,13 +37,15 @@ export function parseTask(t) {
   const failedAt = st.z && st.z !== '0' ? dec(st.z) : null
   const failed = !t.done && !cancelled && !rejected && (st.z ? st.z !== '0'
     : !self && !!dueAt && workMs(dueAt, Date.now(), FAIL_AFTER) > FAIL_AFTER)
+  const approval = st.p === '1' && !self // 결재 요청: 담당자(assignee)가 결재자. 승인 = done, 반려 = r (이유는 task_logs 의 ap_no)
   return {
+    approval,
     title, memo: rest.join(' '), dueAt, urgent: !!(m && m[2]),
-    self, acceptedAt, completedAt: dec(st.c), rework: st.f === '1', checked: st.k === '1',
+    self, acceptedAt, completedAt: dec(st.c), rework: st.f === '1' && !approval, checked: st.k === '1',
     rejectedAt: dec(st.r), rejectReason: st.m ? safeDec(st.m) : '', cancelled,
     failed, failedAt, failMarked: !!st.z && st.z !== '0', failAcked: dec(st.y), // y = 담당자가 [실패 인정]을 누른 시각
     group: st.g || '', team: st.tm ? safeDec(st.tm) : '', // 팀 업무: 같은 묶음(g)의 팀원 몫 중 한 명이 수락하면 나머지는 서버(019)가 지운다
-    status: t.done ? 'done' : st.r && !acceptedAt ? 'rejected' : acceptedAt ? 'doing' : 'wait'
+    status: t.done ? 'done' : st.r && !acceptedAt ? 'rejected' : acceptedAt && !approval ? 'doing' : 'wait'
   }
 }
 
@@ -58,6 +60,16 @@ export function withState(t, patch) {
   const line = Object.entries(n).map(([k, v]) => `${k}=${v}`).join(',')
   return text + (due ? `\n${due}` : '') + (line ? `\n⁂${line}` : '')
 }
+
+// 결재 요청 (상태 줄에 p=1). z=0 을 같이 붙여서 결재가 늦어져도 결재자에게 실패가 붙지 않게 한다 (서버 017·024 는 z 가 있으면 건너뛴다)
+export const AP = {
+  ask: { p: true, z: '0' },
+  ok: () => ({ a: new Date(), c: new Date(), r: null, m: null, f: null, k: null, z: null }),
+  no: () => ({ r: new Date(), a: null, c: null, m: null, k: null, z: '0' }),
+  wait: { r: null, m: null, a: null, c: null, k: null, z: '0' } // 다시 요청·승인 취소
+}
+// 결재 상태 이름. gave = 요청한 사람이 볼 때
+export const apLabel = (p, gave) => (p.cancelled ? '취소됨' : p.status === 'done' ? (gave ? '승인됨' : '승인함') : p.status === 'rejected' ? (gave ? '반려됨' : '반려함') : '결재 대기')
 
 // 할 일·설명만 바꾸기 (마감 시각·진행 상태 줄은 그대로 둔다)
 export function withText(t, title, memo) {

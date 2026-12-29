@@ -50,7 +50,7 @@ export function useTaskAlarms(me, tasks, profiles) {
         if (grp) { if (teamSeen.has(grp)) continue; teamSeen.add(grp) } // 아무도 안 맡은 팀 업무는 묶음에서 한 번만 알린다
         if (gave && parseTask(t).status === 'wait' && Date.now() - new Date(t.created_at) > 30 * 60000 && !sent.has(`${t.id}:na`)) {
           sent.add(`${t.id}:na`)
-          notify({ title: grp ? `${parseTask(t).team} 팀에서 아직 아무도 업무를 맡지 않았어요` : `${profiles[t.assignee]?.name ?? ''}님이 아직 업무를 수락하지 않았어요`, body: parseTask(t).title, initial: '!', view: 'tasks', key: `ask:${t.id}` })
+          notify({ title: grp ? `${parseTask(t).team} 팀에서 아직 아무도 업무를 맡지 않았어요` : `${profiles[t.assignee]?.name ?? ''}님이 아직 ${parseTask(t).approval ? '결재하지' : '업무를 수락하지'} 않았어요`, body: parseTask(t).title, initial: '!', view: 'tasks', key: `ask:${t.id}` })
         }
         const step = alertStep(t)
         if (!step) continue
@@ -69,8 +69,8 @@ export function useTaskAlarms(me, tasks, profiles) {
         const { title, urgent } = parseTask(t)
         const over = step.over
         const head = gave
-          ? `${parseTask(t).group && parseTask(t).status === 'wait' ? parseTask(t).team + ' 팀' : (profiles[t.assignee]?.name ?? '') + '님'} 업무 ${leftText(step).replace('마감이 ', '마감 ')}`
-          : `${urgent ? '긴급 업무 · ' : ''}${leftText(step)}`
+          ? `${parseTask(t).group && parseTask(t).status === 'wait' ? parseTask(t).team + ' 팀' : (profiles[t.assignee]?.name ?? '') + '님'} ${parseTask(t).approval ? '결재' : '업무'} ${leftText(step).replace('마감이 ', '마감 ')}`
+          : `${urgent ? '긴급 ' : ''}${parseTask(t).approval ? '결재 · ' : urgent ? '업무 · ' : ''}${leftText(step)}`
         const d = deptOf(profiles[t.created_by])
         notify({ title: head, body: title, initial: urgent || over ? '!' : '⏱', color: urgent || over ? '#d93025' : d?.color, ink: '#fff', view: 'tasks', key: `task:${t.id}` })
         if (step.key !== 'b1440') add.push({ id: `${t.id}:${step.key}`, task: t, head, title, level: urgent || over ? 'hot' : 'warm' })
@@ -97,7 +97,7 @@ export function AlarmBar({ me, alarms, onDismiss, onDone }) {
         <div key={a.id} className={`alarm ${a.level}`}>
           <span className="dot" aria-hidden />
           <b>{a.head}</b><span className="at">{a.title}</span>
-          {a.task.assignee === me.id && <button className="ab" onClick={() => { onDone(a.task); onDismiss(a.id) }}>완료로 표시</button>}
+          {a.task.assignee === me.id && <button className="ab" onClick={() => { onDone(a.task); onDismiss(a.id) }}>{parseTask(a.task).approval ? '승인' : '완료로 표시'}</button>}
           <button className="ab ghost" onClick={() => onDismiss(a.id)}>닫기</button>
         </div>
       ))}
@@ -257,9 +257,10 @@ export function AcceptBar({ tasks, profiles, onAccept }) {
         return (
           <div key={t.id} className={`alarm ${pt.urgent ? 'hot' : ''}`}>
             <span className="dot" aria-hidden />
-            <b>{profiles[t.created_by]?.name ?? '동료'}님이 {pt.urgent ? '긴급 ' : ''}업무를 지시했어요</b>
+            <b>{profiles[t.created_by]?.name ?? '동료'}님이 {pt.urgent ? '긴급 ' : ''}{pt.approval ? '결재를 요청' : '업무를 지시'}했어요</b>
             <span className="at">{pt.title} · {dueLabel(t)}</span>
-            <button className="ab" onClick={() => onAccept(t)}>수락</button>
+            {pt.approval ? <button className="ab" onClick={() => window.dispatchEvent(new CustomEvent('qm-ask', { detail: t.id }))}>결재하기</button>
+              : <button className="ab" onClick={() => onAccept(t)}>수락</button>}
           </div>
         )
       })}
@@ -269,7 +270,16 @@ export function AcceptBar({ tasks, profiles, onAccept }) {
 
 // 지시받고 아직 수락하지 않은 업무: 앱을 열거나 창으로 돌아올 때마다 가운데에 뜬다.
 // 닫기 버튼이 없고 [수락] 또는 [거절]을 눌러야 사라진다 (채팅 등 다른 기능은 막지 않도록 창으로 돌아올 때만 다시 띄운다)
-export function TaskAsk({ tasks, profiles, onAccept, onReject }) {
+// 결재 요청은 서류를 볼 시간이 필요하니 [나중에]로 닫을 수 있다. 위쪽 줄의 [결재하기](qm-ask)로 다시 연다
+export function TaskAsk({ tasks: all, profiles, onAccept, onReject }) {
+  const [later, setLater] = useState([])
+  const [first, setFirst] = useState(null)
+  const tasks = all.filter((t) => !later.includes(t.id)).sort((a, b) => (b.id === first) - (a.id === first))
+  useEffect(() => {
+    const f = (e) => { setLater((x) => x.filter((id) => id !== e.detail)); setFirst(e.detail); setOpen(true) }
+    window.addEventListener('qm-ask', f)
+    return () => window.removeEventListener('qm-ask', f)
+  }, [])
   const [open, setOpen] = useState(true)
   const [rej, setRej] = useState(null) // 거절 사유 입력 중
   const ref = useRef(null)
@@ -302,29 +312,31 @@ export function TaskAsk({ tasks, profiles, onAccept, onReject }) {
   return (
     <dialog ref={ref} className="taskask" onCancel={(e) => e.preventDefault()}>
       <div className={`tk-head ${pt.urgent ? 'hot' : ''}`}>
-        <span className="tk-ico" aria-hidden>{pt.urgent ? '!' : '📋'}</span>
-        <div><b>{pt.team ? `${pt.urgent ? '긴급 ' : ''}${pt.team} 팀 업무가 도착했어요` : pt.urgent ? '긴급 업무가 도착했어요' : '업무가 도착했어요'}</b><small>{who}님이 지시 · {new Date(t.created_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}{tasks.length > 1 ? ` · 1 / ${tasks.length}건` : ''}</small></div>
+        <span className="tk-ico" aria-hidden>{pt.urgent ? '!' : pt.approval ? '✍️' : '📋'}</span>
+        <div><b>{pt.approval ? `${pt.urgent ? '긴급 ' : ''}결재 요청이 도착했어요` : pt.team ? `${pt.urgent ? '긴급 ' : ''}${pt.team} 팀 업무가 도착했어요` : pt.urgent ? '긴급 업무가 도착했어요' : '업무가 도착했어요'}</b><small>{who}님이 {pt.approval ? '요청' : '지시'} · {new Date(t.created_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}{tasks.length > 1 ? ` · 1 / ${tasks.length}건` : ''}</small></div>
       </div>
       <div className="tk-body">
         <p className="tk-title">{pt.title}</p>
         {pt.memo && <p className="tk-memo">{pt.memo}</p>}
+        {pt.approval && t.files?.length > 0 && <p className="tk-memo">파일을 누르면 바로 열어 볼 수 있어요.</p>}
         <TaskFiles files={t.files} />
         <p className="tk-due">마감 {dueLabel(t)}</p>
         {pt.team && <p className="tk-memo">팀원 모두에게 간 업무예요. 먼저 수락한 한 명이 맡아서 끝내요. 아무도 맡지 않고 기한이 하루 지나면 팀원 모두 실패예요.</p>}
       </div>
       {rej === null ? (
         <div className="tk-acts">
-          <button type="button" className="btn ghost" onClick={() => setRej('')}>거절</button>
-          <button type="button" className="btn" autoFocus onClick={() => { onAccept(t); done() }}>{pt.team ? '내가 맡기' : '수락'}</button>
+          {pt.approval && <button type="button" className="btn ghost" style={{ marginRight: 'auto' }} onClick={() => { setLater((x) => [...x, t.id]); setFirst(null) }}>나중에</button>}
+          <button type="button" className="btn ghost" onClick={() => setRej('')}>{pt.approval ? '반려' : '거절'}</button>
+          <button type="button" className="btn" autoFocus onClick={() => { onAccept(t); done() }}>{pt.approval ? '승인' : pt.team ? '내가 맡기' : '수락'}</button>
         </div>
       ) : (
-        <form className="tk-rej" onSubmit={(e) => { e.preventDefault(); onReject(t, rej.trim()); setRej(null); done() }}>
-          <label>거절하는 이유 (지시한 사람에게 보여요)
-            <textarea className="f" rows={2} autoFocus maxLength={200} value={rej} onChange={(e) => setRej(e.target.value)} placeholder="예: 오늘은 현장 일정이 있어서 어려워요" />
+        <form className="tk-rej" onSubmit={(e) => { e.preventDefault(); if (pt.approval && !rej.trim()) return; onReject(t, rej.trim()); setRej(null); done() }}>
+          <label>{pt.approval ? '반려하는 이유 (요청한 사람에게 보여요)' : '거절하는 이유 (지시한 사람에게 보여요)'}
+            <textarea className="f" rows={2} autoFocus required={pt.approval} maxLength={200} value={rej} onChange={(e) => setRej(e.target.value)} placeholder={pt.approval ? '예: 견적 금액을 다시 확인해 주세요' : '예: 오늘은 현장 일정이 있어서 어려워요'} />
           </label>
           <div className="tk-acts">
             <button type="button" className="btn ghost" onClick={() => setRej(null)}>돌아가기</button>
-            <button className="btn danger">거절 보내기</button>
+            <button className="btn danger">{pt.approval ? '반려 보내기' : '거절 보내기'}</button>
           </div>
         </form>
       )}

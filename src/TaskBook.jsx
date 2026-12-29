@@ -1,6 +1,6 @@
 // 내 업무 관리: 진행 중(내 업무·내가 지시한 업무)과 완료 기록(달별)을 한곳에서 본다. PC 화면과 휴대폰 업무 탭이 함께 쓴다
 import { useState } from 'react'
-import { parseTask, urgency, dueLabel, foldTeam, tone } from './taskmeta.js'
+import { parseTask, urgency, dueLabel, foldTeam, tone, apLabel } from './taskmeta.js'
 import { SortBtn, sortTasks, useTaskSort } from './TaskSort.jsx'
 import { byMonth } from './biz.js'
 import { TagChip } from './TaskLog.jsx'
@@ -43,36 +43,41 @@ export default function TaskBook({ me, isAdmin, tasks, profiles, onTask, onEdit,
     const pt = parseTask(t)
     const tn = tone(t)
     const soon = tn === 'soon' ? (urgency(t) === 'over' ? ' · 기한 지남' : ' · 마감 임박') : ''
-    const who = kind === 'team' ? `${profiles[t.assignee]?.name ?? ''}님이 맡음 · ${profiles[t.created_by]?.name ?? ''} 지시` : (t.assignee === me.id ? (t.created_by && t.created_by !== me.id ? `${profiles[t.created_by]?.name ?? ''} 지시` : '내 일') : t._team ? `${pt.team} 팀 ${t._team}명 · 아직 아무도 안 맡음` : `담당 ${profiles[t.assignee]?.name ?? ''}`)
+    const who = kind === 'team' ? `${profiles[t.assignee]?.name ?? ''}님이 맡음 · ${profiles[t.created_by]?.name ?? ''} 지시` : (t.assignee === me.id ? (t.created_by && t.created_by !== me.id ? `${profiles[t.created_by]?.name ?? ''} ${pt.approval ? '요청' : '지시'}` : '내 일') : t._team ? `${pt.team} 팀 ${t._team}명 · 아직 아무도 안 맡음` : `${pt.approval ? '결재자' : '담당'} ${profiles[t.assignee]?.name ?? ''}`)
       + (pt.team && !t._team && kind !== 'team' ? ` · ${pt.team} 팀 업무` : '')
     const st = kind === 'fail' ? <b>{t.done ? '실패 · 늦게 완료' : pt.failMarked ? '실패' : '실패 예정 (기한 하루 지남)'}{pt.failMarked ? (pt.failAcked ? ' · 인정함' : ' · 인정 안 함') : ''}</b>
-      : <><b className="tchip">{pt.status === 'rejected' ? (kind === 'mine' ? '거절함' : '거절')
-      : pt.status === 'wait' ? '수락 대기' : pt.status === 'done' ? (pt.cancelled ? '취소됨' : pt.checked ? '확인됨' : '완료') : pt.rework ? '보완 요청' : '진행 중'}{soon}</b>{pt.status === 'rejected' && pt.rejectReason ? ` ${pt.rejectReason}` : ''}</>
+      : <><b className="tchip">{pt.approval ? apLabel(pt, t.created_by === me.id) : pt.status === 'rejected' ? (kind === 'mine' ? '거절함' : '거절')
+      : pt.status === 'wait' ? '수락 대기' : pt.status === 'done' ? (pt.cancelled ? '취소됨' : pt.checked ? '확인됨' : '완료') : pt.rework ? '보완 요청' : '진행 중'}{soon}</b>{!pt.approval && pt.status === 'rejected' && pt.rejectReason ? ` ${pt.rejectReason}` : ''}</>
     return (
       <div key={t.id} className={`bk ${t.done ? 'done' : ''} t-${tn}`}>
-        <div className="bt">{pt.failed && <em className="urg fail" title={pt.failMarked ? '실패 처리된 업무' : '기한이 하루 넘게 지났어요'}>실패</em>}{pt.urgent && !t.done && <em className="urg">긴급</em>}{!t.done && <TagChip log={tl?.tagOf(t.id)} onClick={() => onLog?.(t)} />}{!t.done && (() => { const q = tl?.askOf?.(t); return q && <TagChip log={{ tag: FLOW[q.kind].label + (q.user_id !== me.id ? ' · 답 필요' : ''), color: FLOW[q.kind].color, note: q.note }} onClick={() => onLog?.(t)} /> })()}{pt.title}</div>
+        <div className="bt">{pt.approval && <em className="tag-ap">결재</em>}{pt.failed && <em className="urg fail" title={pt.failMarked ? '실패 처리된 업무' : '기한이 하루 넘게 지났어요'}>실패</em>}{pt.urgent && !t.done && <em className="urg">긴급</em>}{!t.done && <TagChip log={tl?.tagOf(t.id)} onClick={() => onLog?.(t)} />}{!t.done && (() => { const q = tl?.askOf?.(t); return q && <TagChip log={{ tag: FLOW[q.kind].label + (q.user_id !== me.id ? ' · 답 필요' : ''), color: FLOW[q.kind].color, note: q.note }} onClick={() => onLog?.(t)} /> })()}{pt.title}</div>
         {pt.memo && <small className="desc">{pt.memo}</small>}
         <TaskFiles files={t.files} />
         {kind !== 'team' && tl?.reworkOf?.(t) && <div className="rwk"><b>보완할 점</b>{tl.reworkOf(t)}</div>}
+        {pt.approval && pt.status === 'rejected' && (tl?.rejectOf?.(t) || pt.rejectReason) && <div className="rwk"><b>반려 이유</b>{tl?.rejectOf?.(t) || pt.rejectReason}</div>}
         <small className={soon ? 'late' : ''}>
           {st} · {who}{kind === 'done'
             ? pt.completedAt && ` · 완료 ${pt.completedAt.getMonth() + 1}/${pt.completedAt.getDate()}`
             : ` · ${dueLabel(t)}`}
         </small>
         <span className="tacts">
-          {kind === 'mine' && pt.status === 'wait' && <button className="ta pri" onClick={() => onTask('accept', t)}>수락</button>}
-          {kind === 'mine' && pt.status === 'rejected' && <button className="ta" onClick={() => onTask('accept', t)}>다시 수락</button>}
+          {kind === 'mine' && pt.approval && <>
+            <button className="ta pri" onClick={() => onTask('done', t)}>{pt.status === 'rejected' ? '승인으로 바꾸기' : '승인'}</button>
+            {pt.status === 'wait' && <button className="ta" onClick={() => onTask('reject', t)}>반려</button>}
+          </>}
+          {kind === 'mine' && !pt.approval && pt.status === 'wait' && <button className="ta pri" onClick={() => onTask('accept', t)}>수락</button>}
+          {kind === 'mine' && !pt.approval && pt.status === 'rejected' && <button className="ta" onClick={() => onTask('accept', t)}>다시 수락</button>}
           {kind === 'mine' && pt.status === 'doing' && <button className="ta pri" onClick={() => onTask('done', t)}>완료</button>}
-          {kind === 'given' && pt.status === 'rejected' && <button className="ta pri" onClick={() => onTask('reassign', t)}>다시 지시</button>}
+          {kind === 'given' && pt.status === 'rejected' && <button className="ta pri" onClick={() => onTask('reassign', t)}>{pt.approval ? '다시 요청' : '다시 지시'}</button>}
           {kind === 'given' && pt.status === 'done' && !pt.checked && <>
             <button className="ta pri" onClick={() => onTask('check', t)}>확인</button>
-            <button className="ta" onClick={() => onTask('rework', t)}>보완 요청</button>
+            {!pt.approval && <button className="ta" onClick={() => onTask('rework', t)}>보완 요청</button>}
           </>}
-          {kind === 'done' && t.assignee === me.id && <button className="ta" onClick={() => onTask('undo', t)}>되돌리기</button>}
+          {kind === 'done' && t.assignee === me.id && <button className="ta" onClick={() => onTask('undo', t)}>{pt.approval ? '승인 취소' : '되돌리기'}</button>}
           {tl?.ready && onLog && (!t.done || (tl.logs[t.id] || []).length > 0) && <button className="ta" onClick={() => onLog(t)}>{t.done ? '기록 보기' : '상황 기록'}{(tl.logs[t.id] || []).length ? ` ${(tl.logs[t.id] || []).length}` : ''}</button>}
           {t.created_by === me.id && !t.done && onEdit && <button className="ta" onClick={() => onEdit(t)}>수정</button>}
           {kind !== 'team' && onDel && (t.created_by === me.id || t.assignee === me.id) && (!pt.failMarked || isAdmin) && <button className="ta" onClick={() => onDel(t.id)}>삭제</button>}
-          {((kind === 'given' && !t.done) || kind === 'fail') && !pt.cancelled && pt.status !== 'rejected' && (pt.failMarked
+          {((kind === 'given' && !t.done) || kind === 'fail') && !pt.approval && !pt.cancelled && pt.status !== 'rejected' && (pt.failMarked
             ? isAdmin && <button className="ta failbtn" onClick={() => onTask('unfail', t)}>실패 취소</button>
             : <button className="ta failbtn" title="지금 바로 실패로 처리하고 담당자에게 알려요" onClick={() => onTask('fail', t)}>실패</button>)}
         </span>

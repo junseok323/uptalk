@@ -35,7 +35,7 @@ import { WeeklyDialog, useWeeklyPrompt } from './Weekly.jsx'
 import NoticeBoard, { ACK, pendingNotices, rememberAck, ackedHere, parseNotice, noticeTime, NoticePopup, repeatText } from './Notice.jsx'
 import { useTaskAlarms, AlarmBar, AcceptBar, TaskAsk, FailAck, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar, PwReqBar } from './Alerts.jsx'
 import { usePwRequests } from './pwreq.js'
-import { parseTask, dueLabel, withState, rebuildTitle, END_HOUR, failPoints } from './taskmeta.js'
+import { parseTask, dueLabel, withState, rebuildTitle, END_HOUR, failPoints, AP } from './taskmeta.js'
 import { isMuted, toggleRoomPref, useRoomPrefs } from './roomprefs.js'
 import { flushSched } from './sched.js'
 import { useEventReminders } from './reminders.js'
@@ -365,7 +365,7 @@ function Workspace({ me }) {
           const who = live.current.profiles[p.new.created_by]?.name || '동료'
           const p2 = live.current.profiles[p.new.created_by], d2 = deptOf(p2)
           const pt = parseTask(p.new)
-          notify({ title: `${who}님이 ${pt.urgent ? '긴급 ' : ''}업무를 지시했어요`, body: pt.title + (pt.dueAt ? ` (${dueLabel(p.new)})` : ''), initial: pt.urgent ? '!' : (who || 'Q')[0], color: pt.urgent ? '#d93025' : d2?.color, ink: pt.urgent ? '#fff' : d2?.ink, view: 'tasks', key: `ask:${p.new.id}` })
+          notify({ title: `${who}님이 ${pt.urgent ? '긴급 ' : ''}${pt.approval ? '결재를 요청' : '업무를 지시'}했어요`, body: pt.title + (pt.dueAt ? ` (${dueLabel(p.new)})` : ''), initial: pt.urgent ? '!' : (who || 'Q')[0], color: pt.urgent ? '#d93025' : d2?.color, ink: pt.urgent ? '#fff' : d2?.ink, view: 'tasks', key: `ask:${p.new.id}` })
         }
         // 업무 상태 변화 알림: 수락·완료(지시한 사람에게), 보완 요청(담당자에게)
         if (p.eventType === 'UPDATE') {
@@ -373,6 +373,11 @@ function Workspace({ me }) {
           if (!old) return
           const a = parseTask(old), b = parseTask(p.new)
           const name = (id) => live.current.profiles[id]?.name || '동료'
+          if (b.approval) { // 결재: 승인은 여기서, 반려는 이유와 함께 tasklog.js 가 알린다
+            if (p.new.created_by === me.id && !old.done && p.new.done && !b.cancelled) notify({ title: `${name(p.new.assignee)}님이 결재를 승인했어요`, body: b.title, initial: '✓', view: 'tasks' })
+            if (p.new.assignee === me.id && a.status === 'rejected' && b.status === 'wait') notify({ title: `${name(p.new.created_by)}님이 결재를 다시 요청했어요`, body: b.title, initial: '!', view: 'tasks', key: `ask:${p.new.id}` })
+            return
+          }
           if (p.new.created_by === me.id && p.new.assignee !== me.id) {
             if (a.status !== 'rejected' && b.status === 'rejected') notify({ title: `${name(p.new.assignee)}님이 업무를 거절했어요`, body: b.title + (b.rejectReason ? ` · ${b.rejectReason}` : ''), initial: '!', color: '#d93025', ink: '#fff', view: 'tasks' })
             if ((a.status === 'wait' || a.status === 'rejected') && b.status === 'doing') notify({ title: `${name(p.new.assignee)}님이 업무를 수락했어요`, body: b.title, initial: '✓', view: 'tasks' })
@@ -672,11 +677,19 @@ function Workspace({ me }) {
     const up = []
     for (const f of _files) { try { const m = await uploadFile(f, me.id); up.push({ url: m.file_url, name: m.file_name, type: m.file_type, size: m.file_size }) } catch (e) { fail(e) } }
     const all = [...(_kept || []), ...up]
-    return all.length || _kept?.length === 0 ? { ...t, files: all.length ? all : null } : t
+    const r = all.length || _kept?.length === 0 ? { ...t, files: all.length ? all : null } : t
+    return up.length < _files.length ? { ...r, _lost: true } : r
   }
   const noFilesCol = (e) => e && (e.code === 'PGRST204' || e.code === '42703') && /files/.test(e.message || '')
-  const addTask = async (t0) => {
-    const t = await withFiles(t0)
+  // 보냈으면 true. 결재 요청(_ap)은 파일이 하나라도 안 올라가면 보내지 않는다 (결재자가 빠진 서류를 보고 승인하지 않게)
+  const addTask = async ({ _ap, ...t0 }) => {
+    const { _lost, ...t } = await withFiles(t0)
+    if (_ap) {
+      if (_lost) return false
+      const { error } = await supabase.from('tasks').insert({ ...t, title: withState(t, AP.ask), created_by: me.id })
+      fail(error); loadTasks()
+      return !error
+    }
     // 팀 업무: 팀원(나 빼고)마다 한 건씩, 같은 묶음 id(g)와 팀 이름(tm)을 붙인다. 먼저 수락한 사람이 맡는다 (서버 019)
     let rows = [{ ...t, created_by: me.id }]
     if (String(t.assignee).startsWith('team:')) {
@@ -699,6 +712,13 @@ function Workspace({ me }) {
   }
   const taskAction = (kind, t, extra) => {
     const name = parseTask(t).title
+    if (parseTask(t).approval) {
+      if (kind === 'accept') return saveTask(t, AP.ok(), true)
+      if (kind === 'done') return setDialog({ type: 'confirm', title: '결재 승인', text: `"${name}" 결재를 승인할까요? 요청한 사람에게 알려요.`, ok: '승인', run: () => { saveTask(t, AP.ok(), true) } })
+      if (kind === 'reject') return extra ? sendApReject(t, extra) : setDialog({ type: 'apno', task: t })
+      if (kind === 'reassign') return saveTask(t, AP.wait)
+      if (kind === 'undo') return saveTask(t, AP.wait, false)
+    }
     if (kind === 'accept') return saveTask(t, { a: new Date(), r: null, m: null })
     if (kind === 'reject') return saveTask(t, { r: new Date(), m: extra || null })
     if (kind === 'reassign') return saveTask(t, { r: null, m: null })
@@ -714,6 +734,12 @@ function Workspace({ me }) {
   const sendRework = async (t, note) => {
     if (!(await tl.addLog(t.id, { kind: 'rework', note }))) return false
     await saveTask(t, { c: null, k: false, f: true }, false)
+    return true
+  }
+  // 결재 반려: 보완 요청처럼 이유를 먼저 남긴다
+  const sendApReject = async (t, note) => {
+    if (!(await tl.addLog(t.id, { kind: 'ap_no', note }))) return false
+    await saveTask(t, AP.no(), false)
     return true
   }
   // 실패 처리·취소: 서버 함수(017)가 상태를 바꾸고 담당자에게 1:1 메시지를 보낸다. 서버 설정 전이면 내가 지시한 업무만 표시만 바꾼다
@@ -751,7 +777,7 @@ function Workspace({ me }) {
     }
   }
   const updateTask = async (id, f0) => {
-    const f = await withFiles(f0)
+    const { _lost, ...f } = await withFiles(f0)
     let r = await supabase.from('tasks').update(f).eq('id', id)
     if (noFilesCol(r.error)) { const { files, ...rest } = f; r = await supabase.from('tasks').update(rest).eq('id', id); setError('사진은 못 붙였어요. 서버 설정(SQL)이 아직이에요.') }
     fail(r.error); loadTasks()
@@ -904,6 +930,7 @@ function Workspace({ me }) {
       {dialog?.type === 'profile' && <ProfileDialog me={me} profile={myProfile} isAdmin={isAdmin} onClose={close} onSaved={loadProfiles} />}
       {dialog?.type === 'admin' && isAdmin && <AdminDialog me={me} requests={pwReqs} onClose={close} onChanged={() => { loadProfiles(); loadAdmins(); loadPwReqs() }} />}
       {dialog?.type === 'call' && <CallDialog to={dialog.to} group={dialog.group} profiles={profiles} onClose={close} onCall={calls.call} />}
+      {dialog?.type === 'apno' && <ReworkDialog ap task={dialog.task} who={profiles[dialog.task.created_by]?.name ?? '요청한 사람'} onClose={close} onSend={(note) => sendApReject(dialog.task, note)} />}
       {dialog?.type === 'rework' && <ReworkDialog task={dialog.task} who={profiles[dialog.task.assignee]?.name ?? '담당자'} onClose={close} onSend={(note) => sendRework(dialog.task, note)} />}
       {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
       {dialog?.type === 'gcal' && <GcalDialog me={me} gcal={gcal} onClose={close} />}
