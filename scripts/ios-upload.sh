@@ -26,6 +26,7 @@ xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
   DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
   MARKETING_VERSION="$V" CURRENT_PROJECT_VERSION="$IOS_BUILD_NUMBER" \
   archive | tail -n 40
+./scripts/ios-entitlements.sh "$TMP/App.xcarchive"
 cp ios/ci/ExportOptions.plist "$TMP/ExportOptions.plist"
 /usr/libexec/PlistBuddy -c "Add :teamID string $APPLE_TEAM_ID" "$TMP/ExportOptions.plist"
 xcodebuild -exportArchive -archivePath "$TMP/App.xcarchive" \
