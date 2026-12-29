@@ -27,18 +27,19 @@ export function CommuteCard({ commute, onOpen }) {
 
 export default function CommuteDialog({ me, isAdmin, isManager, profiles, commute, onClose }) {
   const [tab, setTab] = useState('me')
+  const tabs = [['me', '내 출퇴근'], ['all', '전체 기록'], ['office', '회사'], ['site', '현장']] // 관리자·경영지원부만
   return (
     <Modal title="출퇴근" ok="닫기" hideCancel wide onClose={onClose} onSubmit={() => true}>
       {isManager && (
         <div className="cmt-tabs" role="tablist">
-          {[['me', '내 출퇴근'], ['all', '전체 기록'], ['place', '회사·현장']].map(([k, n]) => (
+          {tabs.map(([k, n]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{n}</button>
           ))}
         </div>
       )}
       {tab === 'me' && <Mine commute={commute} />}
       {tab === 'all' && <All profiles={profiles} />}
-      {tab === 'place' && <Places isAdmin={isAdmin} />}
+      {(tab === 'office' || tab === 'site') && <Places key={tab} kind={tab} isAdmin={isAdmin} />}
     </Modal>
   )
 }
@@ -152,7 +153,9 @@ function All({ profiles }) {
   )
 }
 
-function Places({ isAdmin }) {
+// 회사(office)와 현장(site)을 따로 보고 추가한다
+function Places({ kind, isAdmin }) {
+  const what = kind === 'office' ? '회사' : '현장'
   const [list, setList] = useState(null)
   const [msg, setMsg] = useState(null)
   const [name, setName] = useState('')
@@ -163,7 +166,7 @@ function Places({ isAdmin }) {
   const [sure, setSure] = useState(null) // 지우기 한 번 더
   const [key, setKey] = useState(null)
   const bad = (text) => setMsg({ ok: false, text })
-  const load = useCallback(() => loadPlaces().then(setList, (e) => bad('장소를 불러오지 못했어요: ' + errText(e))), [])
+  const load = useCallback(() => loadPlaces().then((x) => setList(x.filter((p) => p.kind === kind)), (e) => bad('장소를 불러오지 못했어요: ' + errText(e))), [kind])
   useEffect(() => { load() }, [load])
 
   const search = async () => {
@@ -187,10 +190,10 @@ function Places({ isAdmin }) {
   const add = async () => {
     setBusy('add'); setMsg(null)
     const n = name.trim()
-    const { error } = await supabase.from('work_places').insert({ name: n, address: pos.address || null, lat: +pos.lat.toFixed(6), lng: +pos.lng.toFixed(6) })
+    const { error } = await supabase.from('work_places').insert({ kind, name: n, address: pos.address || null, lat: +pos.lat.toFixed(6), lng: +pos.lng.toFixed(6) })
     setBusy('')
     if (error) return bad('저장하지 못했어요: ' + error.message)
-    setName(''); setQ(''); setPos(null); setMsg({ ok: true, text: `[${n}] 장소를 추가했어요.` }); load()
+    setName(''); setQ(''); setPos(null); setMsg({ ok: true, text: `${what} [${n}] 추가했어요.` }); load()
   }
   const del = async (x) => {
     if (sure !== x.id) return setSure(x.id)
@@ -198,7 +201,7 @@ function Places({ isAdmin }) {
     const { data, error } = await supabase.from('work_places').delete().eq('id', x.id).select('id')
     setBusy('')
     if (error || !data?.length) return bad('지우지 못했어요' + (error ? ': ' + error.message : ''))
-    setMsg({ ok: true, text: `[${x.name}] 장소를 지웠어요. 지난 출퇴근 기록은 그대로 남아요.` }); load()
+    setMsg({ ok: true, text: `${what} [${x.name}] 지웠어요. 지난 출퇴근 기록은 그대로 남아요.` }); load()
   }
   const saveKey = async () => {
     setBusy('key'); setMsg(null)
@@ -210,10 +213,10 @@ function Places({ isAdmin }) {
   const enter = (fn) => (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!e.nativeEvent.isComposing) fn() } }
   return (
     <>
-      <p className="muted small" style={{ margin: 0 }}>여기 등록한 곳의 200m 안에서만 출근·퇴근할 수 있어요.</p>
+      <p className="muted small" style={{ margin: 0 }}>등록한 {what} 200m 안에서 출근·퇴근할 수 있어요.</p>
       {!list ? <p className="muted small">불러오는 중…</p> : (
         <ul className="cmt-places">
-          {!list.length && <li className="muted small">아직 등록한 곳이 없어요. 아래에서 회사부터 추가해 주세요.</li>}
+          {!list.length && <li className="muted small">아직 등록한 {what} 위치가 없어요. 아래에서 추가해 주세요.</li>}
           {list.map((x) => (
             <li key={x.id}>
               <span><b>{x.name}</b><small>{x.address || '지금 있는 곳으로 등록'} · 반경 {x.radius}m</small></span>
@@ -223,8 +226,8 @@ function Places({ isAdmin }) {
           ))}
         </ul>
       )}
-      <h4 className="cmt-h">회사·현장 추가</h4>
-      <input className="f" aria-label="장소 이름" maxLength={40} placeholder="이름 (예: 회사, 합천 ○○교 현장)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={enter(() => {})} />
+      <h4 className="cmt-h">{what} 추가</h4>
+      <input className="f" aria-label={`${what} 이름`} maxLength={40} placeholder={kind === 'office' ? '이름 (예: 본사)' : '이름 (예: 합천 ○○교)'} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={enter(() => {})} />
       <div className="cmt-find">
         <input className="f" aria-label="주소" maxLength={100} placeholder="주소 (예: 인천 서해구 가좌로 54)" value={q} onChange={(e) => { setQ(e.target.value); setPos(null); setFound(null) }} onKeyDown={enter(search)} />
         <button type="button" className="btn ghost" disabled={!!busy || q.trim().length < 2} onClick={search}>{busy === 'find' ? '찾는 중…' : '주소 찾기'}</button>
