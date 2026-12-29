@@ -84,6 +84,16 @@ async function sendIos(toks: Tok[], n: { title: string; body: string; msgId: str
   } catch (e) { log.push('ios error ' + String(e).slice(0, 160)) } // 아이폰 쪽이 잘못돼도 안드로이드 알림은 나가게
   return { log, dead }
 }
+// 애플 푸시 키가 맞는지 확인: 없는 주소로 보내 본다. 키가 맞으면 애플이 BadDeviceToken, 틀리면 InvalidProviderToken 이라고 답한다.
+// 아무에게도 알림이 가지 않는다. 부르는 법: { "check": "ios" }
+async function checkApns() {
+  if (!APNS_KEY || !APNS_KEY_ID) return 'no apns key'
+  const r = await fetch(`https://api.push.apple.com/3/device/${'0'.repeat(64)}`, {
+    method: 'POST', headers: { authorization: `bearer ${await apnsToken()}`, 'apns-topic': IOS_TOPIC, 'apns-push-type': 'alert' },
+    body: JSON.stringify({ aps: { alert: 'check' } })
+  })
+  return `${r.status} ${await r.text()}`
+}
 // 받을 사람들의 휴대폰을 안드로이드와 아이폰으로 나눈다. 027 을 실행하기 전이면 모두 안드로이드로 본다
 async function phones(users: string[]) {
   const { data, error } = await db.from('push_tokens').select('*').in('user_id', users)
@@ -122,7 +132,8 @@ const DEPT_INK: Record<string, string> = { '#141414': '#FFC000' }
 
 Deno.serve(async (req) => {
   try {
-    const { id, pwreq } = await req.json()
+    const { id, pwreq, check } = await req.json()
+    if (check === 'ios') return new Response(await checkApns())
     if (pwreq) return await pwRequest(String(pwreq))
     const { data: m, error: me } = await db.from('messages').select('*').eq('id', id).maybeSingle()
     if (!m) { console.log(JSON.stringify({ id, result: 'skip: no message', err: me?.message })); return new Response('skip: no message ' + (me?.message ?? '')) }
