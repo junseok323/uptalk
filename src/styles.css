@@ -1263,3 +1263,13 @@ dialog.hwpv,dialog.hwpv *{-webkit-app-region:no-drag}
 .zipv li b{flex:1;min-width:0;font-weight:500;overflow-wrap:anywhere}
 .zipv small{flex:none;color:#aaa;font-size:12px}
 .zipv em{flex:none;color:#ccc;font-size:12px;font-style:normal}
+
+/* 비밀번호 찾기: 로그인 화면 안내 글, 가입자 관리 맨 위의 요청 목록 */
+.lhelp{margin:0;font-size:14px;line-height:1.6}
+.pwreqs{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:10px;background:var(--bg)}
+.pwreqs>small{font-size:12.5px}
+.pwreq{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--line)}
+.pwreq .adm-who small{white-space:normal}
+.pwreq .adm-who a{color:inherit}
+.pwreq .btn{padding:7px 12px;font-size:13px}
+.reqnote{margin:0;font-size:14px;font-weight:600}
