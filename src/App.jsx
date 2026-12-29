@@ -4,6 +4,7 @@ import { desktop, today, SOLO } from './util.js'
 import { fillTime } from './attendance.js'
 import { deptOf, DEPTS, isPerson } from './config.js'
 import Login from './Login.jsx'
+import TempPassword, { isTempPassword, freshLogin } from './NewPassword.jsx'
 import Sidebar from './Sidebar.jsx'
 import Chat from './Chat.jsx'
 import Calendar from './Calendar.jsx'
@@ -49,6 +50,8 @@ import TaskBook from './TaskBook.jsx'
 
 export default function App() {
   const [session, setSession] = useState(undefined)
+  const [temp, setTemp] = useState({}) // { uid, on }. 관리자가 정해 준 임시 비밀번호로 로그인했으면 새 비밀번호부터 정한다
+  const uid = session?.user?.id
 
   useEffect(() => {
     if (!configured) return
@@ -56,12 +59,21 @@ export default function App() {
     const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
     return () => data.subscription.unsubscribe()
   }, [])
+  useEffect(() => {
+    setTemp({})
+    if (!uid || SOLO) return
+    let dead = false
+    isTempPassword().then((t) => { if (!dead) setTemp({ uid, on: t }) })
+    return () => { dead = true }
+  }, [uid])
 
   if (!configured) {
     return <div className="center"><div className="card"><h1>설정이 필요해요</h1><p>.env 파일에 Supabase 값을 넣고 다시 빌드해 주세요.</p></div></div>
   }
   if (session === undefined) return <div className="center muted">불러오는 중…</div>
   if (!session) return <Login />
+  if (freshLogin() && temp.uid !== uid) return <div className="center muted">불러오는 중…</div> // 방금 로그인: 임시 비밀번호인지 보고 연다
+  if (temp.on) return <TempPassword onDone={() => setTemp({ uid, on: false })} />
   return <Workspace me={session.user} />
 }
 

@@ -7,6 +7,7 @@ import { deptOf } from './config.js'
 import { AdminTag } from './AdminDialog.jsx'
 import { supabase } from './supabase.js'
 import { fmtPhone, okPhone } from './Login.jsx'
+import { MyPassword } from './NewPassword.jsx'
 
 export default function ProfileDialog({ me, profile, isAdmin, onClose, onSaved }) {
   const [busy, setBusy] = useState(false)
@@ -69,6 +70,7 @@ export default function ProfileDialog({ me, profile, isAdmin, onClose, onSaved }
         </div>
       </label>
       {phoneMsg && <p className="muted small" style={{ margin: 0 }}>{phoneMsg}</p>}
+      <MyPassword />
       <LangPick />
     </Modal>
   )

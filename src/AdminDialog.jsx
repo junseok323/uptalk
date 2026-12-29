@@ -109,7 +109,7 @@ export default function AdminDialog({ me, requests = [], onClose, onChanged }) {
                   ? <span className="adm-pw">
                       <input className="f" aria-label={`${name}님 새 비밀번호`} placeholder="새 비밀번호 (6자 이상)" value={reqPw.pw} onChange={(e) => setReqPw({ id: r.id, pw: e.target.value })} onKeyDown={noEnter} />
                       <button type="button" className="btn" disabled={busy || reqPw.pw.length < 6}
-                        onClick={() => runReq('admin_reset_password', { uid: r.user_id, new_password: reqPw.pw }, `${name}님 비밀번호를 "${reqPw.pw}" 로 바꿨어요. 본인에게 알려 주세요.`)}>바꾸기</button>
+                        onClick={() => runReq('admin_reset_password', { uid: r.user_id, new_password: reqPw.pw }, `${name}님 비밀번호를 "${reqPw.pw}" 로 바꿨어요. 본인에게 알려 주세요. 로그인하면 새 비밀번호를 직접 정하게 돼요.`)}>바꾸기</button>
                       <button type="button" className="btn ghost" onClick={() => setReqPw(null)}>취소</button>
                     </span>
                   : <span className="adm-pw">
@@ -177,7 +177,7 @@ export default function AdminDialog({ me, requests = [], onClose, onChanged }) {
                               <input className="f" autoFocus placeholder="새 비밀번호 (6자 이상)" value={pw} onChange={(e) => setPw(e.target.value)}
                                 onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} />
                               <button type="button" className="btn" disabled={busy || pw.length < 6}
-                                onClick={() => { const p = pw; setPw(null); run('admin_reset_password', { uid: u.id, new_password: p }, `${u.name}님 비밀번호를 "${p}" 로 바꿨어요. 본인에게 알려 주세요.`) }}>바꾸기</button>
+                                onClick={() => { const p = pw; setPw(null); run('admin_reset_password', { uid: u.id, new_password: p }, `${u.name}님 비밀번호를 "${p}" 로 바꿨어요. 본인에게 알려 주세요. 로그인하면 새 비밀번호를 직접 정하게 돼요.`) }}>바꾸기</button>
                               <button type="button" className="btn ghost" onClick={() => setPw(null)}>취소</button>
                             </span>}
                         {!self && <button type="button" className="btn ghost" disabled={busy}

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { supabase } from './supabase.js'
 import { DEPTS, nameToEmail } from './config.js'
 import { requestReset } from './pwreq.js'
+import { rememberLogin } from './NewPassword.jsx'
 import logo from './qm-logo-white.png'
 
 // 휴대폰 번호: 숫자만 남겨 010-1234-5678 꼴로 맞춘다
@@ -44,6 +45,7 @@ export default function Login() {
     const email = nameToEmail(n)
     let r
     if (mode === 'in') {
+      rememberLogin(pw)
       r = await supabase.auth.signInWithPassword({ email, password: pw })
     } else {
       const d = DEPTS.find((x) => x.name === dept)
@@ -59,6 +61,7 @@ export default function Login() {
     }
     setBusy(false)
     if (r.error) {
+      rememberLogin('')
       const m = r.error.message
       if (m === 'Invalid login credentials') return setMsg('이름 또는 비밀번호가 맞지 않아요. 처음이면 아래 "처음이에요"를 눌러 가입하세요.')
       if (/already registered|already exists/i.test(m)) return setMsg('같은 이름이 이미 있어요. 이름 뒤에 구분을 붙여 주세요 (예: 김철수B).')

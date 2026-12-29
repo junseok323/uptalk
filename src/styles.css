@@ -1273,3 +1273,6 @@ dialog.hwpv,dialog.hwpv *{-webkit-app-region:no-drag}
 .pwreq .adm-who a{color:inherit}
 .pwreq .btn{padding:7px 12px;font-size:13px}
 .reqnote{margin:0;font-size:14px;font-weight:600}
+.mypw{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.mypw.open{display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:10px}
+.mypw .pacts{margin:0}
