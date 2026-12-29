@@ -291,13 +291,23 @@ export function autoUpdate(o) {
 // 0.9.0 이하 APK 의 getLong 은 21억보다 작은 수를 0 으로 읽어서 지금 쓰는 화면 폴더에 덮어썼다. 1000 을 곱해 넘기고 읽을 때 되돌린다
 const toNative = (b) => b * 1000
 const fromNative = (b) => (b > 1e11 ? Math.floor(b / 1000) : b || 0)
+// 답이 안 오면 15초 뒤 포기한다 (기다리는 확인이 끝나지 않으면 [업데이트 확인]을 눌러도 계속 멈춰 있다)
+async function getJson(url, opt) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 15000)
+  try { const r = await fetch(url, { ...opt, signal: c.signal }); return r.ok ? await r.json() : null } catch { return null } finally { clearTimeout(t) }
+}
+// 새 화면은 두 곳에서 찾는다: 깃허브 릴리스, 웹앱 주소(version.json).
+// 릴리스 목록은 같은 인터넷 주소를 쓰는 사람들이 합쳐 1시간에 60번까지만 볼 수 있어서 막힐 때가 있다
 async function checkUpdate({ onApk } = {}) {
   if (!QmUpdate) return null
   const info = await QmUpdate.info().catch(() => null)
   if (!info) return null
-  const r = await fetch(`https://api.github.com/repos/${REPO}/releases/tags/android`, { headers: { Accept: 'application/vnd.github+json' } }).catch(() => null)
-  if (!r?.ok) return null
-  const assets = (await r.json()).assets || []
+  const [rel, web] = await Promise.all([
+    getJson(`https://api.github.com/repos/${REPO}/releases/tags/android`, { headers: { Accept: 'application/vnd.github+json' } }),
+    getJson(`${WEB_URL}version.json?t=${Date.now()}`, { cache: 'no-store' })
+  ])
+  if (!rel && !web) throw new Error('새 버전이 있는지 확인하지 못했어요. 인터넷 연결을 확인해 주세요.')
+  const assets = rel?.assets || []
   const apkN = Math.max(0, ...assets.map((a) => +(a.name.match(/^native-(\d+)\.txt$/)?.[1] || 0)))
   if (apkN > info.native && !info.play) { // 플레이에서 깐 앱은 플레이 스토어가 업데이트한다
     // 앱 본체가 바뀜: APK 를 받아 설치 창 (켤 때마다 한 번)
@@ -307,12 +317,19 @@ async function checkUpdate({ onApk } = {}) {
     return 'apk'
   }
   const have = Math.max(fromNative(info.uiBuild), __UI_BUILD__, fetched)
-  const ui = assets.map((a) => { const m = a.name.match(/^ui-(\d+)-n(\d+)\.html$/); return m && { url: a.browser_download_url, build: +m[1], need: +m[2] } })
-    .filter((x) => x && x.build > have && x.need <= info.native).sort((a, b) => b.build - a.build)[0]
-  if (!ui) return uiPending ? 'ui' : null
-  await QmUpdate.fetchUi({ url: ui.url, build: toNative(ui.build) })
-  fetched = ui.build; uiPending = true
-  return 'ui'
+  const found = assets.map((a) => { const m = a.name.match(/^ui-(\d+)-n(\d+)\.html$/); return m && { url: a.browser_download_url, build: +m[1], need: +m[2] } })
+  if (web?.ui) found.push({ url: WEB_URL + web.ui, build: web.build, need: web.need })
+  const ok = found.filter((x) => x && x.build > have && x.need <= info.native).sort((a, b) => b.build - a.build)
+  if (!ok.length) return uiPending ? 'ui' : null
+  let err
+  for (const ui of ok.filter((x) => x.build === ok[0].build)) {
+    try {
+      await QmUpdate.fetchUi({ url: ui.url, build: toNative(ui.build) })
+      fetched = ui.build; uiPending = true
+      return 'ui'
+    } catch (e) { err = e }
+  }
+  throw new Error(`새 화면을 받지 못했어요 (${err?.message || err}). 잠시 뒤 다시 눌러 주세요.`)
 }
 // 받아 둔 새 화면으로 바꾼다 (화면이 새로고침된다. 앱이 뒤로 갔을 때 부른다)
 export const applyUi = () => { if (uiPending) { uiPending = false; return QmUpdate?.apply() } }

@@ -36,7 +36,10 @@ jobs:
           npm ci
           npx vite build
           node scripts/viewer-engines.mjs   # 파일 뷰어 엔진 (한글·PDF·엑셀) (모든 앱이 여기서 받는다)
-          echo "{\"build\":$UI_BUILD}" > dist/version.json
+          # 안드로이드 앱도 여기서 새 화면을 찾아 받는다 (src/platform.js checkUpdate). 이름에 빌드를 넣어 옛 파일이 섞이지 않게 한다
+          NEED=$(grep -oP 'UI_NEEDS = \K\d+' android/app/src/main/java/com/qm/uptalk/QmUpdatePlugin.java)
+          cp dist/index.html "dist/ui-$UI_BUILD.html"
+          echo "{\"build\":$UI_BUILD,\"version\":\"$(node -p "require('./package.json').version")\",\"need\":$NEED,\"ui\":\"ui-$UI_BUILD.html\"}" > dist/version.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -4,6 +4,7 @@ import { desktop } from './util.js'
 import { useTheme } from './theme.js'
 import { Modal } from './Dialogs.jsx'
 import InstallShare from './InstallShare.jsx'
+import { WEB_URL } from './platform.js'
 import { SunIcon, MoonIcon, DesktopIcon, SparkIcon, CameraIcon } from './Icons.jsx'
 import { usePhotoRecv, PhotoRecvDialog } from './PhotoRecv.jsx'
 import { LangPick } from './ProfileDialog.jsx'
@@ -48,8 +49,8 @@ export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, 
   useEffect(() => {
     if (!desktop || !version) return
     const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false }
-    const check = () => fetch('https://api.github.com/repos/junseok323/uptalk/releases/latest', { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null)).then((j) => { const v = j?.tag_name?.replace(/^v/, ''); setLatest(v && newer(v, version) ? v : '') }).catch(() => {})
+    const check = () => fetch(`${WEB_URL}version.json?t=${Date.now()}`, { cache: 'no-store' }) // 깃허브 API 는 횟수 제한이 있어 휴대폰 업데이트 몫을 뺏는다
+      .then((r) => (r.ok ? r.json() : null)).then((j) => { const v = j?.version; setLatest(v && newer(v, version) ? v : '') }).catch(() => {})
     const t0 = setTimeout(check, 20000)
     const t = setInterval(check, 5 * 60000)
     return () => { clearTimeout(t0); clearInterval(t) }
@@ -69,7 +70,8 @@ export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, 
       if (document.querySelector('dialog[open]')) return
       if ([...document.querySelectorAll('textarea, input[type=text]')].some((el) => el.value.trim())) return
       setUp('새 버전으로 바꾸는 중…')
-      desktop.updateNow().catch(() => setUp(''))
+      // 웹이 먼저 올라가고 PC 파일은 몇 분 뒤에 올라올 수 있다. 그때는 표시를 지우고 다음에 다시 한다
+      desktop.updateNow().then((r) => { if (r?.state === 'latest' || r?.state === 'error') setUp('') }).catch(() => setUp(''))
     }
     window.addEventListener('blur', away)
     window.addEventListener('focus', back)
