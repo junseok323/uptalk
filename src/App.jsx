@@ -21,6 +21,8 @@ import TipTicker, { PC_TIPS, recentNotices } from './Tips.jsx'
 import { UI_VERSION } from './changelog.js'
 import ProfileDialog, { PhoneAsk } from './ProfileDialog.jsx'
 import AdminDialog from './AdminDialog.jsx'
+import CommuteDialog from './Commute.jsx'
+import { useCommute } from './commute.js'
 import { EventDialog, CategoryDialog, CategoryManager } from './EventDialog.jsx'
 import GcalDialog from './GcalDialog.jsx'
 import { useGcal } from './gcal.js'
@@ -147,6 +149,7 @@ function Workspace({ me }) {
     && Date.now() - Number((() => { try { return localStorage.getItem('qm-phone-later') } catch { return 0 } })() || 0) > 3 * 86400000
   const isAdmin = admins.has(me.id)
   const isManager = deptOf(myProfile)?.name === '경영지원부' || isAdmin
+  const commute = useCommute(me) // 출퇴근 기록 (028)
   const [pwReqs, loadPwReqs] = usePwRequests(isAdmin, profiles) // 비밀번호 찾기 요청 (관리자만)
 
   // 1:1 방 이름은 상대방 이름
@@ -929,6 +932,7 @@ function Workspace({ me }) {
       {askPhone && !dialog && <PhoneAsk me={me} onClose={() => setPhoneAsked(true)} onSaved={loadProfiles} />}
       {dialog?.type === 'profile' && <ProfileDialog me={me} profile={myProfile} isAdmin={isAdmin} onClose={close} onSaved={loadProfiles} />}
       {dialog?.type === 'admin' && isAdmin && <AdminDialog me={me} requests={pwReqs} onClose={close} onChanged={() => { loadProfiles(); loadAdmins(); loadPwReqs() }} />}
+      {dialog?.type === 'commute' && <CommuteDialog me={me} isAdmin={isAdmin} isManager={isManager} profiles={profiles} commute={commute} onClose={close} />}
       {dialog?.type === 'call' && <CallDialog to={dialog.to} group={dialog.group} profiles={profiles} onClose={close} onCall={calls.call} />}
       {dialog?.type === 'apno' && <ReworkDialog ap task={dialog.task} who={profiles[dialog.task.created_by]?.name ?? '요청한 사람'} onClose={close} onSend={(note) => sendApReject(dialog.task, note)} />}
       {dialog?.type === 'rework' && <ReworkDialog task={dialog.task} who={profiles[dialog.task.assignee]?.name ?? '담당자'} onClose={close} onSend={(note) => sendRework(dialog.task, note)} />}
@@ -942,7 +946,7 @@ function Workspace({ me }) {
     return (
       <>
         <Mobile
-          me={me} profiles={profiles} rooms={rooms} members={members} msgs={msgs} events={events} tasks={tasks}
+          me={me} commute={commute} profiles={profiles} rooms={rooms} members={members} msgs={msgs} events={events} tasks={tasks}
           roomId={roomId} setRoomId={setRoomId} view={view} setView={setView} setReading={setReading} unread={unread} roomName={roomName}
           calSel={calSel} setCalSel={setCalSel} dialog={dialog} setDialog={setDialog} error={error} setError={setError}
           isManager={isManager} isAdmin={isAdmin} pwReqs={pwReqs.length} canPost={canPost} canManage={canManage} memberCount={memberCount} roomMembers={roomMembers}
@@ -1032,7 +1036,7 @@ function Workspace({ me }) {
       <Sidebar
         me={me} profiles={profiles} rooms={rooms} members={members} tasks={tasks} events={events}
         view={view} roomId={roomId} unread={unread} go={go} roomName={roomName} isManager={isManager} isAdmin={isAdmin}
-        pwReqs={pwReqs.length} onAdmin={() => setDialog({ type: 'admin' })}
+        pwReqs={pwReqs.length} onAdmin={() => setDialog({ type: 'admin' })} commute={commute} onCommute={() => setDialog({ type: 'commute' })}
         onNewRoom={(type) => setDialog({ type: 'room', roomType: type })}
         onNewDm={() => setDialog({ type: 'dm' })}
         onAddTask={() => setDialog({ type: 'task' })}

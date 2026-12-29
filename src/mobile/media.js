@@ -16,13 +16,13 @@ export async function shrinkImage(f) {
 
 // 위치 메시지: 첫 줄 '📍 위치 공유', 둘째 줄 카카오맵 링크 (PC 에서는 그냥 링크로 보인다)
 export const LOC_HEAD = '📍 위치 공유'
-export function getLocation() {
+export function getLocation({ maximumAge = 30000 } = {}) {
   return new Promise((ok, no) => {
     if (!navigator.geolocation) return no(new Error('이 기기는 위치를 지원하지 않아요'))
     navigator.geolocation.getCurrentPosition(
-      (p) => ok({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      (p) => ok({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }),
       (e) => no(new Error(e.code === 1 ? '위치 권한을 허용해 주세요 (설정 > 앱 > 큐엠톡 > 권한)' : '위치를 찾지 못했어요')),
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 })
+      { enableHighAccuracy: true, timeout: 15000, maximumAge })
   })
 }
 export const locBody = ({ lat, lng }) => `${LOC_HEAD}\nhttps://map.kakao.com/link/map/공유한 위치,${lat.toFixed(6)},${lng.toFixed(6)}`
