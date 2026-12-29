@@ -1,5 +1,5 @@
 // 다른 앱에서 '공유 → 큐엠톡' 으로 받은 사진·파일·글을 보낼 방 고르기
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../supabase.js'
 import { uploadFile, sizeText } from '../files.js'
 import { shrinkImage } from './media.js'
@@ -29,6 +29,12 @@ async function sendInBackground({ files, text, room, me, label }) {
 }
 
 export function ShareSheet({ share, me, rooms, roomName, isManager, onClose, onDone }) {
+  // <dialog> 라서 파일 보기나 업무 창이 떠 있어도 그 위에 뜬다
+  const dlg = useRef(null)
+  useEffect(() => {
+    dlg.current.querySelector('.mshare').setAttribute('autofocus', '') // 글칸에 커서가 가서 자판이 올라오지 않게
+    dlg.current.showModal()
+  }, [])
   const [text, setText] = useState(share.text || '')
   const [q, setQ] = useState('')
   const [stay, setStay] = useState(false) // 보낸 뒤 보던 앱으로 돌아갈지. 공유할 때마다 기본은 큐엠톡
@@ -40,12 +46,13 @@ export function ShareSheet({ share, me, rooms, roomName, isManager, onClose, onD
   // 방을 누르면 창은 바로 닫고 올리기는 뒤에서 알아서 한다. 고른 대로 보낸 방을 열어 두거나 보던 앱으로 돌아간다
   const send = (r) => {
     sendInBackground({ files: share.files, text: text.trim(), room: r, me, label: roomName(r) })
-    onDone(r.id)
+    onDone(r.id, stay)
     if (isAndroid && stay) CapApp.minimizeApp().catch(() => {})
   }
   return (
+    <dialog ref={dlg} className="shdlg" aria-label="큐엠톡으로 보내기" onCancel={(e) => { e.preventDefault(); onClose() }}>
     <div className="sheet-bg" onClick={onClose}>
-      <div className="sheet mshare" onClick={(e) => e.stopPropagation()}>
+      <div className="sheet mshare" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         <b className="sh-t">큐엠톡으로 보내기</b>
         {share.files.length > 0 && (
           <div className="shf">
@@ -71,5 +78,6 @@ export function ShareSheet({ share, me, rooms, roomName, isManager, onClose, onD
         <button className="cl" onClick={onClose}>취소</button>
       </div>
     </div>
+    </dialog>
   )
 }
