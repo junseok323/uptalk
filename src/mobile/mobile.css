@@ -563,3 +563,8 @@ html.kb-open .mob{--sb:0px}
 .mob .scroll>.tbook{margin:0}
 .mob .tbook .seg{padding-left:8px;padding-right:8px;gap:2px}
 .mob .tbook .seg button{font-size:13.5px;padding-left:4px;padding-right:4px}
+/* 받은 업무·결재 요청, 실패 인정 창은 화면 가운데에 띄운다 (아래에 붙이면 휴대폰 하단 버튼과 겹친다) */
+.is-mob dialog.taskask{--dt:var(--safe-area-inset-top,env(safe-area-inset-top,0px));--db:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));position:fixed;inset:var(--dt) 0 var(--db);margin:auto;width:min(440px,calc(100vw - 32px));height:fit-content;max-height:calc(100% - var(--dt) - var(--db) - 32px);border:1px solid var(--line);border-radius:18px;overflow:auto}
+.is-mob dialog.failack{border:2px solid #d93025}
+/* 반려·거절 이유를 쓸 때 키보드가 화면을 덮는 휴대폰(아이폰)에서는 키보드 위쪽에 */
+html.kb-open dialog.taskask.taskask{inset:var(--dt) 0 auto;margin:8px auto 0;max-height:calc(var(--vvh,100%) - var(--dt) - 16px)}
