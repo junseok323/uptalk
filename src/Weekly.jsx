@@ -115,7 +115,7 @@ export function WeeklyDialog({ me, isManager, isAdmin, tasks, profiles, onFail, 
   const undoneLine = ({ t, p, over, days }, who) => (
     <li key={t.id}>
       <b>{p.failed && <em className="urg fail">실패</em>}{p.title}</b>
-      <span>{who ? name(t.assignee) + ' · ' : ''}{name(t.created_by)} 지시 · {over ? `기한 ${fmt(ds(p.dueAt))} · ${days}일 지남` : `${days}일째 수락 안 함`}
+      <span>{who ? name(t.assignee) + ' · ' : ''}{name(t.created_by)}{p.approval ? '님이 결재요청' : ' 지시'} · {over ? `기한 ${fmt(ds(p.dueAt))} · ${days}일 지남` : `${days}일째 수락 안 함`}
         {isManager && onFail && !p.approval && (!p.failMarked || isAdmin) && (armed === t.id
           ? <button type="button" className="link bad" onClick={() => { setArmed(null); onFail(t, !p.failMarked) }}>{p.failMarked ? '실패 취소 확인' : '정말 실패 처리'}</button>
           : <button type="button" className={`link ${p.failMarked ? '' : 'bad'}`} title={p.failMarked ? '' : '지금 실패로 처리하고 담당자에게 1:1로 알려요'} onClick={() => setArmed(t.id)}>{p.failMarked ? '실패 취소' : '실패'}</button>)}

@@ -12,10 +12,18 @@ const sortOpen = (a, b) => (parseTask(a).dueAt?.getTime() ?? Infinity) - (parseT
 const doneAt = (t) => parseTask(t).completedAt || (t.due ? new Date(t.due) : t.created_at ? new Date(t.created_at) : null)
 
 // 진행 중으로 보이는 업무: 안 끝났거나, 내가 지시했고 끝났는데 아직 [확인] 안 한 것
-export const openOf = (tasks, me) => ({
+export const openOf = (all, me, tasks = all.filter((t) => !parseTask(t).approval)) => ({
   mine: tasks.filter((t) => t.assignee === me.id && !t.done).sort(sortOpen),
   given: foldTeam(tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id && (!t.done || !parseTask(t).checked) && !isFail(t)).sort(sortOpen))
 })
+// 결재: 업무와 따로 본다. got 내가 결재할 것 · sent 내가 요청했고 아직 결과를 [확인] 안 한 것 · past 지난 결재(최근 것부터)
+export const approvalsOf = (tasks, me) => {
+  const list = tasks.filter((t) => parseTask(t).approval && (t.assignee === me.id || t.created_by === me.id))
+  const got = list.filter((t) => t.assignee === me.id && parseTask(t).status === 'wait').sort(sortOpen)
+  const sent = list.filter((t) => t.created_by === me.id && !(t.done && parseTask(t).checked)).sort(sortOpen)
+  const at = (t) => { const p = parseTask(t); return (p.completedAt || p.rejectedAt || new Date(t.created_at)).getTime() }
+  return { got, sent, past: list.filter((t) => !got.includes(t) && !sent.includes(t)).sort((a, b) => at(b) - at(a)) }
+}
 // 실패한 업무: 실패 처리됐거나 (z), 기한 하루가 지나도록 안 끝난 지시 업무. 지시한 업무 목록에서 빠지고 [실패] 칸으로 간다
 const isFail = (t) => { const p = parseTask(t); return p.failMarked || p.failed }
 export const failsOf = (tasks, me) => foldTeam(tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id && isFail(t))
@@ -34,16 +42,17 @@ export default function TaskBook({ me, isAdmin, tasks, profiles, onTask, onEdit,
   const sort = useTaskSort()
   const open = openOf(tasks, me)
   const mine = sortTasks(open.mine, sort), given = sortTasks(open.given, sort)
+  const ap = approvalsOf(tasks, me), apGot = sortTasks(ap.got, sort), apSent = sortTasks(ap.sent, sort)
   const team = sortTasks(teamOf(tasks, me, profiles), sort)
   const fails = failsOf(tasks, me)
   const failIds = new Set(fails.map((t) => t.id))
-  const done = tasks.filter((t) => t.done && (t.assignee === me.id || t.created_by === me.id) && !failIds.has(t.id)) // 지시했는데 실패한 건 [실패] 칸에만
+  const done = tasks.filter((t) => t.done && (t.assignee === me.id || t.created_by === me.id) && !failIds.has(t.id) && !parseTask(t).approval) // 지시했는데 실패한 건 [실패] 칸에만
   const months = byMonth(done, doneAt)
   const row = (t, kind) => {
     const pt = parseTask(t)
     const tn = tone(t)
     const soon = tn === 'soon' ? (urgency(t) === 'over' ? ' · 기한 지남' : ' · 마감 임박') : ''
-    const who = kind === 'team' ? `${profiles[t.assignee]?.name ?? ''}님이 맡음 · ${profiles[t.created_by]?.name ?? ''} 지시` : (t.assignee === me.id ? (t.created_by && t.created_by !== me.id ? `${profiles[t.created_by]?.name ?? ''} ${pt.approval ? '요청' : '지시'}` : '내 일') : t._team ? `${pt.team} 팀 ${t._team}명 · 아직 아무도 안 맡음` : `${pt.approval ? '결재자' : '담당'} ${profiles[t.assignee]?.name ?? ''}`)
+    const who = kind === 'team' ? `${profiles[t.assignee]?.name ?? ''}님이 맡음 · ${profiles[t.created_by]?.name ?? ''} 지시` : (t.assignee === me.id ? (t.created_by && t.created_by !== me.id ? `${profiles[t.created_by]?.name ?? ''}${pt.approval ? '님이 결재요청' : ' 지시'}` : '내 일') : t._team ? `${pt.team} 팀 ${t._team}명 · 아직 아무도 안 맡음` : `${pt.approval ? '결재자' : '담당'} ${profiles[t.assignee]?.name ?? ''}`)
       + (pt.team && !t._team && kind !== 'team' ? ` · ${pt.team} 팀 업무` : '')
     const st = kind === 'fail' ? <b>{t.done ? '실패 · 늦게 완료' : pt.failMarked ? '실패' : '실패 예정 (기한 하루 지남)'}{pt.failMarked ? (pt.failAcked ? ' · 인정함' : ' · 인정 안 함') : ''}</b>
       : <><b className="tchip">{pt.approval ? apLabel(pt, t.created_by === me.id) : pt.status === 'rejected' ? (kind === 'mine' ? '거절함' : '거절')
@@ -57,7 +66,7 @@ export default function TaskBook({ me, isAdmin, tasks, profiles, onTask, onEdit,
         {pt.approval && pt.status === 'rejected' && (tl?.rejectOf?.(t) || pt.rejectReason) && <div className="rwk"><b>반려 이유</b>{tl?.rejectOf?.(t) || pt.rejectReason}</div>}
         <small className={soon ? 'late' : ''}>
           {st} · {who}{kind === 'done'
-            ? pt.completedAt && ` · 완료 ${pt.completedAt.getMonth() + 1}/${pt.completedAt.getDate()}`
+            ? pt.completedAt && ` · ${pt.approval ? '승인' : '완료'} ${pt.completedAt.getMonth() + 1}/${pt.completedAt.getDate()}`
             : ` · ${dueLabel(t)}`}
         </small>
         <span className="tacts">
@@ -90,18 +99,29 @@ export default function TaskBook({ me, isAdmin, tasks, profiles, onTask, onEdit,
       <div className="seg" role="tablist">
         <button role="tab" aria-selected={seg === 'mine'} className={seg === 'mine' ? 'on' : ''} onClick={() => setSeg('mine')}>내 업무 {mine.length}</button>
         <button role="tab" aria-selected={seg === 'given'} className={seg === 'given' ? 'on' : ''} onClick={() => setSeg('given')}>지시한 업무 {given.length}</button>
+        <button role="tab" aria-selected={seg === 'ap'} className={seg === 'ap' ? 'on' : ''} onClick={() => setSeg('ap')}>결재 {apGot.length + apSent.length}</button>
         <button role="tab" aria-selected={seg === 'done'} className={seg === 'done' ? 'on' : ''} onClick={() => setSeg('done')}>완료 기록</button>
         <button role="tab" aria-selected={seg === 'fail'} className={seg === 'fail' ? 'on' : ''} onClick={() => setSeg('fail')}>실패 {fails.length}</button>
         {onWeekly && <button className="wkbtn" onClick={onWeekly} title="지난주 업무 완료율·기한 지난 업무·출장 횟수">주간 리포트</button>}
       </div>
       <div className="tblist">
-        {(seg === 'mine' ? mine.length + team.length : seg === 'given' ? given.length : 0) > 1 && <SortBtn />}
+        {(seg === 'mine' ? mine.length + team.length : seg === 'given' ? given.length : seg === 'ap' ? Math.max(apGot.length, apSent.length) : 0) > 1 && <SortBtn />}
         {seg === 'mine' && (mine.length ? mine.map((t) => row(t, 'mine')) : <p className="empty pad">진행 중인 내 업무가 없어요</p>)}
         {seg === 'mine' && team.length > 0 && <>
           <h4 className="tteam">우리 팀 업무 {team.length} <small>팀원이 맡아서 하는 중 · 끝날 때까지 보여요</small></h4>
           {team.map((t) => row(t, 'team'))}
         </>}
         {seg === 'given' && (given.length ? given.map((t) => row(t, 'given')) : <p className="empty pad">지시하고 진행 중인 업무가 없어요</p>)}
+        {seg === 'ap' && <>
+          <h4 className="tteam">받은 결재 {apGot.length} <small>내가 승인하거나 반려할 것</small></h4>
+          {apGot.length ? apGot.map((t) => row(t, 'mine')) : <p className="empty pad">결재할 것이 없어요</p>}
+          <h4 className="tteam">보낸 결재 {apSent.length} <small>내가 결재를 요청한 것</small></h4>
+          {apSent.length ? apSent.map((t) => row(t, 'given')) : <p className="empty pad">결재를 기다리는 요청이 없어요</p>}
+          {ap.past.length > 0 && <>
+            <h4 className="tteam">지난 결재 {ap.past.length}</h4>
+            {ap.past.map((t) => row(t, t.done ? 'done' : 'mine'))}
+          </>}
+        </>}
         {seg === 'fail' && (fails.length ? fails.map((t) => row(t, 'fail')) : <p className="empty pad">실패한 지시 업무가 없어요</p>)}
         {seg === 'done' && (months.length ? <>
           <div className="months">

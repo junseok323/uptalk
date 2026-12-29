@@ -1031,9 +1031,15 @@ body.splitting iframe{pointer-events:none}
 .att{position:relative;display:inline-flex}
 .att img,.tfiles img{width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid var(--line);display:block}
 .att>button{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;background:#000c;color:#fff;font-size:13px;line-height:1;padding:0}
-.attf{display:inline-flex;flex-direction:column;justify-content:center;max-width:160px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.attf{display:inline-block;max-width:220px;box-sizing:border-box;color:var(--ink);padding:6px 8px;border:1px solid var(--line);border-radius:6px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tfiles{margin:4px 0}
-.tfiles a{display:inline-flex}
+.attf small{display:block}
+.tfiles,.atts{align-items:center;min-width:0}
+.tfiles a,.att a{display:inline-flex;max-width:100%;color:inherit;text-decoration:none}
+.tfiles .attf{max-width:min(260px,100%)}
+.tfiles a:hover .attf{border-color:var(--acc)}
+aside .tfiles .attf{color:var(--side-ink);border-color:var(--side-line)}
+aside .tbody{min-width:0}
 /* 접속 중: 촘촘하게 (이름 칩) */
 .online.compact{display:flex;flex-wrap:wrap;gap:4px;padding:2px 10px 8px}
 .ochip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px 2px 2px;border-radius:999px;background:var(--hov);font-size:12.5px;max-width:100%;cursor:pointer}

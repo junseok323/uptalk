@@ -559,3 +559,7 @@ html.kb-open .mob{--sb:0px}
 .mob .tbook .seg{flex-wrap:wrap}
 .mob .tbook .seg button{flex:1 0 auto;white-space:nowrap;padding-left:6px;padding-right:6px}
 .mob .tbook .seg .wkbtn{flex:1 0 45%;margin:6px 0 0}
+/* 업무 목록이 왼쪽으로 10px 밀리지 않게. 탭이 다섯 개라 좁은 화면에서도 한 줄에 들어가게 한다 */
+.mob .scroll>.tbook{margin:0}
+.mob .tbook .seg{padding-left:8px;padding-right:8px;gap:2px}
+.mob .tbook .seg button{font-size:13.5px;padding-left:4px;padding-right:4px}

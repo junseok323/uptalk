@@ -11,6 +11,7 @@ import { deptOf, isPerson, DEPTS } from './config.js'
 import { AdminTag } from './AdminDialog.jsx'
 import { TagChip } from './TaskLog.jsx'
 import { FLOW } from './tasklog.js'
+import { approvalsOf } from './TaskBook.jsx'
 import { TaskFiles } from './Attach.jsx'
 import { useEffect, useRef, useState } from 'react'
 import mark from './qm-mark-white.png'
@@ -58,8 +59,9 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
     }
   }, [needLast, me.id])
   const sort = useTaskSort()
-  const mine = sortTasks(tasks.filter((t) => t.assignee === me.id && !t.done), sort) // 끝난 업무는 [내 업무 관리]에서
-  const given = sortTasks(foldTeam(tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id && !(t.done && parseTask(t).checked))), sort)
+  const mine = sortTasks(tasks.filter((t) => t.assignee === me.id && !t.done && !parseTask(t).approval), sort) // 끝난 업무는 [내 업무 관리]에서
+  const given = sortTasks(foldTeam(tasks.filter((t) => t.created_by === me.id && t.assignee !== me.id && !(t.done && parseTask(t).checked) && !parseTask(t).approval)), sort)
+  const ap = approvalsOf(tasks, me), apGot = sortTasks(ap.got, sort), apSent = sortTasks(ap.sent, sort) // 결재는 업무와 따로
   const myProfile = profiles[me.id]
 
   const onlineList = Object.values(profiles).filter((p) => online.has(p.id) && deptOf(p) && isPerson(p))
@@ -272,7 +274,12 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
         : <p className="empty">맡은 업무가 없어요</p>}
       {given.length > 0 && <>
         <h2><FoldH k="given" n={given.length}>내가 지시한 업무</FoldH>{given.length > 1 && !folds.has('given') && <SortBtn />}</h2>
-        {!folds.has('given') && given.map((t) => <Task key={t.id} t={t} gave who={t._team ? `${parseTask(t).team} 팀 ${t._team}명 · 아무도 안 맡음` : `${parseTask(t).approval ? '결재자' : '담당'} ${profiles[t.assignee]?.name ?? ''}`} />)}
+        {!folds.has('given') && given.map((t) => <Task key={t.id} t={t} gave who={t._team ? `${parseTask(t).team} 팀 ${t._team}명 · 아무도 안 맡음` : `담당 ${profiles[t.assignee]?.name ?? ''}`} />)}
+      </>}
+      {apGot.length + apSent.length > 0 && <>
+        <h2><FoldH k="ap" n={apGot.length + apSent.length}>결재</FoldH></h2>
+        {!folds.has('ap') && apGot.map((t) => <Task key={t.id} t={t} who={`${profiles[t.created_by]?.name ?? ''}님이 결재요청`} />)}
+        {!folds.has('ap') && apSent.map((t) => <Task key={t.id} t={t} gave who={`결재자 ${profiles[t.assignee]?.name ?? ''}`} />)}
       </>}
 
       <h2><FoldH k="absent">출근 안 함 {absent.now.length}명</FoldH> <button onClick={onLeave} aria-label="월차·반차 등록" title="월차·반차, 야간 후 출근 등록">+</button></h2>

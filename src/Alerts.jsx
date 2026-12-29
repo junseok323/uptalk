@@ -313,7 +313,7 @@ export function TaskAsk({ tasks: all, profiles, onAccept, onReject }) {
     <dialog ref={ref} className="taskask" onCancel={(e) => e.preventDefault()}>
       <div className={`tk-head ${pt.urgent ? 'hot' : ''}`}>
         <span className="tk-ico" aria-hidden>{pt.urgent ? '!' : pt.approval ? '✍️' : '📋'}</span>
-        <div><b>{pt.approval ? `${pt.urgent ? '긴급 ' : ''}결재 요청이 도착했어요` : pt.team ? `${pt.urgent ? '긴급 ' : ''}${pt.team} 팀 업무가 도착했어요` : pt.urgent ? '긴급 업무가 도착했어요' : '업무가 도착했어요'}</b><small>{who}님이 {pt.approval ? '요청' : '지시'} · {new Date(t.created_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}{tasks.length > 1 ? ` · 1 / ${tasks.length}건` : ''}</small></div>
+        <div><b>{pt.approval ? `${pt.urgent ? '긴급 ' : ''}결재 요청이 도착했어요` : pt.team ? `${pt.urgent ? '긴급 ' : ''}${pt.team} 팀 업무가 도착했어요` : pt.urgent ? '긴급 업무가 도착했어요' : '업무가 도착했어요'}</b><small>{who}님이 {pt.approval ? '결재요청' : '지시'} · {new Date(t.created_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}{tasks.length > 1 ? ` · 1 / ${tasks.length}건` : ''}</small></div>
       </div>
       <div className="tk-body">
         <p className="tk-title">{pt.title}</p>
