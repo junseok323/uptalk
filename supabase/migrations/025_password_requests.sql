@@ -17,6 +17,7 @@ drop policy if exists "admins read password requests" on public.password_request
 create policy "admins read password requests" on public.password_requests for select to authenticated using (public.is_admin());
 revoke all on public.password_requests from anon, authenticated;
 grant select on public.password_requests to authenticated, service_role;
+grant select on public.admins to service_role; -- 푸시 함수가 관리자를 찾을 때 읽는다
 
 -- 1) 요청 보내기 (로그인 화면). 로그인 이름 → 내부 주소는 config.js nameToEmail 과 같은 규칙
 create or replace function public.request_password_reset(p_name text)
