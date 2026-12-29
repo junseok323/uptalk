@@ -14,6 +14,7 @@ public struct CapacitorView: UIViewControllerRepresentable {
 class QmBridgeViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(QmPhotoPlugin())
+        bridge?.registerPluginInstance(QmShareInPlugin())
     }
 }
 
@@ -78,5 +79,65 @@ public class QmPhotoPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["ok": false, "error": err?.localizedDescription ?? "저장하지 못했어요"])
             }
         }
+    }
+}
+
+// 다른 앱에서 '공유 → 큐엠톡' 으로 받은 것 가져가기 (ShareExtension/ShareViewController.swift 가 앱 그룹 폴더에 둔 것).
+// take() -> { share: { text, files: [{ path, name, type }], failed } }. 한 번 가져가면 비워지고, 없으면 {}
+@objc(QmShareInPlugin)
+public class QmShareInPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "QmShareInPlugin"
+    public let jsName = "QmShareIn"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "take", returnType: CAPPluginReturnPromise)
+    ]
+    private let queue = DispatchQueue(label: "qm.sharein")
+
+    @objc func take(_ call: CAPPluginCall) {
+        queue.async { call.resolve(self.takeNewest()) }
+    }
+
+    private func takeNewest() -> [String: Any] {
+        let fm = FileManager.default
+        guard let root = fm.containerURL(forSecurityApplicationGroupIdentifier: "group.com.qm.uptalk")?.appendingPathComponent("share", isDirectory: true),
+              let dirs = try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.contentModificationDateKey]) else { return [:] }
+        func age(_ u: URL) -> TimeInterval {
+            let d = (try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            return d.map { -$0.timeIntervalSinceNow } ?? .infinity
+        }
+        // 복사가 끝난 것(share.json 이 있음) 중 가장 새것만 쓴다. 아직 복사 중인 폴더는 하루가 지나기 전에는 건드리지 않는다
+        let ready = dirs.filter { fm.fileExists(atPath: $0.appendingPathComponent("share.json").path) }.sorted { age($0) < age($1) }
+        defer {
+            for d in ready { try? fm.removeItem(at: d) }
+            for d in dirs where age(d) > 86400 { try? fm.removeItem(at: d) }
+        }
+        guard let src = ready.first, age(src) < 86400,
+              let data = try? Data(contentsOf: src.appendingPathComponent("share.json")),
+              let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return [:] }
+
+        // 화면이 읽을 수 있게 앱 캐시로 옮긴다 (지난번 것은 지운다)
+        let out = fm.temporaryDirectory.appendingPathComponent("shared", isDirectory: true)
+        try? fm.removeItem(at: out)
+        try? fm.createDirectory(at: out, withIntermediateDirectories: true)
+        var failed = json["failed"] as? Int ?? 0
+        var files: [[String: Any]] = []
+        for f in json["files"] as? [[String: Any]] ?? [] {
+            guard let file = f["file"] as? String, var name = f["name"] as? String, var type = f["type"] as? String else { continue }
+            let from = src.appendingPathComponent(file)
+            var to = out.appendingPathComponent(file)
+            // 아이폰 사진(HEIC)은 윈도우와 안드로이드에서 안 열려서 JPEG 로 바꾼다
+            if type == "image/heic" || type == "image/heif", let im = UIImage(contentsOfFile: from.path), let jpg = im.jpegData(compressionQuality: 0.9) {
+                name = (name as NSString).deletingPathExtension + ".jpg"
+                type = "image/jpeg"
+                to = to.deletingPathExtension().appendingPathExtension("jpg")
+                do { try jpg.write(to: to) } catch { failed += 1; continue }
+            } else {
+                do { try fm.moveItem(at: from, to: to) } catch { failed += 1; continue }
+            }
+            files.append(["path": to.path, "name": name, "type": type])
+        }
+        let text = json["text"] as? String ?? ""
+        if files.isEmpty && text.isEmpty { return [:] }
+        return ["share": ["text": text, "files": files, "failed": failed] as [String: Any]]
     }
 }

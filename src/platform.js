@@ -278,26 +278,32 @@ export const uiReady = () => QmUpdate?.ready().catch(() => {})
 export const nativeLevel = () => (QmUpdate ? QmUpdate.info().then((i) => i?.native || 0).catch(() => 0) : Promise.resolve(0))
 export const installApk = () => QmUpdate?.installApk({ url: APK_URL })
 
-// 다른 앱에서 '공유 → 큐엠톡' (android/.../QmSharePlugin.java). fn({ text, files: File[] })
+// 다른 앱에서 '공유 → 큐엠톡'. fn({ text, files: File[], failed })
+// 안드로이드: QmSharePlugin.java. 아이폰: ios/App/ShareExtension 이 받아 두고 qmtalk://share 로 앱을 열면 CapacitorView.swift 의 QmShareIn 으로 가져온다
 const QmShare = QmShareP
+const QmShareIn = isIOSApp ? registerPlugin('QmShareIn') : QmShareP
 export function onShare(fn) {
-  if (!QmShare) return () => {}
+  if (!QmShareIn) return () => {}
   const take = async () => {
-    const r = await QmShare.take().catch(() => null)
+    const r = await QmShareIn.take().catch(() => null)
     const s = r?.share
     if (!s) return
     const files = []
+    let failed = s.failed || 0
     for (const f of s.files || []) {
       try {
         const blob = await (await fetch(Capacitor.convertFileSrc(f.path))).blob()
         files.push(new File([blob], f.name, { type: f.type || blob.type || 'application/octet-stream' }))
-      } catch {}
+      } catch { failed++ }
     }
-    if (files.length || s.text) fn({ text: s.text || '', files })
+    if (files.length || s.text) fn({ text: s.text || '', files, failed })
   }
   take()
-  const h = QmShare.addListener('shared', take)
-  return () => h.then((x) => x.remove())
+  const hs = isIOSApp
+    ? [CapApp.addListener('appUrlOpen', (e) => { if (/^qmtalk:\/\/share/.test(e.url || '')) take() }),
+        CapApp.addListener('appStateChange', (s) => { if (s.isActive) take() })]
+    : [QmShareIn.addListener('shared', take)]
+  return () => hs.forEach((h) => h.then((x) => x.remove()))
 }
 
 // 큐엠톡 → 카톡으로 내보내기. files: [{ url, name, type }]

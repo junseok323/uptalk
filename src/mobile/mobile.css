@@ -347,6 +347,7 @@
 .mshare .shf .fi small{display:block;color:var(--mute)}
 .mshare textarea,.mshare .shq{margin:0 16px 8px;padding:9px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:15px;resize:none}
 .mshare .sha{display:flex;align-items:center;gap:6px;padding:0 16px 8px}
+.mshare .shios{margin:0;padding:0 20px 8px;font-size:13px;line-height:1.45;color:var(--mute)}
 .mshare .sha span{flex:none;margin:0 4px;font-size:13px;color:var(--mute)}
 .mshare .sha button{flex:1;width:auto;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:14px;font-size:14px;text-align:center}
 .mshare .sha button.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}

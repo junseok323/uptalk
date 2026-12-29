@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../supabase.js'
 import { uploadFile, sizeText } from '../files.js'
 import { shrinkImage } from './media.js'
-import { CapApp, isAndroid, notify } from '../platform.js'
+import { CapApp, isAndroid, isIOSApp, notify } from '../platform.js'
 
 // 여러 장을 3개씩 동시에 줄이고 올린 뒤, 고른 순서대로 메시지를 넣는다. 실패하면 알림
 async function sendInBackground({ files, text, room, me, label }) {
@@ -69,6 +69,8 @@ export function ShareSheet({ share, me, rooms, roomName, isManager, onClose, onD
             <button className={stay ? 'on' : ''} aria-pressed={stay} onClick={() => setStay(true)}>보던 앱으로</button>
           </div>
         )}
+        {isIOSApp && <p className="shios">보내면 그 방이 열려요. 보던 앱으로 돌아가려면 방에 올라간 걸 본 뒤, 화면 왼쪽 위의 ◀를 누르거나 맨 아래를 오른쪽으로 미세요.</p>}
+        {share.failed > 0 && <p className="shios">{share.failed}개는 가져오지 못했어요.</p>}
         <input className="shq" placeholder="방 이름 찾기" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="shr">
           {list.map((r) => (
