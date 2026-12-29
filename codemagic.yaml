@@ -10,19 +10,7 @@ workflows:
         - asc
       node: 24
       xcode: latest
-    triggering:
-      events:
-        - push
-      branch_patterns:
-        - pattern: main
-          include: true
-      cancel_previous_builds: false
-    when:
-      changeset:
-        includes:
-          - package.json
-          - ios/
-          - capacitor.config.json
+    # 아이폰은 여러 버전을 모아서 올린다: 자동으로는 안 돌고 손으로 시작한다
     scripts:
       - name: 빌드해서 TestFlight 로 올리고 직원 그룹에 넣기
         script: IOS_BUILD_NUMBER=$((5000 + BUILD_NUMBER)) ./scripts/ios-upload.sh
