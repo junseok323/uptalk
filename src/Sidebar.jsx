@@ -18,7 +18,7 @@ import { useRoomPrefs, toggleRoomPref } from './roomprefs.js'
 import { dutyOn } from './duty.js'
 import { useAbsent } from './attendance.js'
 
-export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, isAdmin, onAdmin, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev, duties, onDuty, onEditTask, onOrder, lastFrom = {}, myOrders = 0, bizReady = false, tl, onLog, cats, onLeave }) {
+export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, isAdmin, pwReqs, onAdmin, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev, duties, onDuty, onEditTask, onOrder, lastFrom = {}, myOrders = 0, bizReady = false, tl, onLog, cats, onLeave }) {
   const T = today()
   // 남은 시간 표시가 계속 줄어들도록 30초마다 다시 그린다
   const [now, setNow] = useState(Date.now())
@@ -328,7 +328,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
       <div className="me">
         <button className="mebtn" onClick={onProfile} title="내 프로필, 사진 바꾸기"><Avatar p={myProfile} online /></button>
         <div className="who">{myProfile?.name ?? ''}{isAdmin && <AdminTag />}<small>{deptOf(myProfile)?.name ?? ''}</small></div>
-        {isAdmin && <button className="link" onClick={onAdmin} title="가입자 목록 보고 관리하기">가입자 관리</button>}
+        {isAdmin && <button className="link" onClick={onAdmin} title="가입자 목록 보고 관리하기">가입자 관리{pwReqs > 0 && ` (${pwReqs})`}</button>}
         <button className="link" onClick={() => unregisterPush(supabase).finally(() => supabase.auth.signOut())}>로그아웃</button>
       </div>
     </aside>

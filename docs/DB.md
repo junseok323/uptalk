@@ -10,6 +10,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 | 6 | `supabase/migrations/006_gcal.sql` | 구글 캘린더 연결 (iCal 비공개 주소를 DB 가 받아 옴, http 확장) |
 | 9 | `supabase/migrations/009_duty.sql` | 당번 (커피·재활용 등 순번 명단과 알림 시각) |
 | 23 | `supabase/migrations/023_points.sql` | 활용 포인트 (고마워요, 당번 완료, 월별 순위, 포상 설정). 앱에서는 안 씀 |
+| 25 | `supabase/migrations/025_password_requests.sql` | 비밀번호 찾기 요청 (로그인 화면 → 관리자) |
 | 7 | `supabase/migrations/007_admin.sql` | 관리자(`admins`), 가입자 관리 함수 `admin_*` |
 
 ## 로그인
@@ -62,6 +63,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 - `is_manager()` 는 관리자도 참: 관리자는 경영지원부 권한을 같이 가진다. 앱의 `isManager` 도 같다.
 - 관리자 전용 함수: `admin_users()` 목록(가입일·마지막 로그인·정지), `admin_set_profile(uid, new_name, new_color)` 표시 이름·부서, `admin_reset_password(uid, new_password)`, `admin_set_banned(uid, ban)` 사용 정지(`auth.users.banned_until`), `admin_delete_user(uid)` 계정 삭제(메시지도 지워짐).
 - 화면: `src/AdminDialog.jsx` (PC 왼쪽 아래 '가입자 관리', 휴대폰 더보기 > 가입자 관리).
+- 비밀번호 찾기(025): 로그인 화면이 `request_password_reset(p_name)` 을 로그인 없이 부른다. 가입된 이름인지 알려 주지 않고, 한 사람에 열린 요청 하나·회사 전체 1시간 20개까지. `password_requests` 는 관리자만 읽는다. `admin_reset_password` 가 요청을 처리됨으로 바꾸고, `admin_dismiss_password_request(rid)` 는 지우기만 한다.
 - 전화번호(008, `profiles.phone`)가 있으면 가입자 관리에서 `admin_set_phone(uid, new_phone)` 으로 바꾼다. 008 이 없으면 번호 칸을 숨긴다.
 
 ## 당번 (009)
