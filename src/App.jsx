@@ -4,12 +4,13 @@ import { desktop, today, SOLO } from './util.js'
 import { fillTime } from './attendance.js'
 import { deptOf, DEPTS, isPerson } from './config.js'
 import Login from './Login.jsx'
+import TempPassword, { isTempPassword, freshLogin } from './NewPassword.jsx'
 import Sidebar from './Sidebar.jsx'
 import Chat from './Chat.jsx'
 import Calendar from './Calendar.jsx'
 import RoomPanel from './RoomPanel.jsx'
 import MiniCal from './MiniCal.jsx'
-import { teamOf, TaskDialog, OrderDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog } from './Dialogs.jsx'
+import { teamOf, TaskDialog, OrderDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog, ReworkDialog } from './Dialogs.jsx'
 import UpdateBar from './UpdateBar.jsx'
 import Mobile, { useMobile } from './mobile/Mobile.jsx'
 import { notify, onScreen, isAndroid, isIOS, clearRoomNotify, clearReadNotify, clearKeyNotify, clearViewNotify, onNotifyAction, registerPush } from './platform.js'
@@ -31,9 +32,9 @@ import { TaskLogDialog } from './TaskLog.jsx'
 import { useOrderAlarms } from './orderalarm.js'
 import { useLang, startUiTranslation, stopUiTranslation } from './translate.js'
 import { WeeklyDialog, useWeeklyPrompt } from './Weekly.jsx'
-import { PointsDialog, useKudosNotify } from './Points.jsx'
 import NoticeBoard, { ACK, pendingNotices, rememberAck, ackedHere, parseNotice, noticeTime, NoticePopup, repeatText } from './Notice.jsx'
-import { useTaskAlarms, AlarmBar, AcceptBar, TaskAsk, FailAck, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar } from './Alerts.jsx'
+import { useTaskAlarms, AlarmBar, AcceptBar, TaskAsk, FailAck, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar, PwReqBar } from './Alerts.jsx'
+import { usePwRequests } from './pwreq.js'
 import { parseTask, dueLabel, withState, rebuildTitle, END_HOUR, failPoints } from './taskmeta.js'
 import { isMuted, toggleRoomPref, useRoomPrefs } from './roomprefs.js'
 import { flushSched } from './sched.js'
@@ -43,12 +44,14 @@ import DutyDialog from './DutyDialog.jsx'
 import { useBiz } from './biz.js'
 import { usePhotoReceiver } from './photos.js'
 import { useMeasWorker } from './meas.js'
-import { MeasButton } from './Meas.jsx'
+import { MeasButton, GearTestButton } from './Meas.jsx'
 import { VendorDialog, OrderForm, OrderBook } from './Biz.jsx'
 import TaskBook from './TaskBook.jsx'
 
 export default function App() {
   const [session, setSession] = useState(undefined)
+  const [temp, setTemp] = useState({}) // { uid, on }. 관리자가 정해 준 임시 비밀번호로 로그인했으면 새 비밀번호부터 정한다
+  const uid = session?.user?.id
 
   useEffect(() => {
     if (!configured) return
@@ -56,12 +59,21 @@ export default function App() {
     const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
     return () => data.subscription.unsubscribe()
   }, [])
+  useEffect(() => {
+    setTemp({})
+    if (!uid || SOLO) return
+    let dead = false
+    isTempPassword().then((t) => { if (!dead) setTemp({ uid, on: t }) })
+    return () => { dead = true }
+  }, [uid])
 
   if (!configured) {
     return <div className="center"><div className="card"><h1>설정이 필요해요</h1><p>.env 파일에 Supabase 값을 넣고 다시 빌드해 주세요.</p></div></div>
   }
   if (session === undefined) return <div className="center muted">불러오는 중…</div>
   if (!session) return <Login />
+  if (freshLogin() && temp.uid !== uid) return <div className="center muted">불러오는 중…</div> // 방금 로그인: 임시 비밀번호인지 보고 연다
+  if (temp.on) return <TempPassword onDone={() => setTemp({ uid, on: false })} />
   return <Workspace me={session.user} />
 }
 
@@ -107,6 +119,7 @@ function Workspace({ me }) {
   const [lastFrom, setLastFrom] = useState({}) // roomId -> 마지막으로 보낸 사람 (안 읽은 대화 동그라미에 쓴다)
   const [calSel, setCalSel] = useState(null)
   const [dialog, setDialog] = useState(null)
+  const reworkSeen = useRef(null) // useTaskLogs 의 reworkSeen (아래에서 만들어진다)
   const [panel, setPanel] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [error, setError] = useState('')
@@ -134,6 +147,7 @@ function Workspace({ me }) {
     && Date.now() - Number((() => { try { return localStorage.getItem('qm-phone-later') } catch { return 0 } })() || 0) > 3 * 86400000
   const isAdmin = admins.has(me.id)
   const isManager = deptOf(myProfile)?.name === '경영지원부' || isAdmin
+  const [pwReqs, loadPwReqs] = usePwRequests(isAdmin, profiles) // 비밀번호 찾기 요청 (관리자만)
 
   // 1:1 방 이름은 상대방 이름
   const roomName = useCallback((r) => {
@@ -368,7 +382,11 @@ function Workspace({ me }) {
             notify({ title: `${name(p.new.created_by)}님이 업무를 다시 지시했어요`, body: b.title, initial: '!', view: 'tasks', key: `ask:${p.new.id}` })
           }
           if (p.new.assignee === me.id && p.new.created_by !== me.id && !a.rework && b.rework) {
-            notify({ title: `${name(p.new.created_by)}님이 보완을 요청했어요`, body: b.title, initial: '!', color: '#d93025', ink: '#fff', view: 'tasks', key: `task:${p.new.id}` })
+            // 이유가 담긴 알림은 tasklog.js 가 띄운다. 이유 없이 온 요청(예전 버전에서 보냄)만 여기서 알린다
+            setTimeout(() => {
+              if (Date.now() - (reworkSeen.current?.current[p.new.id] || 0) < 60e3) return
+              notify({ title: `${name(p.new.created_by)}님이 보완을 요청했어요`, body: b.title, initial: '!', color: '#d93025', ink: '#fff', view: 'tasks', key: `task:${p.new.id}` })
+            }, 2000)
           }
         }
       })
@@ -687,10 +705,16 @@ function Workspace({ me }) {
     if (kind === 'done') return setDialog({ type: 'confirm', title: '업무 완료', text: `"${name}" 업무를 완료로 표시할까요? 지시한 사람에게 알려요.`, ok: '완료', run: () => saveTask(t, { c: new Date(), f: false, ...(parseTask(t).acceptedAt ? {} : { a: new Date() }) }, true) })
     if (kind === 'undo') return saveTask(t, { c: null, k: false }, false)
     if (kind === 'check') return saveTask(t, { k: true })
-    if (kind === 'rework') return setDialog({ type: 'confirm', title: '보완 요청', text: `"${name}" 업무를 다시 담당자에게 돌려보낼까요?`, ok: '보완 요청', run: () => saveTask(t, { c: null, k: false, f: true }, false) })
+    if (kind === 'rework') return setDialog({ type: 'rework', task: t })
     if (kind === 'fail') return setDialog({ type: 'confirm', title: '업무 실패', text: `"${name}" 업무를 지금 실패로 처리할까요? ${profiles[t.assignee]?.name ?? '담당자'}님에게 1:1 메시지로 알려요.`, ok: '실패 처리', run: () => failTask(t, true) })
     if (kind === 'unfail' && !isAdmin) return setError('실패 취소는 관리자만 할 수 있어요.')
     if (kind === 'unfail') return setDialog({ type: 'confirm', title: '실패 취소', text: `"${name}" 업무의 실패를 취소할까요? 다시 자동으로 실패되지 않아요.`, ok: '실패 취소', run: () => failTask(t, false) })
+  }
+  // 보완 요청: 이유를 먼저 기록(task_logs)에 남기고 업무를 담당자에게 돌려보낸다. 이유를 못 남기면 돌려보내지 않는다
+  const sendRework = async (t, note) => {
+    if (!(await tl.addLog(t.id, { kind: 'rework', note }))) return false
+    await saveTask(t, { c: null, k: false, f: true }, false)
+    return true
   }
   // 실패 처리·취소: 서버 함수(017)가 상태를 바꾸고 담당자에게 1:1 메시지를 보낸다. 서버 설정 전이면 내가 지시한 업무만 표시만 바꾼다
   const failTask = async (t, on) => {
@@ -825,10 +849,10 @@ function Workspace({ me }) {
   const [weeklyDue, setWeeklyDue] = useWeeklyPrompt(me.id) // 월요일 아침 주간 리포트
   useEffect(() => { if (weeklyDue && !dialog) { setWeeklyDue(false); setDialog({ type: 'weekly' }) } }, [weeklyDue, dialog]) // eslint-disable-line react-hooks/exhaustive-deps
   const tl = useTaskLogs(me, tasks, profiles, fail) // 업무 진행 기록(태그·메모 이력)
+  reworkSeen.current = tl.reworkSeen
   usePhotoReceiver(me, notify) // '사진 받는 PC'로 켠 PC: 현장 사진을 Synology Drive 폴더로
   // '계측 점검 PC'로 켠 PC: [계측 데이터 보기] 요청을 맡아 점검하고 전체채팅방에 올린다
   useMeasWorker(me, (body) => allRoom && sendTo(allRoom.id, { body }), notify)
-  useKudosNotify(me, profiles) // 동료가 고마워요를 보내면 알림
   useDutyAlarms(duties, me.id) // 당번인 날 9시·13시·17시 "치워 주세요" 알림
   // 구글 캘린더에서 가져온 일정 (읽기 전용)을 캘린더 화면에만 겹쳐 보인다
   const gcal = useGcal(me)
@@ -866,7 +890,6 @@ function Workspace({ me }) {
       {dialog?.type === 'order2' && <OrderForm me={me} profiles={profiles} biz={biz} order={dialog.order} onClose={close} />}
       {dialog?.type === 'tasklog' && <TaskLogDialog me={me} task={tasks.find((x) => x.id === dialog.task.id) || dialog.task} profiles={profiles} tl={tl} onClose={close} onFlow={taskFlow} />}
       {dialog?.type === 'weekly' && <WeeklyDialog me={me} isManager={isManager} isAdmin={isAdmin} tasks={tasks} profiles={profiles} onFail={failTask} onClose={close} />}
-      {dialog?.type === 'points' && <PointsDialog me={me} profiles={profiles} duties={duties} onClose={close} />}
       {dialog?.type === 'cats' && <CategoryManager me={me} isManager={isManager} cats={cats} onSave={saveCat} onDelete={delCat} onClose={() => setDialog(dialog.back || null)} />}
       {dialog?.type === 'cat' && <CategoryDialog cat={dialog.cat} onClose={() => setDialog(dialog.back || null)}
         onSave={(c) => saveCat(dialog.cat?.id, c)}
@@ -879,8 +902,9 @@ function Workspace({ me }) {
       {dialog?.type === 'edit' && room && <EditRoomDialog room={room} onClose={close} onSave={editRoom} />}
       {askPhone && !dialog && <PhoneAsk me={me} onClose={() => setPhoneAsked(true)} onSaved={loadProfiles} />}
       {dialog?.type === 'profile' && <ProfileDialog me={me} profile={myProfile} isAdmin={isAdmin} onClose={close} onSaved={loadProfiles} />}
-      {dialog?.type === 'admin' && isAdmin && <AdminDialog me={me} onClose={close} onChanged={() => { loadProfiles(); loadAdmins() }} />}
+      {dialog?.type === 'admin' && isAdmin && <AdminDialog me={me} requests={pwReqs} onClose={close} onChanged={() => { loadProfiles(); loadAdmins(); loadPwReqs() }} />}
       {dialog?.type === 'call' && <CallDialog to={dialog.to} group={dialog.group} profiles={profiles} onClose={close} onCall={calls.call} />}
+      {dialog?.type === 'rework' && <ReworkDialog task={dialog.task} who={profiles[dialog.task.assignee]?.name ?? '담당자'} onClose={close} onSend={(note) => sendRework(dialog.task, note)} />}
       {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
       {dialog?.type === 'gcal' && <GcalDialog me={me} gcal={gcal} onClose={close} />}
       {dialog?.type === 'duty' && <DutyDialog me={me} profiles={profiles} duties={duties} canEdit={isManager || isAdmin} onChanged={loadDuties} onClose={close} />}
@@ -894,7 +918,7 @@ function Workspace({ me }) {
           me={me} profiles={profiles} rooms={rooms} members={members} msgs={msgs} events={events} tasks={tasks}
           roomId={roomId} setRoomId={setRoomId} view={view} setView={setView} setReading={setReading} unread={unread} roomName={roomName}
           calSel={calSel} setCalSel={setCalSel} dialog={dialog} setDialog={setDialog} error={error} setError={setError}
-          isManager={isManager} isAdmin={isAdmin} canPost={canPost} canManage={canManage} memberCount={memberCount} roomMembers={roomMembers}
+          isManager={isManager} isAdmin={isAdmin} pwReqs={pwReqs.length} canPost={canPost} canManage={canManage} memberCount={memberCount} roomMembers={roomMembers}
           panel={panel} setPanel={setPanel} panelProps={panelProps} online={online} onlineDev={onlineDev} cats={cats}
           calEvents={calEvents} feeds={gcal.feeds} duties={duties} biz={biz} tl={tl}
           reactions={reactions}
@@ -912,6 +936,7 @@ function Workspace({ me }) {
         <div className="mob-alerts">
           <AlarmBar me={me} alarms={alarms} onDismiss={dismissAlarm} onDone={(t) => !t.done && taskAction('done', t)} />
           <AcceptBar tasks={tasks.filter((t) => t.assignee === me.id && parseTask(t).status === 'wait')} profiles={profiles} onAccept={(t) => taskAction('accept', t)} />
+          <PwReqBar requests={dialog?.type === 'admin' ? [] : pwReqs} profiles={profiles} onOpen={() => setDialog({ type: 'admin' })} />
           <NudgeBar nudges={calls.nudges} onOpen={openRoom} onClose={calls.dropNudge} />
           <CallStatus out={calls.outgoing} profiles={profiles} onClose={calls.clearOutgoing} />
         </div>
@@ -958,6 +983,7 @@ function Workspace({ me }) {
       {dialog?.type === 'vendors' && <VendorDialog me={me} isManager={isManager} biz={biz} onClose={() => setDialog(dialog.back || null)} />}
       {dialog?.type === 'order2' && <OrderForm me={me} profiles={profiles} biz={biz} order={dialog.order} onClose={close} />}
       {dialog?.type === 'tasklog' && <TaskLogDialog me={me} task={tasks.find((x) => x.id === dialog.task.id) || dialog.task} profiles={profiles} tl={tl} onClose={close} onFlow={taskFlow} />}
+        {dialog?.type === 'rework' && <ReworkDialog task={dialog.task} who={profiles[dialog.task.assignee]?.name ?? '담당자'} onClose={close} onSend={(note) => sendRework(dialog.task, note)} />}
         {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
       </div>
     )
@@ -969,6 +995,7 @@ function Workspace({ me }) {
     <WhatsNew />
     <TipTicker which="pc" tips={PC_TIPS} notices={recentNotices(rooms, msgs, openRoom)} />
     <AlarmBar me={me} alarms={alarms} onDismiss={dismissAlarm} onDone={(t) => !t.done && taskAction('done', t)} />
+    <PwReqBar requests={dialog?.type === 'admin' ? [] : pwReqs} profiles={profiles} onOpen={() => setDialog({ type: 'admin' })} />
     <NudgeBar nudges={calls.nudges} onOpen={openRoom} onClose={calls.dropNudge} />
     <AcceptBar tasks={tasks.filter((t) => t.assignee === me.id && parseTask(t).status === 'wait')} profiles={profiles} onAccept={(t) => taskAction('accept', t)} />
     <CallStatus out={calls.outgoing} profiles={profiles} onClose={calls.clearOutgoing} />
@@ -978,7 +1005,7 @@ function Workspace({ me }) {
       <Sidebar
         me={me} profiles={profiles} rooms={rooms} members={members} tasks={tasks} events={events}
         view={view} roomId={roomId} unread={unread} go={go} roomName={roomName} isManager={isManager} isAdmin={isAdmin}
-        onAdmin={() => setDialog({ type: 'admin' })}
+        pwReqs={pwReqs.length} onAdmin={() => setDialog({ type: 'admin' })}
         onNewRoom={(type) => setDialog({ type: 'room', roomType: type })}
         onNewDm={() => setDialog({ type: 'dm' })}
         onAddTask={() => setDialog({ type: 'task' })}
@@ -1046,9 +1073,10 @@ function Workspace({ me }) {
               </button>
               <div><h1>내 업무 관리</h1><p>진행 중인 업무와 달별 완료 기록</p></div>
               <MeasButton me={me} />
+              <GearTestButton />
               <button className="btn sp" style={{ marginLeft: 0 }} onClick={() => setDialog({ type: 'task' })}>업무 추가</button>
             </header>
-            <div className="pagebody"><TaskBook onPoints={() => setDialog({ type: 'points' })} onWeekly={() => setDialog({ type: 'weekly' })} isAdmin={isAdmin} me={me} tasks={tasks} profiles={profiles} onTask={taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={delTask} tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })} /></div>
+            <div className="pagebody"><TaskBook onWeekly={() => setDialog({ type: 'weekly' })} isAdmin={isAdmin} me={me} tasks={tasks} profiles={profiles} onTask={taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={delTask} tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })} /></div>
           </>
         )}
         {view === 'orders' && (

@@ -4,6 +4,8 @@ import { supabase } from './supabase.js'
 import { Modal } from './Dialogs.jsx'
 import Avatar from './Avatar.jsx'
 import { DEPTS, deptOf } from './config.js'
+import { tempPassword } from './pwreq.js'
+import { hm, ds, today } from './util.js'
 
 // 관리자 표시 (이름 옆)
 export const AdminTag = () => <span className="admtag">관리자</span>
@@ -29,7 +31,8 @@ const MSG = (e) => {
 }
 
 // 가입자 목록과 관리 (PC·휴대폰 같은 화면)
-export default function AdminDialog({ me, onClose, onChanged }) {
+// requests: 처리 안 된 비밀번호 찾기 요청 (pwreq.js)
+export default function AdminDialog({ me, requests = [], onClose, onChanged }) {
   const [list, setList] = useState(null)
   const [err, setErr] = useState('')
   const [note, setNote] = useState('')
@@ -40,6 +43,8 @@ export default function AdminDialog({ me, onClose, onChanged }) {
   const [pw, setPw] = useState(null) // 비밀번호 초기화 입력 중이면 문자열
   const [sure, setSure] = useState('') // 'ban' | 'del' 한 번 더 누르기
   const [busy, setBusy] = useState(false)
+  const [reqPw, setReqPw] = useState(null) // 요청 줄에서 초기화 중: { id, pw }
+  const [reqNote, setReqNote] = useState('')
 
   const load = useCallback(async () => {
     const [{ data, error }, ph] = await Promise.all([
@@ -72,9 +77,51 @@ export default function AdminDialog({ me, onClose, onChanged }) {
     if (error) return setNote(MSG(error))
     setNote(done); await load(); onChanged?.()
   }
+  const runReq = async (fn, args, done) => {
+    setBusy(true); setReqNote('')
+    const { error } = await supabase.rpc(fn, args)
+    setBusy(false)
+    if (error) return setReqNote(MSG(error))
+    setReqPw(null); setReqNote(done); onChanged?.()
+  }
+  const noEnter = (e) => { if (e.key === 'Enter') e.preventDefault() }
 
   return (
     <Modal title="가입자 관리" ok="닫기" hideCancel wide onClose={onClose} onSubmit={() => true}>
+      {(requests.length > 0 || reqNote) && (
+        <section className="pwreqs" aria-label="비밀번호 찾기 요청">
+          {requests.length > 0 && <>
+            <b>비밀번호 찾기 요청 {requests.length}건</b>
+            <small className="muted">등록된 번호로 전화하거나 직접 만나서 본인인지 확인한 뒤 바꿔 주세요.</small>
+          </>}
+          {requests.map((r) => {
+            const u = (list || []).find((x) => x.id === r.user_id)
+            const name = u?.name ?? '…'
+            const on = reqPw?.id === r.id
+            const at = new Date(r.created_at)
+            return (
+              <div key={r.id} className="pwreq">
+                <span className="adm-who">
+                  <b>{name}</b>
+                  <small>{deptOf(u)?.name || '부서 없음'} · {u?.phone ? <a href={`tel:${u.phone}`}>{u.phone}</a> : '등록된 번호 없음'} · {ds(at) === today() ? '오늘' : day(at)} {hm(at)}</small>
+                </span>
+                {on
+                  ? <span className="adm-pw">
+                      <input className="f" aria-label={`${name}님 새 비밀번호`} placeholder="새 비밀번호 (6자 이상)" value={reqPw.pw} onChange={(e) => setReqPw({ id: r.id, pw: e.target.value })} onKeyDown={noEnter} />
+                      <button type="button" className="btn" disabled={busy || reqPw.pw.length < 6}
+                        onClick={() => runReq('admin_reset_password', { uid: r.user_id, new_password: reqPw.pw }, `${name}님 비밀번호를 "${reqPw.pw}" 로 바꿨어요. 본인에게 알려 주세요. 로그인하면 새 비밀번호를 직접 정하게 돼요.`)}>바꾸기</button>
+                      <button type="button" className="btn ghost" onClick={() => setReqPw(null)}>취소</button>
+                    </span>
+                  : <span className="adm-pw">
+                      <button type="button" className="btn" disabled={busy || !u} onClick={() => { setReqNote(''); setReqPw({ id: r.id, pw: tempPassword() }) }}>비밀번호 초기화</button>
+                      <button type="button" className="btn ghost" disabled={busy} onClick={() => runReq('admin_dismiss_password_request', { rid: r.id }, `${name}님 요청을 지웠어요. 비밀번호는 그대로예요.`)}>요청 지우기</button>
+                    </span>}
+              </div>
+            )
+          })}
+          {reqNote && <p className="reqnote" role="status">{reqNote}</p>}
+        </section>
+      )}
       <TrKey />
       {err ? <p className="note">{err}</p> : <>
         <input className="f" type="search" placeholder="이름이나 부서로 찾기" value={q} onChange={(e) => setQ(e.target.value)}
@@ -130,7 +177,7 @@ export default function AdminDialog({ me, onClose, onChanged }) {
                               <input className="f" autoFocus placeholder="새 비밀번호 (6자 이상)" value={pw} onChange={(e) => setPw(e.target.value)}
                                 onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} />
                               <button type="button" className="btn" disabled={busy || pw.length < 6}
-                                onClick={() => { const p = pw; setPw(null); run('admin_reset_password', { uid: u.id, new_password: p }, `${u.name}님 비밀번호를 "${p}" 로 바꿨어요. 본인에게 알려 주세요.`) }}>바꾸기</button>
+                                onClick={() => { const p = pw; setPw(null); run('admin_reset_password', { uid: u.id, new_password: p }, `${u.name}님 비밀번호를 "${p}" 로 바꿨어요. 본인에게 알려 주세요. 로그인하면 새 비밀번호를 직접 정하게 돼요.`) }}>바꾸기</button>
                               <button type="button" className="btn ghost" onClick={() => setPw(null)}>취소</button>
                             </span>}
                         {!self && <button type="button" className="btn ghost" disabled={busy}

@@ -6,6 +6,7 @@ import { LocalNotifications } from '@capacitor/local-notifications'
 import { Modal } from './Dialogs.jsx'
 import { supabase } from './supabase.js'
 import { parseTask } from './taskmeta.js'
+import { workMs } from './holidays.js'
 import { isAndroid, CHAT_CHANNEL, NOTIFY_SOUND } from './platform.js'
 import { SOLO, ds, addDays, fmt } from './util.js'
 import { deptOf, isPerson } from './config.js'
@@ -33,7 +34,7 @@ export function weeklyStats(tasks, uids, { start, end }, now = Date.now()) {
 }
 
 // 지시받고 안 한 업무: 다른 사람이 지시했고, 완료·취소·거절 안 됐고, 기한이 지났거나 (기한 없이) 7일 넘게 수락도 안 한 것.
-// 서버 017 undone_tasks() 와 같은 기준
+// 서버 undone_tasks() (017, 024) 와 같은 기준. 기한이 지난 날수는 쉬는 날을 빼고 센다
 export function undoneTasks(tasks, now = Date.now()) {
   const out = []
   for (const t of tasks || []) {
@@ -43,7 +44,7 @@ export function undoneTasks(tasks, now = Date.now()) {
     const over = !!p.dueAt && p.dueAt.getTime() < now
     const age = Math.floor((now - new Date(t.created_at).getTime()) / 86400e3)
     if (!over && !(!p.dueAt && !p.acceptedAt && age >= 7)) continue
-    out.push({ t, p, over, days: over ? Math.floor((now - p.dueAt.getTime()) / 86400e3) : age })
+    out.push({ t, p, over, days: over ? Math.floor(workMs(p.dueAt, now) / 86400e3) : age })
   }
   return out.sort((a, b) => b.p.failed - a.p.failed || b.over - a.over || b.days - a.days)
 }

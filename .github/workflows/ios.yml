@@ -9,6 +9,7 @@ name: 아이폰 앱 만들기
 #   ASC_KEY_ID             App Store Connect API 키 ID
 #   ASC_ISSUER_ID          App Store Connect API Issuer ID
 #   ASC_KEY_P8             내려받은 AuthKey_XXXX.p8 파일 내용 전체
+# 공유 확장(ShareExtension)은 애플 개발자 사이트에 한 번 등록해 둬야 서명된다: 앱 그룹 group.com.qm.uptalk 을 com.qm.uptalk 과 com.qm.uptalk.share 두 App ID 에 연결
 # 넣기 전에는 main 에서도 업로드를 건너뛰고 시뮬레이터 빌드만 한다.
 on:
   push:
@@ -103,6 +104,7 @@ jobs:
             MARKETING_VERSION="$V" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
             archive | tail -n 40
           test "${PIPESTATUS[0]}" -eq 0
+          ./scripts/ios-entitlements.sh "$RUNNER_TEMP/App.xcarchive"
           /usr/libexec/PlistBuddy -c "Add :teamID string $TEAM" ios/ci/ExportOptions.plist
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \
             -exportOptionsPlist ios/ci/ExportOptions.plist -exportPath "$RUNNER_TEMP/export" \

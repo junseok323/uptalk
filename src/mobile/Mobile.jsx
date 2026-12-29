@@ -1,6 +1,6 @@
 // 휴대폰 화면 (안드로이드 앱, 폰 브라우저). 데이터와 쓰기 함수는 App.jsx 의 Workspace 에서 받는다.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { closeHwp, isHwp, openHwp } from '../hwp.js'
+import { closeViewer, canView, openViewer } from '../viewer.js'
 import { supabase } from '../supabase.js'
 import { SendState, MsgTr } from '../Chat.jsx'
 import Avatar from '../Avatar.jsx'
@@ -36,7 +36,7 @@ import { OrderBook } from '../Biz.jsx'
 import InstallShare from '../InstallShare.jsx'
 import TaskBook, { openOf } from '../TaskBook.jsx'
 import SitePhotos from './sitephotos.jsx'
-import { MeasButton } from '../Meas.jsx'
+import { MeasButton, GearTestButton } from '../Meas.jsx'
 import TipTicker, { MOBILE_TIPS, showTips, recentNotices } from '../Tips.jsx'
 import { HIDE } from '../Chat.jsx'
 import { QuickBar, NavSheet, NAV_APPS, navAppName, TripLog } from './nav.jsx'
@@ -206,7 +206,7 @@ export default function Mobile(p) {
     const m = url.match(/^qmtalk:\/\/(cal|add|tasks|room|photo)\/?([\w-]*)/)
     if (!m) return
     setPanel(false); setInRoom(false)
-    if (m[1] === 'photo') { closeHwp(); setDialog(null); setPhotoReq({ kind: m[2] }); return setTab('tasks') }
+    if (m[1] === 'photo') { closeViewer(true); setDialog(null); setPhotoReq({ kind: m[2] }); return setTab('tasks') }
     if (m[1] === 'tasks') return setTab('tasks')
     if (m[1] === 'room') { if (m[2]) { setRoomId(isNaN(m[2]) ? m[2] : Number(m[2])); setTab('chat'); setInRoom(true) } else setTab('chat'); return }
     setTab('cal')
@@ -226,16 +226,24 @@ export default function Mobile(p) {
 
   // 다른 앱에서 공유받은 사진·파일·글: 보낼 방 고르기
   const [shared, setShared] = useState(null)
-  useEffect(() => onShare(setShared), [])
+  useEffect(() => onShare((s) => setShared({ ...s, key: Date.now() })), [])
+  const sharedTo = (rid, stay) => {
+    // 큐엠톡 열기: 보낸 방이 바로 보이게, 그 위를 덮고 있던 파일 보기·사진·창을 닫는다
+    if (!stay) {
+      closeViewer(true); setDialog(null)
+      document.querySelectorAll('.mob .sheet-bg, .mob .mviewer, .mob .mpaste').forEach((x) => { if (!x.closest('.shdlg')) x.click() })
+    }
+    setShared(null); setTab('chat'); openRoom(rid)
+  }
 
   // 안드로이드 뒤로 가기 버튼
   const back = useRef(null)
   back.current = () => {
-    if (closeHwp()) return // 한글 파일 보기가 맨 위
+    if (shared) return setShared(null) // 공유 창이 맨 위
+    if (closeViewer()) return // 그다음은 파일 보기 창
     // 아래에서 올라온 창·사진 보기 등이 떠 있으면 그것만 닫는다 (맨 위 것부터)
     const over = [...document.querySelectorAll('.mob .sheet-bg, .mob .mviewer, .mob .mpaste')]
     if (over.length) return over[over.length - 1].click()
-    if (shared) return setShared(null)
     if (dialog) return setDialog(null)
     if (panel) return setPanel(false)
     if (inRoom) return setInRoom(false)
@@ -308,8 +316,8 @@ export default function Mobile(p) {
       )}
       {error && <div className="err" role="alert">{error}<button onClick={() => setError('')} aria-label="닫기">×</button></div>}
       {screen}
-      {shared && <ShareSheet share={shared} me={me} rooms={rooms} roomName={p.roomName} isManager={p.isManager} members={p.members} profiles={p.profiles}
-        onClose={() => setShared(null)} onDone={(rid) => { setShared(null); setTab('chat'); openRoom(rid) }} />}
+      {shared && <ShareSheet key={shared.key} share={shared} me={me} rooms={rooms} roomName={p.roomName} isManager={p.isManager} members={p.members} profiles={p.profiles}
+        onClose={() => setShared(null)} onDone={sharedTo} />}
       {!(tab === 'chat' && inRoom && !wide) && (() => {
         // 안 읽은 대화: 보낸 사람 얼굴에 안 읽은 수. 누르면 그 방으로 (PC 와 같은 모양)
         const un = rooms.filter((r) => unread[r.id] > 0).sort((a, b) => (last[b.id]?.created_at || '').localeCompare(last[a.id]?.created_at || '')).slice(0, 10)
@@ -771,7 +779,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
                         : isImg && <button className="mimg" onClick={() => setViewer(m)}><Thumb url={m.file_url} alt={m.file_name} /></button>}
                       {m.file_url && m.file_type?.startsWith('video/') && <VideoMsg url={m.file_url} name={m.file_name} className="vid m" />}
                       {m.file_url && !isImg && !m.file_type?.startsWith('audio/') && !m.file_type?.startsWith('video/') && (
-                        <button className="mfile" onClick={() => (isHwp(m.file_name) ? openHwp(m.file_url, m.file_name) : openUrl(m.file_url))}><ClipIcon /><span><b>{m.file_name}</b><small>{sizeText(m.file_size)} · {isHwp(m.file_name) ? '눌러서 바로 보기' : '열기'}</small></span></button>
+                        <button className="mfile" onClick={() => (canView(m.file_name) ? openViewer(m.file_url, m.file_name) : openUrl(m.file_url))}><ClipIcon /><span><b>{m.file_name}</b><small>{sizeText(m.file_size)} · {canView(m.file_name) ? '눌러서 바로 보기' : '열기'}</small></span></button>
                       )}
                       {m.event_id && (ev ? (
                         <button className="evc" onClick={() => onOpenEvent(ev.date)}>
@@ -1073,9 +1081,9 @@ function Tasks({ me, tasks, profiles, actions, setDialog, biz, onOrders, tl, isA
         <button className="ib txt" aria-label="발주" onClick={() => (biz?.ready ? onOrders() : setDialog({ type: 'order' }))}>발주</button>
       </Top>
       <div className="scroll">
-        <div className="measrow"><MeasButton me={me} mobile /></div>
+        <div className="measrow"><MeasButton me={me} mobile /><GearTestButton mobile /></div>
         <SitePhotos me={me} profiles={profiles} req={photoReq} onReq={onPhotoReq} />
-        <TaskBook mobile onPoints={() => setDialog({ type: 'points' })} onWeekly={() => setDialog({ type: 'weekly' })} isAdmin={isAdmin} me={me} tasks={tasks} profiles={profiles} onTask={actions.taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={actions.delTask} tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })} />
+        <TaskBook mobile onWeekly={() => setDialog({ type: 'weekly' })} isAdmin={isAdmin} me={me} tasks={tasks} profiles={profiles} onTask={actions.taskAction} onEdit={(t) => setDialog({ type: 'task', task: t })} onDel={actions.delTask} tl={tl} onLog={(t) => setDialog({ type: 'tasklog', task: t })} />
       </div>
       <button className="fab" aria-label="업무 추가" onClick={() => setPick('')}><PlusIcon /></button>
       {pick != null && (
@@ -1101,7 +1109,7 @@ function Tasks({ me, tasks, profiles, actions, setDialog, biz, onOrders, tl, isA
   )
 }
 
-function More({ me, profiles, rooms, isAdmin, isManager, update, theme, toggleTheme, online, onlineDev, setDialog, onDm, duties, setTab, events, cats }) {
+function More({ me, profiles, rooms, isAdmin, pwReqs, isManager, update, theme, toggleTheme, online, onlineDev, setDialog, onDm, duties, setTab, events, cats }) {
   const absent = useAbsent(events, cats, profiles)
   const lang = useLang()
   const [ver, setVer] = useState('')
@@ -1159,7 +1167,7 @@ function More({ me, profiles, rooms, isAdmin, isManager, update, theme, toggleTh
       <div className="scroll">
         <button className="mprof" onClick={() => setDialog({ type: 'profile' })}>
           <Avatar p={my} online />
-          <div><b>{my?.name ?? ''}{isAdmin && <AdminTag />}</b><small>{deptOf(my)?.name ?? ''} · 눌러서 사진 바꾸기</small></div>
+          <div><b>{my?.name ?? ''}{isAdmin && <AdminTag />}</b><small>{deptOf(my)?.name ?? ''} · 눌러서 사진·비밀번호 바꾸기</small></div>
           <img src={mark} alt="QM" />
         </button>
         <h2 className="gh">출근 안 함 {absent.now.length}명<button onClick={() => setDialog({ type: 'event', date: today(), draft: { kind: '월차' } })}>+ 월차·반차 등록</button></h2>
@@ -1188,7 +1196,7 @@ function More({ me, profiles, rooms, isAdmin, isManager, update, theme, toggleTh
           <button onClick={() => openUrl(MEAS_URL)}>계측프로그램 열기<small>회사 계측 프로그램을 브라우저로 열어요</small></button>
           <button className="tg" onClick={toggleTheme}>{theme === 'light' ? <SunIcon /> : <MoonIcon />}화면 모드<small>{{ gray: '짙은 회색', light: '밝은 화면', dark: '어두운 화면' }[theme] || theme} · 눌러서 바꾸기</small></button>
           <button className="tg" data-notr onClick={() => setMyLang(lang === 'zh' ? 'ko' : 'zh')}>화면 언어 · 语言<small>{lang === 'zh' ? '中文 · 화면 글자와 채팅을 중국어로 번역해요 · 눌러서 한국어로' : '한국어 · 눌러서 中文(중국어)으로'}</small></button>
-          {isAdmin && <button className="hl" onClick={() => setDialog({ type: 'admin' })}>가입자 관리<small>관리자 · 가입자 목록, 부서·전화번호 변경, 비밀번호 초기화, 정지</small></button>}
+          {isAdmin && <button className="hl" onClick={() => setDialog({ type: 'admin' })}>가입자 관리<small>{pwReqs > 0 ? `비밀번호 찾기 요청 ${pwReqs}건 · ` : ''}관리자 · 가입자 목록, 부서·전화번호 변경, 비밀번호 초기화, 정지</small></button>}
           {duties && <button className={duties.some((t) => dutyOn(t, today()) === me.id) ? 'hl' : ''} onClick={() => setDialog({ type: 'duty' })}>당번 (커피·재활용 등)<small>{duties.length ? duties.map((t) => { const id = dutyOn(t, today()); return `${t.emoji} ${t.name} ${id ? (id === me.id ? '나' : profiles[id]?.name ?? '') : '-'}` }).join(' · ') : '아직 정한 당번이 없어요'}</small></button>}
           <button onClick={() => setPhone(true)}>내 전화번호<small>{phoneOf(my) || '넣어 두면 동료가 내 프로필을 길게 눌러 바로 전화할 수 있어요'}</small></button>
           <button onClick={() => setReq('')}>업데이트 요청하기<small>바꾸고 싶은 점, 있었으면 하는 기능을 보내 주세요</small></button>

@@ -1,7 +1,7 @@
 {
   "name": "uptalk",
   "productName": "큐엠톡",
-  "version": "0.8.96",
+  "version": "0.9.9",
   "description": "QM 사내 메신저 큐엠톡: 채팅, 캘린더, 업무 지시",
   "main": "electron/main.cjs",
   "private": true,
@@ -15,10 +15,13 @@
   "dependencies": {
     "@rhwp/core": "0.8.7",
     "@supabase/supabase-js": "2.120.1",
+    "docx-preview": "0.4.1",
     "electron-updater": "6.8.11",
     "ical.js": "2.2.1",
+    "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "xlsx": "0.18.5"
   },
   "devDependencies": {
     "@capacitor/android": "9.2.0",
@@ -28,11 +31,13 @@
     "@capacitor/core": "9.2.0",
     "@capacitor/ios": "9.2.0",
     "@capacitor/local-notifications": "9.0.0",
+    "@node-projects/acad-ts": "3.11.0",
     "@vitejs/plugin-react": "6.3.1",
     "concurrently": "^9.0.0",
     "cross-env": "^10.0.0",
     "electron": "45.7.0",
     "electron-builder": "26.18.0",
+    "libarchive.js": "2.0.2",
     "vite": "8.4.4",
     "vite-plugin-singlefile": "^2.3.4",
     "wait-on": "^9.0.0"

@@ -1,11 +1,11 @@
 // 업체 고르기·관리, 큐엠 발주 현황 (PC·휴대폰 공용 화면 조각). 데이터는 biz.js 의 useBiz
+import { plusWorkdays } from './holidays.js'
 import { useState } from 'react'
 import { Modal } from './Dialogs.jsx'
 import { DEPTS, isPerson } from './config.js'
 import { byMonth } from './biz.js'
 import { today, pd } from './util.js'
 
-const plusDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const md = (s) => { if (!s) return ''; const d = pd(s); return `${d.getMonth() + 1}/${d.getDate()}` }
 const dday = (s) => {
   if (!s) return ''
@@ -99,7 +99,7 @@ export function VendorDialog({ me, isManager, biz, onClose }) {
 export function OrderForm({ me, profiles, biz, order, onClose, onManage }) {
   const [f, setF] = useState(() => order
     ? { vendor_id: order.vendor_id, site: order.site, content: order.content, assignee: order.assignee || '', due: order.due || '' }
-    : { vendor_id: null, site: '', content: '', assignee: '', due: plusDays(3) })
+    : { vendor_id: null, site: '', content: '', assignee: '', due: plusWorkdays(3) })
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   const people = Object.values(profiles).filter((p) => isPerson(p) && DEPTS.some((d) => d.color === p.color)).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
   const sites = [...new Set(biz.orders.filter((o) => !f.vendor_id || o.vendor_id === f.vendor_id).map((o) => o.site))].slice(0, 30)

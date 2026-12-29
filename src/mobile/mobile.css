@@ -337,13 +337,20 @@
 .msched button{flex:none;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:none;color:inherit;font-size:12px}
 .row-room .ic{font-size:12px;margin-left:5px}
 /* 다른 앱에서 공유받기 */
-.sheet.mshare{max-height:86vh;display:flex;flex-direction:column;padding-bottom:var(--sb)}
+.is-mob dialog.shdlg{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;border-radius:0;background:none;overflow:hidden;outline:none;animation:none}
+.is-mob dialog.shdlg::backdrop{background:none;backdrop-filter:none}
+.sheet.mshare{outline:none;max-height:86vh;display:flex;flex-direction:column;padding-bottom:var(--sb)}
 .mshare .sh-t{padding:16px 20px 8px;font-size:16px}
 .mshare .shf{display:flex;gap:6px;overflow-x:auto;padding:0 16px 8px}
 .mshare .shf img{width:72px;height:72px;object-fit:cover;border-radius:10px;flex:none}
 .mshare .shf .fi{flex:none;max-width:200px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mshare .shf .fi small{display:block;color:var(--mute)}
 .mshare textarea,.mshare .shq{margin:0 16px 8px;padding:9px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:15px;resize:none}
+.mshare .sha{display:flex;align-items:center;gap:6px;padding:0 16px 8px}
+.mshare .shios{margin:0;padding:0 20px 8px;font-size:13px;line-height:1.45;color:var(--mute)}
+.mshare .sha span{flex:none;margin:0 4px;font-size:13px;color:var(--mute)}
+.mshare .sha button{flex:1;width:auto;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:14px;font-size:14px;text-align:center}
+.mshare .sha button.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
 .mshare .shr{flex:1;overflow-y:auto;min-height:120px;border-top:1px solid var(--line)}
 .mshare .shr button{display:flex;align-items:center;gap:8px;width:100%;padding:14px 20px;text-align:left;border-radius:0}
 .mshare .shr .nm{flex:1;font-size:15px}
@@ -496,11 +503,11 @@ html.kb-open .mob{--sb:0px}
 .rm i{height:20px;min-width:20px;border-radius:10px;padding:0 6px}
 .mdock .cnt{height:22px;min-width:22px;border-radius:11px;padding:0 6px}
 /* 계측 데이터 보기 (업무 탭 맨 위) */
-.measrow{padding:0 12px 10px}
-.measbtn{width:100%;min-height:52px;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:10px;align-items:center;text-align:left;padding:8px 14px;border-radius:var(--r);border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.measrow{padding:0 12px 10px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.measbtn{width:100%;min-width:0;min-height:52px;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;column-gap:8px;align-items:center;text-align:left;padding:8px 10px;border-radius:var(--r);border:1px solid var(--line);background:var(--card);color:var(--ink)}
 .measbtn svg{grid-row:1/3;width:22px;height:22px;color:var(--acc-ink,var(--acc))}
-.measbtn b{font-size:16px}
-.measbtn small{font-size:12.5px;color:var(--mute)}
+.measbtn b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.measbtn small{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* 링크 미리보기·동영상 */
 .lcard.m{width:240px;margin-top:2px}
@@ -548,7 +555,7 @@ html.kb-open .mob{--sb:0px}
 .sp-pin p{margin:0;font-size:14px;color:var(--mute)}
 .sp-pin p.bad{color:#e5534b}
 .sp-pin .sp-close{min-height:46px;font-size:15px}
-/* 업무 탭: 포인트·주간 리포트는 칸 아래 둘째 줄에 */
+/* 업무 탭: 주간 리포트는 칸 아래 둘째 줄에 */
 .mob .tbook .seg{flex-wrap:wrap}
 .mob .tbook .seg button{flex:1 0 auto;white-space:nowrap;padding-left:6px;padding-right:6px}
 .mob .tbook .seg .wkbtn{flex:1 0 45%;margin:6px 0 0}

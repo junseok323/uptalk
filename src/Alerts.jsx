@@ -67,10 +67,10 @@ export function useTaskAlarms(me, tasks, profiles) {
       const add = []
       for (const { t, step, gave } of fresh.slice(0, 3)) {
         const { title, urgent } = parseTask(t)
-        const over = step.left < 0
+        const over = step.over
         const head = gave
-          ? `${parseTask(t).group && parseTask(t).status === 'wait' ? parseTask(t).team + ' 팀' : (profiles[t.assignee]?.name ?? '') + '님'} 업무 ${leftText(step.left).replace('마감이 ', '마감 ')}`
-          : `${urgent ? '긴급 업무 · ' : ''}${leftText(step.left)}`
+          ? `${parseTask(t).group && parseTask(t).status === 'wait' ? parseTask(t).team + ' 팀' : (profiles[t.assignee]?.name ?? '') + '님'} 업무 ${leftText(step).replace('마감이 ', '마감 ')}`
+          : `${urgent ? '긴급 업무 · ' : ''}${leftText(step)}`
         const d = deptOf(profiles[t.created_by])
         notify({ title: head, body: title, initial: urgent || over ? '!' : '⏱', color: urgent || over ? '#d93025' : d?.color, ink: '#fff', view: 'tasks', key: `task:${t.id}` })
         if (step.key !== 'b1440') add.push({ id: `${t.id}:${step.key}`, task: t, head, title, level: urgent || over ? 'hot' : 'warm' })
@@ -362,5 +362,23 @@ export function FailAck({ tasks, profiles, points, onAck }) {
         <button type="button" className="btn danger" onClick={() => onAck(t)}>실패 인정</button>
       </div>
     </dialog>
+  )
+}
+
+// 비밀번호 찾기 요청 (관리자만): 처리할 때까지 맨 위에 남는다. [나중에]를 누르면 새 요청이 올 때까지 숨긴다
+export function PwReqBar({ requests, profiles, onOpen }) {
+  const [hid, setHid] = useState([])
+  const list = requests.filter((r) => !hid.includes(r.id))
+  if (!list.length) return null
+  const who = profiles[list[0].user_id]?.name ?? '직원'
+  return (
+    <div className="alarms" role="alert">
+      <div className="alarm warm">
+        <span className="dot" aria-hidden />
+        <b>{who}님{list.length > 1 ? ` 외 ${list.length - 1}명` : ''} 비밀번호 찾기 요청</b><span className="at" />
+        <button className="ab" onClick={onOpen}>확인하기</button>
+        <button className="ab ghost" onClick={() => setHid((h) => [...h, ...list.map((r) => r.id)])}>나중에</button>
+      </div>
+    </div>
   )
 }

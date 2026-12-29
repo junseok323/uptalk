@@ -35,7 +35,7 @@ jobs:
           # 화면 자동 업데이트 순서 번호 = 커밋 시각
           echo "UI_BUILD=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
           # 이 화면이 필요로 하는 앱 본체(네이티브) 단계. 없으면(안드로이드 코드가 없는 main) 화면을 올리지 않는다
-          N=$(grep -oP 'int NATIVE = \K\d+' android/app/src/main/java/com/qm/uptalk/QmUpdatePlugin.java 2>/dev/null || true)
+          N=$(grep -oP 'int UI_NEEDS = \K\d+' android/app/src/main/java/com/qm/uptalk/QmUpdatePlugin.java 2>/dev/null || true)
           echo "NATIVE=$N" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v4

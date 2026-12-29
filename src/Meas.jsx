@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Modal } from './Dialogs.jsx'
 import { desktop } from './util.js'
+import { openUrl } from './platform.js'
 import { askMeas, useMeasRow, canMeasure, measPcOn, setMeasPc } from './meas.js'
 
 const Gauge = () => (
@@ -16,11 +17,21 @@ export function MeasButton({ me, mobile, top, quick }) {
       {top ? <button className="tb tb-meas" onClick={() => setOpen(true)} title="전체 현장 계측 데이터를 지금 바로 점검하고 전체채팅방에 올려요"><Gauge />현장 데이터 즉시 확인</button>
         : quick ? <button onClick={() => setOpen(true)}><Gauge />데이터 확인</button>
         : mobile
-        ? <button className="measbtn" onClick={() => setOpen(true)}><Gauge /><b>현장 데이터 즉시 확인</b><small>전체 현장을 지금 바로 점검해서 알려 드려요</small></button>
+        ? <button className="measbtn" onClick={() => setOpen(true)}><Gauge /><b>현장 데이터 확인</b><small>지금 바로 점검</small></button>
         : <button className="btn ghost" style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setOpen(true)} title="전체 현장을 지금 바로 점검하고 전체채팅방에 올려요"><Gauge /> 현장 데이터 즉시 확인</button>}
       {open && <MeasDialog me={me} onClose={() => setOpen(false)} />}
     </>
   )
+}
+
+// [계측기기 테스트]: 계측기기 테스트 사이트를 연다 (업무 화면, 현장 데이터 즉시 확인 옆)
+export const GEAR_TEST_URL = 'https://qmcat.synology.me/'
+const Tool = () => (
+  <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><rect x="3" y="4" width="14" height="10" rx="1.5" /><path d="M7 17h6M10 14v3M6 9h2l1-2 2 4 1-2h2" /></svg>
+)
+export function GearTestButton({ mobile }) {
+  if (mobile) return <button className="measbtn" onClick={() => openUrl(GEAR_TEST_URL)}><Tool /><b>계측기기 테스트</b><small>테스트 사이트 열기</small></button>
+  return <a className="btn ghost" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, textDecoration: 'none' }} href={GEAR_TEST_URL} target="_blank" rel="noreferrer" title="계측기기 테스트 사이트를 브라우저로 열어요"><Tool /> 계측기기 테스트</a>
 }
 
 function MeasDialog({ me, onClose }) {

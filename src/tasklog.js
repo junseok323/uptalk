@@ -22,8 +22,11 @@ export const FLOW = {
   question: { label: '질문', color: '#3b82f6', who: '질문을 남겼어요' },
   answer: { label: '답변', color: '#2e9e5b', who: '답변을 남겼어요' },
   reassign: { label: '다시 지시', color: '#8b5cf6', who: '다른 사람에게 다시 지시했어요' },
-  cancel: { label: '취소', color: '#8b8b8b', who: '업무를 취소했어요' }
+  cancel: { label: '취소', color: '#8b8b8b', who: '업무를 취소했어요' },
+  rework: { label: '보완 요청', color: '#c98a34', who: '보완을 요청했어요' }
 }
+// 보완 요청 이유: 가장 최근 보완 요청 기록의 메모
+export const reworkNote = (list) => (list || []).findLast((l) => l.kind === 'rework')?.note || ''
 // 아직 답을 기다리는 요청 (연장 요청·질문·못 함): 그 뒤에 상대가 답한 기록이 없으면
 export function pendingAsk(list, task) {
   let ask = null
@@ -39,6 +42,7 @@ export function useTaskLogs(me, tasks, profiles, fail = () => {}) {
   const [logs, setLogs] = useState({}) // task_id -> [log] (오래된 것부터)
   const [ready, setReady] = useState(false)
   const live = useRef({ tasks, profiles })
+  const reworkSeen = useRef({}) // task_id -> 이유가 담긴 보완 요청 알림을 띄운 시각 (App 의 상태 변화 알림과 겹치지 않게)
   live.current = { tasks, profiles }
   const load = useCallback(async () => {
     if (!me?.id) return
@@ -67,7 +71,10 @@ export function useTaskLogs(me, tasks, profiles, fail = () => {}) {
         if (!t || (t.assignee !== me.id && t.created_by !== me.id)) return
         const who = live.current.profiles[l.user_id]?.name || '동료'
         const what = FLOW[l.kind]?.who || (l.resolved ? '문제를 해결했어요' : l.tag ? `[${l.tag}] 표시를 달았어요` : '진행 상황을 남겼어요')
-        notify({ title: `${who}님이 ${FLOW[l.kind] ? '' : '업무에 '}${what}`, body: `${parseTask(t).title}${l.note ? ` · ${l.note}` : ''}`.slice(0, 140), initial: l.tag && !l.resolved ? '!' : '✓', color: l.tag && !l.resolved ? l.color || '#d93025' : undefined, ink: l.tag && !l.resolved ? '#fff' : undefined, view: 'tasks' })
+        const rw = l.kind === 'rework'
+        if (rw) reworkSeen.current[l.task_id] = Date.now()
+        const hot = rw || (l.tag && !l.resolved)
+        notify({ title: `${who}님이 ${FLOW[l.kind] ? '' : '업무에 '}${what}`, body: `${parseTask(t).title}${l.note ? ` · ${l.note}` : ''}`.slice(0, 140), initial: hot ? '!' : '✓', color: hot ? l.color || '#d93025' : undefined, ink: hot ? '#fff' : undefined, view: 'tasks', ...(rw ? { key: `task:${l.task_id}` } : {}) })
       })
       .subscribe()
     const vis = () => { if (!document.hidden) load() }
@@ -88,5 +95,6 @@ export function useTaskLogs(me, tasks, profiles, fail = () => {}) {
   const delTag = async (id) => { fail((await supabase.from('task_tags').delete().eq('id', id)).error); load() }
   const tagOf = (taskId) => currentTag(logs[taskId])
   const askOf = (task) => pendingAsk(logs[task.id], task)
-  return { ready, tags, logs, tagOf, askOf, addLog, delLog, addTag, editTag, delTag }
+  const reworkOf = (task) => (!task.done && parseTask(task).rework ? reworkNote(logs[task.id]) : '')
+  return { ready, tags, logs, tagOf, askOf, reworkOf, reworkSeen, addLog, delLog, addTag, editTag, delTag }
 }

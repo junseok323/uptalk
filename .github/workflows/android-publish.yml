@@ -4,7 +4,7 @@ name: 안드로이드 APK 배포
 # 직원 다운로드 링크: https://github.com/junseok323/uptalk/releases/download/android/uptalk.apk
 on:
   push:
-    branches: [main, 'claude/**']
+    branches: [main]
     paths: ['release-apk/**']
   workflow_dispatch:
 
@@ -21,6 +21,11 @@ jobs:
       - name: android 릴리스에 올리기
         run: |
           V=$(cat release-apk/version.txt)
+          # 예전 APK 가 새 APK 를 덮어쓰지 않게: 이미 올라간 버전보다 낮으면 올리지 않는다
+          CUR=$(gh release view android --json name --jq .name 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
+          if [ -n "$CUR" ] && [ "$CUR" != "$V" ] && [ "$(printf '%s\n%s\n' "$CUR" "$V" | sort -V | tail -1)" = "$CUR" ]; then
+            echo "::warning::올라가 있는 v$CUR 가 v$V 보다 새 버전이라 올리지 않았어요"; exit 0
+          fi
           gh release view android >/dev/null 2>&1 || gh release create android --prerelease --target "$GITHUB_SHA" --title "큐엠톡 안드로이드 v$V" --notes "큐엠톡 안드로이드 앱. 휴대폰에서 uptalk.apk 를 받아 설치하세요."
           gh release upload android release-apk/uptalk.apk --clobber
           # 이 APK 의 네이티브 단계 표시 (앱이 자기 단계보다 높으면 스스로 APK 를 받아 설치 창을 띄운다)

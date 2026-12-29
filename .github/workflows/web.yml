@@ -5,7 +5,7 @@ name: 아이폰·브라우저용 웹앱 올리기
 on:
   push:
     branches: [main]
-    paths: ['package.json', 'index.html', 'vite.config.js', 'src/**', 'public/**', 'scripts/hwp-engine.mjs', '.github/workflows/web.yml']
+    paths: ['package.json', 'index.html', 'vite.config.js', 'src/**', 'public/**', 'scripts/viewer-engines.mjs', '.github/workflows/web.yml']
   workflow_dispatch:
 
 permissions:
@@ -35,7 +35,7 @@ jobs:
           export UI_BUILD=$(git log -1 --format=%ct)
           npm ci
           npx vite build
-          node scripts/hwp-engine.mjs   # 한글 뷰어 엔진 (모든 앱이 여기서 받는다)
+          node scripts/viewer-engines.mjs   # 파일 뷰어 엔진 (한글·PDF·엑셀) (모든 앱이 여기서 받는다)
           echo "{\"build\":$UI_BUILD}" > dist/version.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

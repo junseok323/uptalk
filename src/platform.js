@@ -248,8 +248,16 @@ export const openNavApp = async (url, adjacent) => {
   return true
 }
 export const canAutoUpdate = !!QmUpdate
-let fetched = 0, apkAsked = '', uiPending = false
-export async function autoUpdate({ onApk } = {}) {
+let fetched = 0, apkAsked = '', uiPending = false, checking = null
+// 겹쳐 부르면 진행 중인 확인을 같이 기다린다. 둘이 한 파일에 동시에 받으면 화면 파일이 깨져 하얀 화면이 된다
+export function autoUpdate(o) {
+  if (!checking) checking = checkUpdate(o).finally(() => { checking = null })
+  return checking
+}
+// 0.9.0 이하 APK 의 getLong 은 21억보다 작은 수를 0 으로 읽어서 지금 쓰는 화면 폴더에 덮어썼다. 1000 을 곱해 넘기고 읽을 때 되돌린다
+const toNative = (b) => b * 1000
+const fromNative = (b) => (b > 1e11 ? Math.floor(b / 1000) : b || 0)
+async function checkUpdate({ onApk } = {}) {
   if (!QmUpdate) return null
   const info = await QmUpdate.info().catch(() => null)
   if (!info) return null
@@ -264,11 +272,11 @@ export async function autoUpdate({ onApk } = {}) {
     if (apkAsked !== key) { apkAsked = key; onApk?.() }
     return 'apk'
   }
-  const have = Math.max(info.uiBuild || 0, __UI_BUILD__, fetched)
+  const have = Math.max(fromNative(info.uiBuild), __UI_BUILD__, fetched)
   const ui = assets.map((a) => { const m = a.name.match(/^ui-(\d+)-n(\d+)\.html$/); return m && { url: a.browser_download_url, build: +m[1], need: +m[2] } })
     .filter((x) => x && x.build > have && x.need <= info.native).sort((a, b) => b.build - a.build)[0]
   if (!ui) return uiPending ? 'ui' : null
-  await QmUpdate.fetchUi({ url: ui.url, build: ui.build })
+  await QmUpdate.fetchUi({ url: ui.url, build: toNative(ui.build) })
   fetched = ui.build; uiPending = true
   return 'ui'
 }
@@ -278,26 +286,32 @@ export const uiReady = () => QmUpdate?.ready().catch(() => {})
 export const nativeLevel = () => (QmUpdate ? QmUpdate.info().then((i) => i?.native || 0).catch(() => 0) : Promise.resolve(0))
 export const installApk = () => QmUpdate?.installApk({ url: APK_URL })
 
-// 다른 앱에서 '공유 → 큐엠톡' (android/.../QmSharePlugin.java). fn({ text, files: File[] })
+// 다른 앱에서 '공유 → 큐엠톡'. fn({ text, files: File[], failed })
+// 안드로이드: QmSharePlugin.java. 아이폰: ios/App/ShareExtension 이 받아 두고 qmtalk://share 로 앱을 열면 CapacitorView.swift 의 QmShareIn 으로 가져온다
 const QmShare = QmShareP
+const QmShareIn = isIOSApp ? registerPlugin('QmShareIn') : QmShareP
 export function onShare(fn) {
-  if (!QmShare) return () => {}
+  if (!QmShareIn) return () => {}
   const take = async () => {
-    const r = await QmShare.take().catch(() => null)
+    const r = await QmShareIn.take().catch(() => null)
     const s = r?.share
     if (!s) return
     const files = []
+    let failed = s.failed || 0
     for (const f of s.files || []) {
       try {
         const blob = await (await fetch(Capacitor.convertFileSrc(f.path))).blob()
         files.push(new File([blob], f.name, { type: f.type || blob.type || 'application/octet-stream' }))
-      } catch {}
+      } catch { failed++ }
     }
-    if (files.length || s.text) fn({ text: s.text || '', files })
+    if (files.length || s.text) fn({ text: s.text || '', files, failed })
   }
   take()
-  const h = QmShare.addListener('shared', take)
-  return () => h.then((x) => x.remove())
+  const hs = isIOSApp
+    ? [CapApp.addListener('appUrlOpen', (e) => { if (/^qmtalk:\/\/share/.test(e.url || '')) take() }),
+        CapApp.addListener('appStateChange', (s) => { if (s.isActive) take() })]
+    : [QmShareIn.addListener('shared', take)]
+  return () => hs.forEach((h) => h.then((x) => x.remove()))
 }
 
 // 큐엠톡 → 카톡으로 내보내기. files: [{ url, name, type }]

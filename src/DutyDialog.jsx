@@ -1,12 +1,12 @@
 // 당번 관리 창 (PC·휴대폰 공용). 경영지원부·관리자는 종류·명단·순서·알림 시각을 바꾸고, 직원은 보기만 한다.
-import { DutyDone } from './Points.jsx'
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase.js'
 import { Modal } from './Dialogs.jsx'
 import Avatar from './Avatar.jsx'
 import { deptOf } from './config.js'
 import { WD, addDays, ds, pd, today } from './util.js'
-import { DEFAULT_TIMES, dutyOn, isWorkday } from './duty.js'
+import { DEFAULT_TIMES, dutyOn } from './duty.js'
+import { isWorkday } from './holidays.js'
 
 const enterBlur = (e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }
 const md = (s) => { const d = pd(s); return `${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]})` }
@@ -105,7 +105,6 @@ function DutyCard({ t, me, profiles, canEdit, T, onSave, onDelete }) {
       <p className="duty-today">
         오늘 당번: {now ? <b className={now === me.id ? 'mine' : ''}>{nm(now)}{now === me.id ? ' (나)' : ''}</b> : <span className="muted">{list.length ? '없음 (주말·공휴일)' : '명단이 비어 있어요'}</span>}
       </p>
-      <DutyDone t={t} me={me} />
       {list.length > 0 && <p className="muted small duty-ahead">{ahead.map(([d, id]) => `${md(d)} ${id ? nm(id) : '-'}`).join(' · ')}</p>}
 
       <div className="duty-opts">

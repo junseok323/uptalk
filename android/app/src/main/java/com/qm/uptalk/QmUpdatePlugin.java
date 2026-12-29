@@ -29,7 +29,9 @@ import java.nio.charset.StandardCharsets;
 public class QmUpdatePlugin extends Plugin {
 
     /** 이 APK 의 네이티브 기능 단계. 위젯·알림·업데이트 같은 Java 코드가 바뀌면 올린다. */
-    public static final int NATIVE = 19;
+    public static final int NATIVE = 20;
+    /** 지금 화면 코드가 필요로 하는 최소 본체 단계. 화면이 새 Java 기능 없이는 안 돌 때만 올린다 (android.yml 이 ui 파일 이름에 쓴다) */
+    public static final int UI_NEEDS = 19;
     static final String PREFS = "qm_update";
 
     @PluginMethod
@@ -54,23 +56,29 @@ public class QmUpdatePlugin extends Plugin {
             if (code != 200) throw new Exception("HTTP " + code);
             break;
         }
-        File tmp = new File(out.getPath() + ".part");
+        long want = c.getContentLengthLong();
+        File tmp = File.createTempFile("dl-", ".part", out.getParentFile()); // 받을 때마다 다른 파일 (겹쳐 받아도 섞이지 않게)
         try (InputStream in = c.getInputStream(); FileOutputStream os = new FileOutputStream(tmp)) {
             byte[] buf = new byte[65536];
             int n;
             while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
         }
-        if (tmp.length() < min) { tmp.delete(); throw new Exception("파일이 너무 작아요"); }
-        if (out.exists()) out.delete();
-        if (!tmp.renameTo(out)) throw new Exception("저장 실패");
+        if (tmp.length() < min || (want > 0 && tmp.length() != want)) { tmp.delete(); throw new Exception("파일을 다 받지 못했어요"); }
+        if (!tmp.renameTo(out)) { tmp.delete(); throw new Exception("저장 실패"); }
     }
 
     /** 새 화면 받아 두기 (적용은 apply 또는 다음 실행 때) */
     @PluginMethod
     public void fetchUi(PluginCall call) {
         String url = call.getString("url");
-        long build = call.getLong("build", 0L);
+        // getLong 은 작은 수(Integer)를 0 으로 읽으므로 숫자면 다 받는다
+        Object n = call.getData().opt("build");
+        long build = n instanceof Number ? ((Number) n).longValue() : 0;
+        if (build <= 0) { call.reject("빌드 번호가 없어요"); return; }
         Context ctx = getContext();
+        // 두 번 받아도 하얀 화면이던 빌드는 다시 받지 않는다 (더 새 빌드는 받는다)
+        SharedPreferences bp = ctx.getSharedPreferences(PREFS, 0);
+        if (bp.getLong("ui_bad", 0) == build && bp.getInt("ui_bad_n", 0) >= 2) { call.reject("제대로 뜨지 않던 화면이에요"); return; }
         new Thread(() -> {
             try {
                 File dir = new File(ctx.getFilesDir(), "ui/" + build);
