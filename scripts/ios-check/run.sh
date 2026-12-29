@@ -14,12 +14,13 @@ fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('<head>', () => '<head><s
 ID=$(xcrun simctl list devices available -j | node -e "
 const d = JSON.parse(require('fs').readFileSync(0)).devices
 const os = Object.keys(d).filter((k) => /iOS/.test(k) && d[k].some((x) => /^iPhone/.test(x.name))).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).pop()
-const p = d[os].filter((x) => /^iPhone/.test(x.name)); const x = p.find((x) => /Pro$/.test(x.name)) || p[0]
+const p = d[os].filter((x) => /^iPhone/.test(x.name)); console.error(p.map((x) => x.name).join(', '))
+const x = p.find((x) => /^iPhone \d+( Pro)?$/.test(x.name)) || p[0]
 console.error(os, x.name); console.log(x.udid)")
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
 xcrun simctl boot "$ID" || true
 xcrun simctl bootstatus "$ID" -b
-open -a Simulator --args -CurrentDeviceUDID "$ID" || true
+open -a "$(xcode-select -p)/Applications/Simulator.app" --args -CurrentDeviceUDID "$ID" || true
 
 shot() { # 이름
   xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
@@ -29,7 +30,7 @@ shot() { # 이름
   xcrun simctl install "$ID" /tmp/dd/Build/Products/Debug-iphonesimulator/App.app
   xcrun simctl launch "$ID" com.qm.uptalk
   sleep 40
-  xcrun simctl io "$ID" screenshot "$OUT/$1.png"
+  xcrun simctl io "$ID" screenshot "$OUT/$1.png" || xcrun simctl io "$ID" screenshot --display=1 "$OUT/$1.png"
 }
 shot after
 # 고치기 전과 견주기: 키보드 자리를 무시하던 예전 방식
