@@ -1164,7 +1164,7 @@ function More({ me, profiles, rooms, isAdmin, pwReqs, isManager, update, theme, 
       <div className="scroll">
         <button className="mprof" onClick={() => setDialog({ type: 'profile' })}>
           <Avatar p={my} online />
-          <div><b>{my?.name ?? ''}{isAdmin && <AdminTag />}</b><small>{deptOf(my)?.name ?? ''} · 눌러서 사진 바꾸기</small></div>
+          <div><b>{my?.name ?? ''}{isAdmin && <AdminTag />}</b><small>{deptOf(my)?.name ?? ''} · 눌러서 사진·비밀번호 바꾸기</small></div>
           <img src={mark} alt="QM" />
         </button>
         <h2 className="gh">출근 안 함 {absent.now.length}명<button onClick={() => setDialog({ type: 'event', date: today(), draft: { kind: '월차' } })}>+ 월차·반차 등록</button></h2>
