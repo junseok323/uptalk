@@ -1155,8 +1155,8 @@ function More({ me, profiles, rooms, isAdmin, pwReqs, isManager, update, theme, 
       return setChecking('최신 버전이에요.')
     }
     if (canAutoUpdate) {
-      const r = await autoUpdate({ onApk: () => installApk() }).catch(() => 'err')
-      if (r === 'err' || r == null && !navigator.onLine) return setChecking('확인하지 못했어요. 인터넷 연결을 확인해 주세요.')
+      const r = await autoUpdate({ onApk: () => installApk() }).catch((e) => e)
+      if (r instanceof Error) return setChecking(r.message)
       if (r === 'ui') { setChecking('새 화면으로 바꾸는 중…'); return applyUi() }
       if (r === 'apk') return setChecking('새 버전을 받는 중이에요. 설치 창이 뜨면 설치를 눌러 주세요.')
       return setChecking('최신 버전이에요.')
