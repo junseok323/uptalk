@@ -226,16 +226,24 @@ export default function Mobile(p) {
 
   // 다른 앱에서 공유받은 사진·파일·글: 보낼 방 고르기
   const [shared, setShared] = useState(null)
-  useEffect(() => onShare(setShared), [])
+  useEffect(() => onShare((s) => setShared({ ...s, key: Date.now() })), [])
+  const sharedTo = (rid, stay) => {
+    // 큐엠톡 열기: 보낸 방이 바로 보이게, 그 위를 덮고 있던 파일 보기·사진·창을 닫는다
+    if (!stay) {
+      closeViewer(true); setDialog(null)
+      document.querySelectorAll('.mob .sheet-bg, .mob .mviewer, .mob .mpaste').forEach((x) => { if (!x.closest('.shdlg')) x.click() })
+    }
+    setShared(null); setTab('chat'); openRoom(rid)
+  }
 
   // 안드로이드 뒤로 가기 버튼
   const back = useRef(null)
   back.current = () => {
-    if (closeViewer()) return // 파일 보기 창이 맨 위
+    if (shared) return setShared(null) // 공유 창이 맨 위
+    if (closeViewer()) return // 그다음은 파일 보기 창
     // 아래에서 올라온 창·사진 보기 등이 떠 있으면 그것만 닫는다 (맨 위 것부터)
     const over = [...document.querySelectorAll('.mob .sheet-bg, .mob .mviewer, .mob .mpaste')]
     if (over.length) return over[over.length - 1].click()
-    if (shared) return setShared(null)
     if (dialog) return setDialog(null)
     if (panel) return setPanel(false)
     if (inRoom) return setInRoom(false)
@@ -308,8 +316,8 @@ export default function Mobile(p) {
       )}
       {error && <div className="err" role="alert">{error}<button onClick={() => setError('')} aria-label="닫기">×</button></div>}
       {screen}
-      {shared && <ShareSheet share={shared} me={me} rooms={rooms} roomName={p.roomName} isManager={p.isManager} members={p.members} profiles={p.profiles}
-        onClose={() => setShared(null)} onDone={(rid) => { setShared(null); setTab('chat'); openRoom(rid) }} />}
+      {shared && <ShareSheet key={shared.key} share={shared} me={me} rooms={rooms} roomName={p.roomName} isManager={p.isManager} members={p.members} profiles={p.profiles}
+        onClose={() => setShared(null)} onDone={sharedTo} />}
       {!(tab === 'chat' && inRoom && !wide) && (() => {
         // 안 읽은 대화: 보낸 사람 얼굴에 안 읽은 수. 누르면 그 방으로 (PC 와 같은 모양)
         const un = rooms.filter((r) => unread[r.id] > 0).sort((a, b) => (last[b.id]?.created_at || '').localeCompare(last[a.id]?.created_at || '')).slice(0, 10)
