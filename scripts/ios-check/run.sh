@@ -39,11 +39,14 @@ say() {
   sips -s format jpeg -s formatOptions 45 -Z 900 "$OUT/$1.png" --out "/tmp/$1.jpg" > /dev/null
   echo "IMG:$1:$(base64 -i "/tmp/$1.jpg" | tr -d '\n')"
 }
-shot after
-# 고치기 전과 견주기: 키보드 자리를 무시하던 예전 방식
-sed -i '' 's/\.ignoresSafeArea(\.container)/.ignoresSafeArea()/' ios/App/App/App.swift
-shot before
-git checkout ios/App/App/App.swift
+# 위치 권한 시험 (이 브랜치에서만): 1) 처음 누르면 묻는지 2) 허용하면 위치가 오는지
+xcrun simctl location "$ID" set 37.5000,126.6700
+shot ask
+xcrun simctl terminate "$ID" com.qm.uptalk || true
+xcrun simctl privacy "$ID" grant location com.qm.uptalk
+xcrun simctl launch --console-pty "$ID" com.qm.uptalk > "$OUT/granted-app.log" 2>&1 &
+sleep 30
+xcrun simctl io "$ID" screenshot "$OUT/granted.png"
 cat /tmp/device; echo
-say after
-say before
+say ask
+say granted
