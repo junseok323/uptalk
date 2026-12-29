@@ -8,7 +8,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 const SA = JSON.parse(Deno.env.get('FCM_SERVICE_ACCOUNT') ?? '{}')
 // 새 Supabase 키(sb_secret_)만 있는 프로젝트도 되게: SUPABASE_SECRET_KEYS({ default: 'sb_secret_...' }) 를 먼저 본다
 const secretKeys = (() => { try { return JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}') } catch { return {} } })()
-const db = createClient(Deno.env.get('SUPABASE_URL')!, secretKeys.default ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+// 서비스 키(service_role)를 먼저 쓰고, 없을 때만 새 sb_secret 키를 쓴다
+const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || secretKeys.default)
 
 const b64url = (b: ArrayBuffer | Uint8Array | string) => {
   const bytes = typeof b === 'string' ? new TextEncoder().encode(b) : new Uint8Array(b)
@@ -34,34 +35,28 @@ async function accessToken() {
   return cached.token
 }
 
-// 받을 사람들의 휴대폰으로 보내고, 없어진 주소는 지운다. 보낸 수를 돌려준다
-async function sendAll(toks: { token: string }[], data: Record<string, string>) {
+// 비밀번호 찾기 요청 (025_password_requests.sql 이 { pwreq } 를 보낸다) → 관리자들 휴대폰에
+async function pwRequest(id: string) {
+  const { data: q, error } = await db.from('password_requests').select('id,user_id,created_at,done_at').eq('id', id).maybeSingle()
+  if (!q || q.done_at || Date.now() - new Date(q.created_at).getTime() > 120_000) { console.log(JSON.stringify({ pwreq: id, result: 'skip', err: error?.message })); return new Response('skip') }
+  const { data: who } = await db.from('profiles').select('name').eq('id', q.user_id).single()
+  const admins = (await db.from('admins').select('user_id')).data?.map((x) => x.user_id) ?? []
+  const { data: toks } = await db.from('push_tokens').select('token').in('user_id', admins)
+  if (!toks?.length) { console.log(JSON.stringify({ pwreq: id, result: 'no tokens', admins: admins.length })); return new Response('no tokens') }
+  const data = {
+    msgId: `pw-${q.id}`, title: '비밀번호 찾기 요청', initial: '!',
+    body: `${who?.name ?? '직원'}님이 비밀번호를 잊었어요. [가입자 관리]에서 초기화해 주세요.`
+  }
   const at = await accessToken()
-  const dead: string[] = []
-  await Promise.all(toks.map(async (t) => {
+  const sent = await Promise.all(toks.map(async (t) => {
     const r = await fetch(`https://fcm.googleapis.com/v1/projects/${SA.project_id}/messages:send`, {
       method: 'POST', headers: { Authorization: `Bearer ${at}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ message: { token: t.token, data, android: { priority: 'high', ttl: '86400s' } } })
     })
-    if (r.status === 404 || r.status === 400) { const e = await r.text(); if (/UNREGISTERED|INVALID_ARGUMENT/.test(e)) dead.push(t.token) }
+    return r.status
   }))
-  if (dead.length) await db.from('push_tokens').delete().in('token', dead)
-  return toks.length - dead.length
-}
-
-// 비밀번호 찾기 요청 (025_password_requests.sql) → 관리자들에게
-async function pwRequest(id: string) {
-  const { data: q } = await db.from('password_requests').select('id,user_id,created_at,done_at').eq('id', id).single()
-  if (!q || q.done_at || Date.now() - new Date(q.created_at).getTime() > 120_000) return new Response('skip')
-  const { data: who } = await db.from('profiles').select('name').eq('id', q.user_id).single()
-  const admins = (await db.from('admins').select('user_id')).data?.map((x) => x.user_id) ?? []
-  const { data: toks } = await db.from('push_tokens').select('token').in('user_id', admins)
-  if (!toks?.length) return new Response('no tokens')
-  const n = await sendAll(toks, {
-    msgId: `pw-${q.id}`, title: '비밀번호 찾기 요청', initial: '!',
-    body: `${who?.name ?? '직원'}님이 비밀번호를 잊었어요. [가입자 관리]에서 초기화해 주세요.`
-  })
-  return new Response(`sent ${n}`)
+  console.log(JSON.stringify({ pwreq: id, admins: admins.length, sent }))
+  return new Response(`sent ${sent.filter((x) => x === 200).length}`)
 }
 
 const DEPT_INK: Record<string, string> = { '#141414': '#FFC000' }
@@ -70,8 +65,9 @@ Deno.serve(async (req) => {
   try {
     const { id, pwreq } = await req.json()
     if (pwreq) return await pwRequest(String(pwreq))
-    const { data: m } = await db.from('messages').select('*').eq('id', id).single()
-    if (!m || Date.now() - new Date(m.created_at).getTime() > 120_000) return new Response('skip')
+    const { data: m, error: me } = await db.from('messages').select('*').eq('id', id).maybeSingle()
+    if (!m) { console.log(JSON.stringify({ id, result: 'skip: no message', err: me?.message })); return new Response('skip: no message ' + (me?.message ?? '')) }
+    if (Date.now() - new Date(m.created_at).getTime() > 120_000) { console.log(JSON.stringify({ id, result: 'skip: old', at: m.created_at })); return new Response('skip: old ' + m.created_at) }
     const { data: room } = await db.from('rooms').select('id,name,type').eq('id', m.room_id).single()
     const { data: sender } = await db.from('profiles').select('name,color').eq('id', m.user_id).single()
     // 받을 사람: 전체 대화방·공지방은 모두, 나머지는 방 멤버
@@ -82,9 +78,9 @@ Deno.serve(async (req) => {
       users = (await db.from('room_members').select('user_id').eq('room_id', m.room_id)).data?.map((x) => x.user_id) ?? []
     }
     users = users.filter((u) => u !== m.user_id)
-    if (!users.length) return new Response('nobody')
+    if (!users.length) { console.log(JSON.stringify({ id, result: 'nobody', room: room?.type })); return new Response('nobody') }
     const { data: toks } = await db.from('push_tokens').select('token,user_id').in('user_id', users)
-    if (!toks?.length) return new Response('no tokens')
+    if (!toks?.length) { console.log(JSON.stringify({ id, result: 'no tokens', room: room?.type, users: users.length })); return new Response('no tokens') }
 
     const name = sender?.name ?? ''
     const what = m.body?.startsWith('📍 위치 공유') ? '위치를 공유했어요'
@@ -95,8 +91,24 @@ Deno.serve(async (req) => {
       body: `${name}: ${what}`.slice(0, 300), initial: (name || 'Q').slice(0, 1),
       color: sender?.color ?? '', ink: DEPT_INK[sender?.color ?? ''] ?? ''
     }
-    return new Response(`sent ${await sendAll(toks, data)}`)
+    const at = await accessToken()
+    const dead: string[] = []
+    const log: string[] = []
+    await Promise.all(toks.map(async (t) => {
+      const r = await fetch(`https://fcm.googleapis.com/v1/projects/${SA.project_id}/messages:send`, {
+        method: 'POST', headers: { Authorization: `Bearer ${at}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: { token: t.token, data, android: { priority: 'high', ttl: '86400s' } } })
+      })
+      const e = r.ok ? '' : await r.text()
+      log.push(`${t.user_id.slice(0, 8)}:${r.status}${e ? ':' + e.slice(0, 120) : ''}`)
+      if ((r.status === 404 || r.status === 400) && /UNREGISTERED|INVALID_ARGUMENT/.test(e)) dead.push(t.token)
+    }))
+    if (dead.length) await db.from('push_tokens').delete().in('token', dead)
+    // 발송 기록 (Supabase > Edge Functions > push > Logs). 누구에게 몇 대로 갔는지, 실패 이유
+    console.log(JSON.stringify({ id, room: room?.type, users: users.length, devices: toks.length, sent: log }))
+    return new Response(`sent ${toks.length - dead.length}`)
   } catch (e) {
+    console.error('push error', String(e))
     return new Response(String(e), { status: 500 })
   }
 })
