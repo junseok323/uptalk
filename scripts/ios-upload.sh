@@ -29,9 +29,21 @@ xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
 ./scripts/ios-entitlements.sh "$TMP/App.xcarchive"
 cp ios/ci/ExportOptions.plist "$TMP/ExportOptions.plist"
 /usr/libexec/PlistBuddy -c "Add :teamID string $APPLE_TEAM_ID" "$TMP/ExportOptions.plist"
-xcodebuild -exportArchive -archivePath "$TMP/App.xcarchive" \
-  -exportOptionsPlist "$TMP/ExportOptions.plist" -exportPath "$TMP/export" \
-  "${AUTH[@]}" | tail -n 40
+# 애플 서버가 가끔 엉뚱한 답을 줘서 (The data couldn't be read ...) 두 번 더 해 본다. 실패하면 까닭을 로그에 남긴다
+for try in 1 2 3; do
+  if xcodebuild -exportArchive -archivePath "$TMP/App.xcarchive" \
+    -exportOptionsPlist "$TMP/ExportOptions.plist" -exportPath "$TMP/export" \
+    "${AUTH[@]}" 2>&1 | tee "$TMP/export.log" | tail -n 40; then break; fi
+  LOGS=$(sed -n 's/.*Created bundle at path "\(.*\)".*/\1/p' "$TMP/export.log" | tail -n 1)
+  if [ -d "$LOGS" ]; then
+    grep -rhiE 'error|denied|forbidden|status code|statusCode|<html|resultString|userString' "$LOGS" 2>/dev/null \
+      | sed -E 's/(Bearer|Authorization|token)[^,;]*/\1 (가림)/Ig' | cut -c1-400 | sort -u | tail -n 60 || true
+  fi
+  # 이미 올라갔는데 뒤에서 실패한 것이면 다시 올리지 않는다
+  if [ "$try" = 3 ] || grep -qi 'upload' "$TMP/export.log"; then rm -f "$KEY"; exit 70; fi
+  echo "내보내기 실패 ($try 번째). 30초 뒤에 다시 해 봐요."
+  sleep 30
+done
 rm -f "$KEY"
 echo "TestFlight 에 $V ($IOS_BUILD_NUMBER) 를 올렸어요."
 
