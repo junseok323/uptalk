@@ -9,6 +9,7 @@ import { kindOf, plainMemo } from '../attendance.js'
 import { supabase } from '../supabase.js'
 import { isPerson } from '../config.js'
 import { MeasButton } from '../Meas.jsx'
+import { findAddress } from '../commute.js'
 
 // 캘린더 위 바로가기 줄: 계측프로그램 · 현장가기 · 복귀하기
 // 길안내는 폰에 깔린 내비 앱으로 넘긴다 (T맵, 카카오맵, 네이버지도, 구글지도). 고른 앱은 qm-nav 에 저장
@@ -87,7 +88,7 @@ async function logTrip(kind, dest, stops, riders) {
 
 // 마지막에 쓴 내비 앱을 기억해서 다음에 기본으로 고른다
 async function go(app, dest, kind = 'site', stops = [], riders = []) {
-  if (dest.name && kind === 'site') save('qm-nav-recent', [dest.name, ...load('qm-nav-recent', []).filter((x) => x !== dest.name)].slice(0, 5))
+  if (dest.name && kind === 'site' && !dest.shared) save('qm-nav-recent', [dest.name, ...load('qm-nav-recent', []).filter((x) => x !== dest.name)].slice(0, 5))
   if (isNative) save('qm-nav', app)
   logTrip(kind, dest, stops, riders)
   if (stops.length) {
@@ -98,6 +99,26 @@ async function go(app, dest, kind = 'site', stops = [], riders = []) {
     return openDest(app, navUrl(app, stops[0]), navUrl('google', stops[0]))
   }
   return openDest(app, navUrl(app, dest), app !== 'google' && navUrl('google', dest))
+}
+
+// 대화 속 주소로 안내하기. T맵·카카오맵·네이버지도는 좌표가 있어야 바로 길안내가 시작돼서, 서버(카카오 주소 검색)에서 좌표를 찾아 온다.
+// 못 찾으면 좌표 없이 연다 (그 앱의 검색 화면). 같은 주소는 다시 묻지 않는다
+const coords = new Map()
+export function locate(name) {
+  if (!coords.has(name)) {
+    const p = findAddress(name).then((r) => (r.list?.[0] ? { name, lat: r.list[0].lat, lng: r.list[0].lng } : { name }), () => ({ name }))
+    coords.set(name, p)
+    p.then((d) => { if (d.lat == null) coords.delete(name) })
+  }
+  return coords.get(name)
+}
+// dest: { name, lat?, lng?, shared? }. 내비 앱을 고른 적이 없으면 먼저 고르게 한다
+export async function guideTo(dest) {
+  if (isNative && !load('qm-nav', null)) return openNav({ dest })
+  if (dest.lat == null && isNative && load('qm-nav', null) !== 'google') {
+    dest = await Promise.race([locate(dest.name), new Promise((r) => setTimeout(r, 4000, dest))])
+  }
+  return go(isNative ? load('qm-nav', 'tmap') : 'kakao', dest)
 }
 
 export function QuickBar({ me }) {
@@ -156,6 +177,18 @@ export function NavSheet({ events, me, profiles }) {
     )
   }
   if (!mode) return null
+  if (mode.dest) {
+    return (
+      <GuardSheet onClose={() => setMode(null)}>
+        <div className="sheet req mnav" onClick={(e) => e.stopPropagation()}>
+          <b>어느 내비로 안내할까요?</b>
+          <small className="muted">{mode.dest.name}. 고른 앱은 기억해 둘게요.</small>
+          <div className="nav-apps big">{NAV_APPS.map((a) => <button key={a.id} type="button" className={load('qm-nav', null) === a.id ? 'on' : ''} onClick={() => { save('qm-nav', a.id); setMode(null); guideTo(mode.dest) }}>{a.name}</button>)}</div>
+          <div className="acts"><button type="button" className="btn ghost" onClick={() => setMode(null)}>취소</button></div>
+        </div>
+      </GuardSheet>
+    )
+  }
   return <NavInner key={mode} mode={mode} events={events} me={me} profiles={profiles || {}} onClose={() => setMode(null)} />
 }
 

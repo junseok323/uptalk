@@ -2,12 +2,13 @@ import { useLang, useMsgTranslation } from './translate.js'
 import { viewClick, canView } from './viewer.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Avatar from './Avatar.jsx'
-import { CalIcon, SendIcon, UsersIcon, SearchIcon, PinIcon, TrashIcon, MegaIcon, HashIcon, ClipIcon, SmileIcon, ReplyIcon, EditIcon, CopyIcon } from './Icons.jsx'
+import { CalIcon, SendIcon, UsersIcon, SearchIcon, PinIcon, TrashIcon, MegaIcon, HashIcon, ClipIcon, SmileIcon, ReplyIcon, ForwardIcon, EditIcon, CopyIcon } from './Icons.jsx'
 import { ds, fmt, hm, pd, today } from './util.js'
 import { deptOf } from './config.js'
 import { uploadMany, sizeText } from './files.js'
 import { Thumb } from './Photo.jsx'
 import { LinkCard, VideoMsg, firstUrl } from './LinkPreview.jsx'
+import { canForward } from './Forward.jsx'
 import { useTalkScroll, useFind, useRefs } from './history.js'
 import { galleries } from './gallery.js'
 import Gallery from './Gallery.jsx'
@@ -145,7 +146,7 @@ export function SendState({ m, actions }) {
   )
 }
 
-export default function Chat({ hist, me, room, title, msgs, profiles, events, members, memberCount, canPost, canManage, reactions, onMenu, onPanel, onSend, onEdit, onDelete, onPin, onReact, onEvent, onOpenEvent, onNudge, onPopout, isManager, onSplit, split, onResend, onDrop }) {
+export default function Chat({ hist, me, room, title, msgs, profiles, events, members, memberCount, canPost, canManage, reactions, onMenu, onPanel, onSend, onEdit, onDelete, onPin, onReact, onEvent, onOpenEvent, onNudge, onPopout, isManager, onSplit, split, onResend, onDrop, onForward }) {
   const [text, setText] = useState('')
   const [q, setQ] = useState('')
   const [searching, setSearching] = useState(false)
@@ -370,6 +371,7 @@ export default function Chat({ hist, me, room, title, msgs, profiles, events, me
                         {canPost && <button className="ib xs" aria-label="답장" title="답장" onClick={() => { setReply(m); ta.current?.focus() }}><ReplyIcon /></button>}
                         <button className="ib xs" aria-label="반응" title="반응" onClick={() => setPicker(picker === m.id ? null : m.id)}><SmileIcon /></button>
                         {m.body && <button className="ib xs" aria-label="복사" title="복사" onClick={() => navigator.clipboard.writeText(m.body).then(() => flash('복사했어요.'), () => {})}><CopyIcon /></button>}
+                        {onForward && canForward(m) && <button className="ib xs" aria-label="전달" title={group ? `다른 방으로 전달 (사진 ${group.length}장 모두)` : '다른 방으로 전달'} onClick={() => onForward(group || [m], flash)}><ForwardIcon /></button>}
                         {m.body && !poll && <button className="ib xs" aria-label="일정으로 등록" title="이 메시지로 일정 등록" onClick={() => onEvent(draftFromText(m.body, new Date(m.created_at)))}><CalIcon /></button>}
                         {mine && m.body && !poll && <button className="ib xs" aria-label="수정" title="수정" onClick={() => setEditing({ id: m.id, text: m.body })}><EditIcon /></button>}
                         {canManage && <button className="ib xs" aria-label="상단 고정" title="상단 고정" onClick={() => onPin(m.id)}><PinIcon /></button>}

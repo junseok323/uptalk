@@ -1321,3 +1321,19 @@ dialog.searchall[open]{display:flex;flex-direction:column;height:min(680px,86vh)
 .sa-m time{margin-left:auto;white-space:nowrap}
 .sa-t{font-size:14px;line-height:1.45;overflow-wrap:anywhere}
 .sa-t mark{background:var(--accs);color:inherit;font-weight:700;padding:0 1px}
+
+/* 전달하기 */
+dialog.fwd{overflow:hidden}
+dialog.fwd[open]{display:flex;flex-direction:column;max-height:min(620px,84vh)}
+.fw-h{padding:18px 18px 12px;border-bottom:1px solid var(--line);outline:none}
+.fw-h p{margin:4px 0 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fw-h .f{width:100%}
+.fw-l{flex:1;min-height:120px;overflow:auto;padding:6px 8px}
+.fw-l .empty{text-align:center;padding:24px 16px}
+.fw-r{color:var(--ink);display:flex;align-items:center;gap:12px;padding:12px 10px;border-radius:var(--r);cursor:pointer;font-size:15px}
+.fw-r:hover{background:var(--hov)}
+.fw-r input{width:18px;height:18px;flex:none;margin:0;accent-color:var(--acc)}
+.fw-r span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fw-r small{color:var(--mute);font-size:12.5px}
+.fw-e{margin:0;padding:8px 18px 0}
+.fw-a{padding:12px 18px;border-top:1px solid var(--line)}

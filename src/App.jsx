@@ -47,6 +47,7 @@ import { useDuties, useDutyAlarms } from './duty.js'
 import DutyDialog from './DutyDialog.jsx'
 import { useHistory, FIRST } from './history.js'
 import SearchAll from './SearchAll.jsx'
+import ForwardDialog from './Forward.jsx'
 import { useBiz } from './biz.js'
 import { usePhotoReceiver } from './photos.js'
 import { useMeasWorker } from './meas.js'
@@ -840,6 +841,11 @@ function Workspace({ me }) {
     ? Object.values(profiles).filter(deptOf).length
     : roomMembers.length
   const close = () => setDialog(null)
+  // 메시지 전달하기: 서버가 저장한 글을 바로 화면에 넣는다 (실시간 연결이 잠깐 멈춰 있어도 보이게)
+  const forwardBox = dialog?.type === 'forward' && (
+    <ForwardDialog me={me} items={dialog.items} rooms={rooms} roomName={roomName} lastAt={lastAt} onClose={close}
+      onSent={(rows, note) => { setMsgs((all) => rows.reduce((a, m) => (a[m.room_id] ? { ...a, [m.room_id]: withReal(a[m.room_id], m) } : a), all)); dialog.flash?.(note) }} />
+  )
 
   // 팀 채팅방: 내가 들어가 있는 팀방에 아직 없는 같은 부서 사람을 자동으로 넣는다 (나중에 가입한 사람 포함)
   useEffect(() => {
@@ -967,6 +973,7 @@ function Workspace({ me }) {
       {dialog?.type === 'cat' && <CategoryDialog cat={dialog.cat} onClose={() => setDialog(dialog.back || null)}
         onSave={(c) => saveCat(dialog.cat?.id, c)}
         onDelete={dialog.cat ? () => { delCat(dialog.cat.id); setDialog(null) } : null} />}
+      {forwardBox}
       {dialog?.type === 'search' && <SearchAll rooms={rooms} roomName={roomName} profiles={profiles} onOpen={openMsg} onClose={close} />}
       {dialog?.type === 'order' && <OrderDialog me={me} profiles={profiles} onClose={close} onSave={addTask} />}
       {dialog?.type === 'task' && <TaskDialog me={me} profiles={profiles} assignee={dialog.assignee} task={dialog.task} onClose={close} onSave={dialog.task ? (f) => updateTask(dialog.task.id, f) : addTask} />}
@@ -1047,6 +1054,7 @@ function Workspace({ me }) {
               members={roomMembers} memberCount={memberCount} canPost={canPost} canManage={canManage}
               onMenu={() => {}} onPanel={() => {}}
               onSend={send} onEdit={editMsg} onResend={resend} onDrop={dropFailed} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions} isManager={isManager}
+              onForward={(items, flash) => setDialog({ type: 'forward', items, flash })}
               onEvent={(draft) => setDialog({ type: 'event', draft })}
               onOpenEvent={() => {}}
               onNudge={(to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '')}
@@ -1060,6 +1068,7 @@ function Workspace({ me }) {
       {dialog?.type === 'vendors' && <VendorDialog me={me} isManager={isManager} biz={biz} onClose={() => setDialog(dialog.back || null)} />}
       {dialog?.type === 'order2' && <OrderForm me={me} profiles={profiles} biz={biz} order={dialog.order} onClose={close} />}
       {dialog?.type === 'tasklog' && <TaskLogDialog me={me} task={tasks.find((x) => x.id === dialog.task.id) || dialog.task} profiles={profiles} tl={tl} onClose={close} onFlow={taskFlow} />}
+        {forwardBox}
         {dialog?.type === 'rework' && <ReworkDialog task={dialog.task} who={profiles[dialog.task.assignee]?.name ?? '담당자'} onClose={close} onSend={(note) => sendRework(dialog.task, note)} />}
         {dialog?.type === 'confirm' && <ConfirmDialog title={dialog.title} text={dialog.text} ok={dialog.ok} onClose={close} onOk={dialog.run} />}
       </div>
@@ -1114,6 +1123,7 @@ function Workspace({ me }) {
               members={members[allRoom.id] || []} memberCount={Object.values(profiles).filter(deptOf).length} canPost canManage={isManager}
               onMenu={() => setMenuOpen(true)} onPanel={() => setRoomId(allRoom.id)}
               onSend={(f) => sendTo(allRoom.id, f)} onEdit={editMsg} onResend={resend} onDrop={dropFailed} onDelete={delMsg} onPin={(id) => pinIn(allRoom.id, id)} onReact={react} reactions={reactions} isManager={isManager}
+              onForward={(items, flash) => setDialog({ type: 'forward', items, flash })}
               onEvent={(draft) => setDialog({ type: 'event', draft })}
               onOpenEvent={(d) => { setCalSel(d); setView('cal') }}
               onNudge={(to, m) => calls.nudge(to, allRoom.id, roomName(allRoom), m.body || m.file_name || '')}
@@ -1127,7 +1137,8 @@ function Workspace({ me }) {
             members={roomMembers} memberCount={memberCount} canPost={canPost} canManage={canManage}
             onMenu={() => setMenuOpen(true)} onPanel={() => setPanel((x) => !x)}
             onSend={send} onEdit={editMsg} onResend={resend} onDrop={dropFailed} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions} isManager={isManager}
-            onEvent={(draft) => setDialog({ type: 'event', draft })}
+            onForward={(items, flash) => setDialog({ type: 'forward', items, flash })}
+              onEvent={(draft) => setDialog({ type: 'event', draft })}
             onOpenEvent={(d) => { setCalSel(d); setView('cal') }}
             onNudge={(to, m) => calls.nudge(to, room.id, roomName(room), m.body || m.file_name || '')}
             onPopout={desktop?.popout ? () => desktop.popout(room.id) : null}

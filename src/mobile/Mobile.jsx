@@ -41,7 +41,9 @@ import SitePhotos from './sitephotos.jsx'
 import { MeasButton, GearTestButton } from '../Meas.jsx'
 import TipTicker, { MOBILE_TIPS, showTips, recentNotices } from '../Tips.jsx'
 import { HIDE } from '../Chat.jsx'
-import { QuickBar, NavSheet, NAV_APPS, navAppName, TripLog } from './nav.jsx'
+import { QuickBar, NavSheet, NAV_APPS, navAppName, TripLog, guideTo, locate, openNav } from './nav.jsx'
+import { findAddrs } from '../address.js'
+import { canForward } from '../Forward.jsx'
 import { PersonSheet, PhoneSheet, personPress, phoneOf, openPerson, GuardSheet } from './person.jsx'
 import { parsePoll, PollCard, PollSheet, ReadersSheet, SchedSheet, addSched, delSched, useSchedList, useScheduler, schedLabel, useRoomPrefs } from './extras.jsx'
 import { parseWhen } from './parsewhen.js'
@@ -529,8 +531,18 @@ function Body({ text, names, myName }) {
     if (/^[\w.+-]+@[\w-]+\.[\w.]+$/.test(x)) return <a key={i} href={'mailto:' + x} onClick={(e) => { e.preventDefault(); openUrl('mailto:' + x) }}>{x}</a>
     if (/^0\d{1,2}-?\d{3,4}-?\d{4}$/.test(x)) return <a key={i} href={'tel:' + x.replace(/-/g, '')} onClick={(e) => { e.preventDefault(); openUrl('tel:' + x.replace(/-/g, '')) }}>{x}</a>
     if (x.startsWith('@') && names.has(x.slice(1))) return <span key={i} className={`mention ${x.slice(1) === myName ? 'tome' : ''}`}>{x}</span>
-    return x
+    // 주소: 길게 누르면 [안내하기] 가 나온다 (어느 주소를 눌렀는지 data-addr 로 안다)
+    const at = findAddrs(x)
+    if (!at.length) return x
+    return <span key={i}>{at.map((a, j) => <span key={j}>{x.slice(j ? at[j - 1].end : 0, a.start)}<span data-addr={a.text}>{x.slice(a.start, a.end)}</span></span>)}{x.slice(at[at.length - 1].end)}</span>
   })
+}
+// 말풍선에서 안내할 곳: 누른 주소가 있으면 그것만, 없으면 글 속 주소 모두(3곳까지). 위치 공유는 그 위치
+function placesOf(m, pressed) {
+  const loc = parseLoc(m.body)
+  if (loc) return [{ name: '공유한 위치', lat: loc.lat, lng: loc.lng, shared: true }]
+  if (!m.body || parsePoll(m.body)) return []
+  return (pressed ? [pressed] : [...new Set(findAddrs(m.body).map((a) => a.text))].slice(0, 3)).map((name) => ({ name }))
 }
 
 function Room({ hist, online, me, room, msgs, profiles, events, reactions = {}, roomMembers, memberCount, canPost, canManage, roomName, actions, setDialog, setPanel, onBack, onOpenEvent }) {
@@ -687,11 +699,13 @@ function Room({ hist, online, me, room, msgs, profiles, events, reactions = {}, 
   }
 
   // 길게 누르면 반응·답장·복사·수정·고정·삭제
+  const [pressed, setPressed] = useState(null) // 길게 누른 주소
+  const openMenu = (m, el) => { const a = el?.closest?.('[data-addr]')?.dataset.addr || null; setPressed(a); setMenu(m); if (isNative) placesOf(m, a).forEach((d) => d.lat == null && locate(d.name)) }
   const hold = (m) => ({
-    onTouchStart: () => { press.current = setTimeout(() => { navigator.vibrate?.(15); setMenu(m) }, 450) },
+    onTouchStart: (e) => { const el = e.target; clearTimeout(press.current); press.current = setTimeout(() => { navigator.vibrate?.(15); openMenu(m, el) }, 450) },
     onTouchEnd: () => clearTimeout(press.current),
     onTouchMove: () => clearTimeout(press.current),
-    onContextMenu: (e) => { e.preventDefault(); setMenu(m) }
+    onContextMenu: (e) => { e.preventDefault(); clearTimeout(press.current); openMenu(m, e.target) }
   })
 
   // 큐엠톡 메시지(글·사진·파일, 사진 묶음은 모두)를 카톡으로 내보내기
@@ -916,8 +930,15 @@ function Room({ hist, online, me, room, msgs, profiles, events, reactions = {}, 
         <GuardSheet key={menu.id} onClose={() => setMenu(null)}>
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
             <div className="sh-rx">{REACTS.map((e) => <button key={e} onClick={() => { actions.react(menu.id, e); setMenu(null) }}>{e}</button>)}</div>
+            {placesOf(menu, pressed).map((d) => (
+              <div key={d.name} className="sh-nav">
+                <button onClick={() => { setMenu(null); guideTo(d) }}>안내하기<small>{d.name}{isNative && navAppName() ? ` · ${navAppName()}` : ''}</small></button>
+                {isNative && navAppName() && <button className="alt" onClick={() => { setMenu(null); openNav({ dest: d }) }}>다른 내비</button>}
+              </div>
+            ))}
             {canPost && <button onClick={() => { setReply(menu); setMenu(null); ta.current?.focus() }}>답장</button>}
             {menu.body && <button onClick={() => { navigator.clipboard?.writeText(menu.body).then(() => flash('복사했어요.'), () => {}); setMenu(null) }}>복사</button>}
+            {canForward(menu) && <button onClick={() => { const g = gal.heads.get(menu.id) || [menu]; setMenu(null); setDialog({ type: 'forward', items: g, flash }) }}>전달하기<small>{gal.heads.get(menu.id) ? `사진 ${gal.heads.get(menu.id).length}장 모두 ` : ''}큐엠톡의 다른 방으로 보내요</small></button>}
             {((menu.body && !parsePoll(menu.body)) || menu.file_url) && (
               <button onClick={() => { const g = gal.heads.get(menu.id) || [menu]; setMenu(null); toKakao(g) }}>카톡으로 보내기{gal.heads.get(menu.id) && <small>사진 {gal.heads.get(menu.id).length}장 모두</small>}</button>
             )}
