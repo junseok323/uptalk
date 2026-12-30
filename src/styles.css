@@ -1088,7 +1088,10 @@ aside .tbody{min-width:0}
 .sendst.bad{color:#e5534b;font-weight:600}
 .sendst button{font:inherit;font-weight:600;border:1px solid currentColor;background:transparent;color:inherit;padding:1px 8px;border-radius:10px;cursor:pointer}
 .bw > .sendst{align-self:flex-end;margin:2px 4px 0}
-.lightbox{touch-action:pan-y pinch-zoom}
+.zoomph{flex:1;align-self:stretch;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.zoomph img{max-width:100%;max-height:100%;object-fit:contain;flex:none;transform-origin:center;-webkit-user-drag:none}
+.zoomph.z{cursor:grab}
+.osz{margin-left:5px;font-size:11px;font-weight:400;opacity:.7}
 
 /* 연차·외근 현황판 */
 .todayb{border:1px solid var(--line,#3a3d44);border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:12.5px;background:var(--bg2,transparent)}

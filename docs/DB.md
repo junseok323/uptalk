@@ -66,7 +66,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 
 ## 메시지 (003)
 - `messages.reply_to`(답장 대상 id), `edited_at`(수정 시각), `file_url/file_name/file_size/file_type`
-- 파일은 Storage 버킷 `files` 의 `<user id>/<시각>-<파일이름>` (공개 주소, 50MB 까지). 사진(file_type image/*)은 미리보기
+- 파일은 Storage 버킷 `files` 의 `<user id>/<시각>-<파일이름>` (공개 주소, 50MB 까지). 사진(file_type image/*)은 미리보기. 휴대폰도 0.9.22 부터 사진을 줄이지 않고 원본으로 올린다 (HEIC 만 JPEG 로)
 - `message_reactions(message_id, user_id, emoji)` 이모지 반응. 실시간 DELETE 도 old 행 전체가 온다 (replica identity full)
 - 멘션은 본문에 `@이름` 그대로. 받는 쪽이 자기 이름이 있는지 보고 알림
 
