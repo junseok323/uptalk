@@ -167,6 +167,13 @@
 .sheet button{text-align:left;padding:15px 22px;font-size:16px;border-radius:0}
 .sheet button:active{background:var(--hov)}
 .sheet .danger{color:var(--danger)}
+/* 길게 누른 메뉴: 설명은 이름 아랫줄에. 작은 휴대폰에서 메뉴가 길면 안에서 밀어 본다 */
+.sheet{max-height:100%;overflow-y:auto}
+.sheet>button>small,.sheet .sh-nav small{display:block;margin-top:2px;font-size:12.5px;color:var(--mute);overflow-wrap:anywhere}
+.sheet .sh-nav{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+.sheet .sh-nav>button:first-child{flex:1;min-width:0;font-weight:700}
+.sheet .sh-nav small{font-weight:400}
+.sheet .sh-nav .alt{flex:none;margin-right:14px;padding:8px 12px;border:1px solid var(--line);border-radius:999px;font-size:13px;color:var(--mute)}
 .mpanel .mrow .av{flex:none}
 .onl{display:flex;gap:4px;overflow-x:auto;padding:4px 12px 10px}
 .onl button{display:flex;flex-direction:column;align-items:center;gap:4px;width:64px;flex:none;font-size:12px}
