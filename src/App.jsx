@@ -795,9 +795,9 @@ function Workspace({ me }) {
     fail(error)
   }
   // 업무 흐름 (상황 기록 창): 못 함·연장 요청·질문 → 연장 승인/거절·답변·다시 지시·취소. 모두 기록(task_logs)에 남고 상대에게 알림
-  const taskFlow = async (kind, t, { note = '', meta = null } = {}) => {
-    const ok = await tl.addLog(t.id, { kind, note, meta })
-    if (!ok) return
+  const taskFlow = async (kind, t, { note = '', meta = null, files = [] } = {}) => {
+    const ok = await tl.addLog(t.id, { kind, note, meta, files })
+    if (!ok) return false
     const pt = parseTask(t)
     if (kind === 'decline') return saveTask(t, { a: null, r: new Date(), m: note || '못 하게 됐어요' })
     if (kind === 'cancel') return saveTask(t, { x: true }, true)

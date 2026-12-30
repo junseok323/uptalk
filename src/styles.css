@@ -999,7 +999,10 @@ small.evv{color:var(--acc-ink,var(--acc))}
 .tl-row .tl-when{color:var(--mute);font-size:12px;min-width:72px}
 .tl-row .tl-who{font-weight:600;white-space:nowrap}
 .tl-row .tl-note{flex:1;white-space:pre-wrap;word-break:break-all}
+.tl-form.tdrop:not(.over){border-radius:0}
+.tl-row{flex-wrap:wrap}
 .tl-row .x{margin-left:auto}
+.tl-row .tfiles{flex:0 0 100%;padding:2px 0 3px}
 .recvlog{display:grid;gap:3px;max-height:180px;overflow:auto;border-top:1px solid var(--line);padding-top:6px;word-break:break-all}
 /* 업무 분류 관리 */
 .catdup{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,#e5534b 14%,transparent);font-size:13px}

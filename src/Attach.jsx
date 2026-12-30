@@ -44,7 +44,7 @@ function Local({ f, onDel }) {
 }
 
 // files: 새로 고른 File[], kept: 이미 올라간 [{url,name,type,size}] (수정할 때)
-export function AttachBox({ files, setFiles, kept = [], setKept }) {
+export function AttachBox({ files, setFiles, kept = [], setKept, label = '사진·파일' }) {
   const input = useRef(null)
   const [cap, setCap] = useState(null)
   const [msg, setMsg] = useState('')
@@ -54,7 +54,7 @@ export function AttachBox({ files, setFiles, kept = [], setKept }) {
   return (
     <div className="attbox">
       <div className="attrow">
-        <button type="button" className="btn ghost small" disabled={room <= 0} onClick={() => input.current?.click()}><ClipIcon />사진·파일</button>
+        <button type="button" className="btn ghost small" disabled={room <= 0} onClick={() => input.current?.click()}><ClipIcon />{label}</button>
         {desktop?.captureScreen && <button type="button" className="btn ghost small" disabled={room <= 0} onClick={capture}>
           <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><path d="M3 7V4h3M14 4h3v3M17 13v3h-3M6 16H3v-3" /></svg>화면 캡처</button>}
         <small className="muted">{msg || 'Ctrl+V로 붙여넣거나 끌어다 놓아도 돼요'}</small>

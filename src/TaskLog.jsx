@@ -1,13 +1,19 @@
 // 업무 진행 기록 창: 태그(문제 발생·자재 대기 등) + 메모를 남기고, 지금까지의 이력을 본다. 태그는 여기서 추가·수정·삭제
 import { plusWorkdays } from './holidays.js'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Modal } from './Dialogs.jsx'
 import { parseTask } from './taskmeta.js'
-import { FLOW } from './tasklog.js'
+import { FLOW, logFiles } from './tasklog.js'
+import { AttachBox, MAX_FILES, TaskFiles, dropHandlers } from './Attach.jsx'
 import { isPerson } from './config.js'
 
 const TAG_COLORS = ['#e5534b', '#d9822b', '#c9a400', '#2e9e5b', '#3b82f6', '#8b5cf6', '#8b8b8b']
 const when = (s) => { const d = new Date(s); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
+
+// 메모 칸에 서류를 붙여넣거나 끌어다 놓기
+const dropTo = (setFiles, setOver) => dropHandlers((fs) => setFiles((x) => [...x, ...fs].slice(0, MAX_FILES)), setOver)
+const SAVE_ERR = '저장하지 못했어요. 잠시 뒤 다시 해 주세요.'
+const FILE_ERR = '서류를 올리지 못했어요. 파일 크기(50MB까지)와 인터넷을 확인하고 다시 눌러 주세요.'
 
 // 업무에 붙은 지금 태그
 export function TagChip({ log, onClick }) {
@@ -21,19 +27,22 @@ export function TaskLogDialog({ me, task, profiles, tl, onClose, onFlow }) {
   const cur = tl.tagOf(task.id)
   const [tagId, setTagId] = useState(null)
   const [note, setNote] = useState('')
+  const [files, setFiles] = useState([])
+  const [over, setOver] = useState(false)
   const [manage, setManage] = useState(false)
   const [nt, setNt] = useState({ name: '', color: TAG_COLORS[0] })
   const [edit, setEdit] = useState(null) // {id, name, color}
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  useEffect(() => { setErr('') }, [tagId, note, files])
   const can = task.assignee === me.id || task.created_by === me.id
   const tag = tl.tags.find((x) => x.id === tagId) || null
   const send = async (resolved = false) => {
-    if (!resolved && !tag && !note.trim()) { setErr('태그를 고르거나 메모를 적어 주세요.'); return }
+    if (!resolved && !tag && !note.trim() && !files.length) { setErr('태그를 고르거나, 메모를 적거나, 서류를 붙여 주세요.'); return }
     setBusy(true); setErr('')
-    const ok = await tl.addLog(task.id, { tag: resolved ? null : tag, note, resolved })
+    const ok = await tl.addLog(task.id, { tag: resolved ? null : tag, note, resolved, files })
     setBusy(false)
-    if (ok) { setTagId(null); setNote('') } else setErr('저장하지 못했어요. 잠시 뒤 다시 해 주세요.')
+    if (ok) { setTagId(null); setNote(''); setFiles([]) } else setErr(files.length ? FILE_ERR : SAVE_ERR)
   }
   const other = task.assignee === me.id ? task.created_by : task.assignee
   return (
@@ -46,7 +55,7 @@ export function TaskLogDialog({ me, task, profiles, tl, onClose, onFlow }) {
 
       {onFlow && !task.done && <FlowBox me={me} task={task} profiles={profiles} ask={tl.askOf(task)} onFlow={onFlow} />}
 
-      {can && !task.done && <div className="tl-form">
+      {can && !task.done && <div className={`tl-form tdrop ${over ? 'over' : ''}`} {...dropTo(setFiles, setOver)}>
         <div className="tl-tags">
           {tl.tags.map((t) => (
             <button type="button" key={t.id} className={`tl-tag ${tagId === t.id ? 'on' : ''}`} style={{ '--c': t.color }} onClick={() => setTagId(tagId === t.id ? null : t.id)}>{t.name}</button>
@@ -76,10 +85,11 @@ export function TaskLogDialog({ me, task, profiles, tl, onClose, onFlow }) {
           <small className="muted">태그를 지워도 지난 기록에는 그대로 남아요.</small>
         </div>}
         <textarea className="f" rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="무슨 일인지 짧게 적어 주세요 (예: 센서 2개 불량, 내일 재입고)" />
+        <AttachBox label="서류·사진" files={files} setFiles={setFiles} />
         {err && <small style={{ color: '#e5534b' }}>{err}</small>}
         <div className="tl-acts">
           {cur && <button type="button" className="btn ghost" disabled={busy} onClick={() => send(true)}>문제 해결됨</button>}
-          <button type="button" className="btn" disabled={busy} onClick={() => send(false)}>{tag ? `[${tag.name}] 달기` : '기록 남기기'}</button>
+          <button type="button" className="btn" disabled={busy} onClick={() => send(false)}>{busy && files.length ? '올리는 중' : tag ? `[${tag.name}] 달기` : '기록 남기기'}</button>
         </div>
         <small className="muted">{profiles[other]?.name ? `${profiles[other].name}님에게 알림이 가요.` : ''}</small>
       </div>}
@@ -95,6 +105,7 @@ export function TaskLogDialog({ me, task, profiles, tl, onClose, onFlow }) {
               : l.resolved ? <em className="ttag" style={{ background: '#2e9e5b' }}>해결</em> : l.tag ? <em className="ttag" style={{ background: l.color || '#e5534b' }}>{l.tag}</em> : null}
             <span className="tl-note">{l.meta?.due ? `→ ${when(l.meta.due)} ` : ''}{l.meta?.to ? `→ ${profiles[l.meta.to]?.name ?? ''} ` : ''}{l.note}</span>
             {l.user_id === me.id && <button type="button" className="x" aria-label="기록 지우기" title="지우기" onClick={() => tl.delLog(l)}>×</button>}
+            <TaskFiles files={logFiles(l)} />
           </div>
         ))}
       </div>
@@ -114,12 +125,16 @@ function FlowBox({ me, task, profiles, ask, onFlow }) {
   const [d, setD] = useState(plusWorkdays(1, base))
   const [tm, setTm] = useState(`${pad(base.getHours())}:${pad(base.getMinutes())}`)
   const [to, setTo] = useState('')
+  const [files, setFiles] = useState([])
+  const [over, setOver] = useState(false)
+  const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   if (!mine && !gave) return null
-  const go = async (kind, data = {}) => { setBusy(true); await onFlow(kind, task, { note, ...data }); setBusy(false); setMode(null); setNote('') }
+  const go = async (kind, data = {}) => { setBusy(true); setErr(''); const ok = await onFlow(kind, task, { note, files, ...data }); setBusy(false); if (ok === false) return setErr(files.length ? FILE_ERR : SAVE_ERR); reset() }
+  const reset = () => { setMode(null); setNote(''); setFiles([]); setErr('') }
   const people = Object.values(profiles).filter((p) => isPerson(p) && p.id !== task.assignee).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
   const need = { decline: '못 하는 이유', extend: '연장이 필요한 이유', question: '궁금한 점', answer: '답변', extend_no: '연장이 어려운 이유 (선택)', reassign: '넘기는 이유 (선택)', cancel: '취소 이유 (선택)' }
-  const ok = (k) => (['decline', 'extend', 'question', 'answer'].includes(k) ? note.trim() : true) && (k !== 'reassign' || to)
+  const ok = (k) => (k === 'answer' ? note.trim() || files.length : ['decline', 'extend', 'question'].includes(k) ? note.trim() : true) && (k !== 'reassign' || to)
   const who = (id) => profiles[id]?.name ?? ''
   return (
     <div className="flowbox">
@@ -144,7 +159,7 @@ function FlowBox({ me, task, profiles, ask, onFlow }) {
           <button type="button" className="ta bad" onClick={() => setMode('cancel')}>{pt.approval ? '결재 요청 취소' : '업무 취소'}</button>
         </>}
       </div>}
-      {mode && <div className="flowform">
+      {mode && <div className={`flowform tdrop ${over ? 'over' : ''}`} {...dropTo(setFiles, setOver)}>
         <b className="small">{FLOW[mode]?.label || '답변'}</b>
         {mode === 'extend' && <div className="row">
           <label>새 마감일<input className="f" type="date" value={d} min={dstr(new Date())} onChange={(e) => setD(e.target.value)} /></label>
@@ -155,11 +170,13 @@ function FlowBox({ me, task, profiles, ask, onFlow }) {
           {people.map((p) => <option key={p.id} value={p.id}>{p.id === me.id ? `${p.name} (나)` : p.name}</option>)}
         </select></label>}
         <textarea className="f" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={need[mode]} />
+        <AttachBox label="서류·사진" files={files} setFiles={setFiles} />
+        {err && <small style={{ color: '#e5534b' }}>{err}</small>}
         <div className="tl-acts">
-          <button type="button" className="btn ghost" onClick={() => { setMode(null); setNote('') }}>취소</button>
+          <button type="button" className="btn ghost" disabled={busy} onClick={reset}>취소</button>
           <button type="button" className={`btn ${mode === 'cancel' || mode === 'decline' ? 'danger' : ''}`} disabled={busy || !ok(mode)}
             onClick={() => go(mode, mode === 'extend' ? { meta: { due: `${d}T${tm}:00` } } : mode === 'reassign' ? { meta: { from: task.assignee, to } } : {})}>
-            {{ decline: '못 한다고 알리기', extend: '연장 요청 보내기', question: '질문 보내기', answer: '보내기', extend_no: '연장 거절', reassign: '다시 지시하기', cancel: pt.approval ? '요청 취소하기' : '업무 취소하기' }[mode]}
+            {busy && files.length ? '올리는 중' : { decline: '못 한다고 알리기', extend: '연장 요청 보내기', question: '질문 보내기', answer: '보내기', extend_no: '연장 거절', reassign: '다시 지시하기', cancel: pt.approval ? '요청 취소하기' : '업무 취소하기' }[mode]}
           </button>
         </div>
         <small className="muted">{mine ? `${who(task.created_by)}님에게 알림이 가요.` : mode === 'reassign' ? '새 담당자에게 업무가 가고, 수락부터 다시 시작해요.' : `${who(task.assignee)}님에게 알림이 가요.`}</small>
