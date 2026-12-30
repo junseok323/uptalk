@@ -5,6 +5,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase.js'
 import { notify } from './platform.js'
 import { parseTask } from './taskmeta.js'
+import { uploadMany } from './files.js'
+
+// 기록에 붙은 서류·사진: meta.files = [{url, name, type, size}] (업무 첨부 tasks.files 와 같은 모양)
+export const logFiles = (l) => (Array.isArray(l?.meta?.files) ? l.meta.files : [])
 
 // 기록들(오래된 것부터)에서 지금 붙어 있는 태그: 마지막 태그 기록. 그 뒤에 '해결'이 있으면 없음
 export function currentTag(list) {
@@ -74,10 +78,12 @@ export function useTaskLogs(me, tasks, profiles, fail = () => {}) {
         if (!t || (t.assignee !== me.id && t.created_by !== me.id)) return
         const who = live.current.profiles[l.user_id]?.name || '동료'
         const what = FLOW[l.kind]?.who || (l.resolved ? '문제를 해결했어요' : l.tag ? `[${l.tag}] 표시를 달았어요` : '진행 상황을 남겼어요')
+        const n = logFiles(l).length
+        const text = [parseTask(t).title, l.note, n ? `첨부 ${n}개` : ''].filter(Boolean).join(' · ')
         const rw = l.kind === 'rework' || l.kind === 'ap_no'
         if (l.kind === 'rework') reworkSeen.current[l.task_id] = Date.now()
         const hot = rw || (l.tag && !l.resolved)
-        notify({ title: `${who}님이 ${FLOW[l.kind] ? '' : '업무에 '}${what}`, body: `${parseTask(t).title}${l.note ? ` · ${l.note}` : ''}`.slice(0, 140), initial: hot ? '!' : '✓', color: hot ? l.color || '#d93025' : undefined, ink: hot ? '#fff' : undefined, view: 'tasks', ...(rw ? { key: `task:${l.task_id}` } : {}) })
+        notify({ title: `${who}님이 ${FLOW[l.kind] ? '' : '업무에 '}${what}`, body: text.slice(0, 140), initial: hot ? '!' : '✓', color: hot ? l.color || '#d93025' : undefined, ink: hot ? '#fff' : undefined, view: 'tasks', ...(rw ? { key: `task:${l.task_id}` } : {}) })
       })
       .subscribe()
     const vis = () => { if (!document.hidden) load() }
@@ -85,7 +91,14 @@ export function useTaskLogs(me, tasks, profiles, fail = () => {}) {
     return () => { supabase.removeChannel(c); document.removeEventListener('visibilitychange', vis) }
   }, [me?.id, load])
 
-  const addLog = async (taskId, { tag = null, note = '', resolved = false, kind = 'note', meta = null }) => {
+  const addLog = async (taskId, { tag = null, note = '', resolved = false, kind = 'note', meta = null, files = [] }) => {
+    // 서류가 하나라도 안 올라가면 기록도 남기지 않는다 (빠진 줄 모르고 넘어가지 않게)
+    if (files.length) {
+      const up = await uploadMany(files, me.id)
+      const bad = up.find((x) => x.error)
+      if (bad) { fail(bad.error); return false }
+      meta = { ...meta, files: up.map(({ meta: m }) => ({ url: m.file_url, name: m.file_name, type: m.file_type, size: m.file_size })) }
+    }
     const row = { task_id: taskId, user_id: me.id, tag: tag?.name || null, color: tag?.color || null, note: note.trim() || null, resolved, kind, meta }
     const r = await supabase.from('task_logs').insert(row).select().single()
     if (r.error) { fail(r.error); return false }

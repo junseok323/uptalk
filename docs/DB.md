@@ -94,6 +94,9 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 - 직원은 읽기만, 쓰기는 `is_manager()` (경영지원부, 007 이후 관리자 포함).
 - 알림: 당번인 사람 기기에서만. 휴대폰은 2주치를 예약 알림으로, PC 는 켜져 있는 동안.
 
+## 업무 상황 기록 첨부
+- 상황 기록의 첨부는 `task_logs.meta.files` = `[{url, name, type, size}]` (`tasks.files` 와 같은 모양, 파일은 `files` 버킷). 표는 바꾸지 않았다.
+
 ## 결재 요청
 - 새 표 없이 `tasks` 를 쓴다. `title` 마지막 상태 줄에 `p=1` 이 있으면 결재 요청이고, `assignee` 가 결재자다.
 - 승인 = `done` + `a`·`c`, 반려 = `r` (이유는 `task_logs` 의 kind `ap_no`), 다시 요청 = `r` 지우기.
