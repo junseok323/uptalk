@@ -1,4 +1,4 @@
-// 화면 위쪽에 '프로그램 꿀팁'이 한 줄씩 흘러간다. × 를 누르면 앱을 다시 켤 때까지 숨김 (더보기 › 꿀팁 다시 보기로 바로 켤 수 있다)
+// 화면 위쪽에 '프로그램 꿀팁'이 한 줄씩 흘러간다. × 를 누르면 앱을 다시 켤 때까지 숨김 (휴대폰은 더보기 › 꿀팁 다시 보기에서 바로 켤 수 있다). 지난 꿀팁은 TipHistory.jsx
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { parseNotice } from './Notice.jsx'
 
@@ -28,6 +28,7 @@ export const PC_TIPS = [
 const KEY = 'qm-tips-hide'
 try { localStorage.removeItem(KEY) } catch {} // 예전 7일 숨김은 지운다
 let hidden = false // 이번 실행에서만 숨김
+export const tipsHidden = () => hidden
 export const showTips = () => { hidden = false; window.dispatchEvent(new Event('qm-tips-show')) }
 // 전체 공지도 같은 줄에 흐른다: 최근 14일 안의 공지(최신 5개)를 꿀팁 사이사이에 끼운다
 export function recentNotices(rooms, msgs, onOpen) {
@@ -49,6 +50,7 @@ const TIPS_URL = 'https://raw.githubusercontent.com/junseok323/uptalk/main/tips/
 const DKEY = 'qm-tips-daily'
 let daily = (() => { try { return JSON.parse(localStorage.getItem(DKEY)) } catch { return null } })()
 let fetching = null
+export const todayTips = () => daily
 function useDailyTips(which, fallback) {
   const [d, setD] = useState(daily)
   useEffect(() => {
@@ -65,12 +67,12 @@ function useDailyTips(which, fallback) {
 }
 
 // 꿀팁 줄과 공지 줄을 따로 (공지가 있을 때만 공지 줄이 하나 더 생긴다)
-export default function TipTicker({ tips: fallback, which, notices = [] }) {
+export default function TipTicker({ tips: fallback, which, notices = [], onTips }) {
   const tips = useDailyTips(which, fallback)
   return (
     <>
       {notices.length > 0 && <Ticker kind="nt" label="공지" items={notices} />}
-      <Ticker kind="tip" label="꿀팁" items={tips.map((text) => ({ text }))} />
+      <Ticker kind="tip" label="꿀팁" items={tips.map((text) => ({ text }))} onBar={onTips} />
     </>
   )
 }
@@ -78,7 +80,8 @@ export default function TipTicker({ tips: fallback, which, notices = [] }) {
 const posOf = {} // 줄마다 흐르는 순번 (화면을 오가며 다시 그려져도 이어서)
 const hideOf = {} // 줄마다 이번 실행에서 숨김
 const heldOf = {} // 눌러서 본 줄: 돌아오면 5초 멈췄다가 다시 흐른다
-function Ticker({ kind, label, items }) {
+// onBar 가 있으면 줄 아무 데나 눌러도 열린다 (PC 꿀팁 줄: 지난 꿀팁)
+function Ticker({ kind, label, items, onBar }) {
   // 글들을 줄줄이 이어서 끊김 없이 흘린다: 화면이 넓으면 여러 개가 함께 보이고, 좁으면 하나씩 지나간다
   const [start] = useState(() => (posOf[kind] ??= kind === 'nt' ? 0 : Math.floor(Math.random() * Math.max(1, items.length))))
   const [hide, setHide] = useState(() => (kind === 'tip' ? hidden : !!hideOf[kind]))
@@ -108,12 +111,12 @@ function Ticker({ kind, label, items }) {
     <em key={copy + ':' + k} className={it.onClick ? 'link' : ''} onClick={it.onClick ? open(it) : undefined} aria-hidden={copy ? true : undefined}>{it.text}</em>
   ))
   return (
-    <div className={`tipbar ${kind}`} role="note">
-      <b className={kind === 'nt' ? 'nt' : ''}>{label}</b>
+    <div className={`tipbar ${kind}${onBar ? ' link' : ''}`} role="note" title={onBar ? '눌러서 지난 꿀팁 보기' : undefined} onClick={onBar}>
+      <b className={kind === 'nt' ? 'nt' : ''} {...(onBar && { role: 'button', tabIndex: 0, 'aria-label': '지난 꿀팁 보기', onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onBar() } } })}>{label}</b>
       <div className="tipwin">
         <div className="train" ref={train} key={sig} style={{ animationDuration: `${dur}s`, animationPlayState: held ? 'paused' : undefined }}>{row(0)}{row(1)}</div>
       </div>
-      <button type="button" aria-label={`${label} 줄 숨기기`} onClick={() => { if (kind === 'tip') hidden = true; else hideOf[kind] = true; setHide(true) }}>×</button>
+      <button type="button" aria-label={`${label} 줄 숨기기`} onClick={(e) => { e.stopPropagation(); if (kind === 'tip') hidden = true; else hideOf[kind] = true; setHide(true) }}>×</button>
     </div>
   )
 }
