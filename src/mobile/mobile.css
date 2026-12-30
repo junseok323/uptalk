@@ -280,7 +280,7 @@
 .mviewer img{max-width:100%;max-height:calc(100% - 70px);object-fit:contain;margin:auto;display:block}
 .mviewer .vbar{display:flex;align-items:center;gap:8px;padding:10px 14px calc(10px + var(--sb));color:#ddd;font-size:13px}
 .mviewer .vbar span{flex:1}
-.mviewer .vbar button{padding:8px 12px;background:#222;color:#fff;border:1px solid #444;border-radius:var(--r2)}
+.mviewer .vbar button{padding:8px 12px;white-space:nowrap;background:#222;color:#fff;border:1px solid #444;border-radius:var(--r2)}
 .mloc{display:flex;align-items:center;gap:10px;padding:10px 12px;min-width:180px;background:none;border:0;color:inherit;text-align:left}
 .mloc .pin{font-size:26px;color:var(--acc);display:grid;place-items:center}
 .mloc small{display:block;opacity:.7}
@@ -377,10 +377,8 @@
 .mpaste .box{background:var(--bg);border-radius:var(--r);padding:14px;max-width:420px;width:100%;border:1px solid var(--line)}
 .mpaste img{display:block;max-width:100%;max-height:55vh;margin:0 auto 12px;border-radius:var(--r2);object-fit:contain}
 .mpaste .acts{display:flex;gap:8px;justify-content:flex-end}
-.mviewer .vimg{flex:1;min-height:0;display:flex;overflow:auto}
-.mviewer .vimg img{max-height:100%}
-.mviewer .vimg.z{display:block}
-.mviewer .vimg.z img{max-width:none;max-height:none;width:220%;margin:0}
+.mviewer .vimg{flex:1;min-height:0;display:flex}
+.mviewer .vimg img{max-height:100%;margin:0}
 .mperson .ph{margin:2px 0 8px;font-size:20px;font-weight:700;letter-spacing:.3px;display:flex;flex-direction:column;gap:2px}
 .mperson .ph small{font-size:12.5px;font-weight:400;color:var(--mute);letter-spacing:0}
 .mperson .call{background:var(--acc)!important;color:var(--on-acc)!important;font-weight:700}
@@ -503,7 +501,6 @@ html.kb-open .mob{--sb:0px}
 .mviewer .vnav.l{left:6px}
 .mviewer .vnav.r{right:6px}
 .mviewer .vcount{font-style:normal;color:#999;margin-left:6px}
-.mviewer,.mviewer .vimg:not(.z){touch-action:pan-y pinch-zoom}
 .mtoday{padding:10px 12px 0}
 .mtoday .todayb{margin:0}
 

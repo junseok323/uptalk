@@ -10,9 +10,8 @@ import { uploadMany, sizeText } from '../files.js'
 import { useTalkScroll, useFind, useRefs } from '../history.js'
 import { galleries } from '../gallery.js'
 import Gallery from '../Gallery.jsx'
-import { Thumb, FullPhoto } from '../Photo.jsx'
+import { Thumb, ZoomPhoto, SaveOriginal } from '../Photo.jsx'
 import { LinkCard, VideoMsg, firstUrl } from '../LinkPreview.jsx'
-import { swipeHandlers } from '../Media.jsx'
 import { TodayBoard } from '../Today.jsx'
 import { useAbsent } from '../attendance.js'
 import { teamOf } from '../Dialogs.jsx'
@@ -31,7 +30,7 @@ import { SystemBars, SystemBarsStyle } from '@capacitor/core'
 import mark from '../qm-mark.png'
 import { useNotifyOff, usePushLeft } from '../useNotifyOff.js'
 import { REQUEST_ROOM } from '../TopBar.jsx'
-import { shrinkImage, getLocation, locBody, parseLoc, startRecording } from './media.js'
+import { originalImage, getLocation, locBody, parseLoc, startRecording } from './media.js'
 import { ShareSheet } from './share.jsx'
 import { vendorOf } from '../biz.js'
 import { OrderBook } from '../Biz.jsx'
@@ -562,10 +561,7 @@ function Room({ hist, online, me, room, msgs, profiles, events, reactions = {}, 
   const [pill, setPill] = useState(false) // 입력창 길게 누르면 '붙여넣기'
   const [pasteImg, setPasteImg] = useState(null) // 붙여넣은 사진 미리보기 { file, url }
   const pressT = useRef(0)
-  const [zoom, setZoom] = useState(false) // 사진 두 번 누르면 확대
-  const tap = useRef(0)
   const [viewer, setViewer] = useState(null) // 크게 보는 사진
-  useEffect(() => setZoom(false), [viewer])
   const [rec, setRec] = useState(null) // 녹음 중 { r, started }
   const [, tickRec] = useState(0)
   const camIn = useRef(null), albumIn = useRef(null)
@@ -632,7 +628,7 @@ function Room({ hist, online, me, room, msgs, profiles, events, reactions = {}, 
     if (!files.length) return
     const rt = reply?.id ?? null
     setUpload(files.length > 1 ? `사진·파일 ${files.length}개` : files[0].name)
-    const res = await uploadMany(files, me.id, shrinkImage, (d, n) => n > 1 && setUpload(`${n}개 중 ${d}개 올리는 중`))
+    const res = await uploadMany(files, me.id, originalImage, (d, n) => n > 1 && setUpload(`${n}개 중 ${d}개 올리는 중`))
     for (const [i, r] of res.entries()) {
       if (r.error) { flash(`${r.file.name}: ${r.error.message || r.error}`); continue }
       try { await actions.send({ ...r.meta, reply_to: i === 0 ? rt : null }) } catch (err) { flash('파일을 보내지 못했어요: ' + (err.message || err)) }
@@ -906,17 +902,16 @@ function Room({ hist, online, me, room, msgs, profiles, events, reactions = {}, 
         </div>
       )}
       {viewer && (
-        <div className="mviewer" onClick={() => setViewer(null)}
-          {...swipeHandlers(stepPhoto, () => zoom)}>
+        <div className="mviewer" onClick={() => setViewer(null)}>
           {vi > 0 && <button className="vnav l" aria-label="이전 사진" onClick={(e) => { e.stopPropagation(); stepPhoto(-1) }}>‹</button>}
           {vi >= 0 && vi < photos.length - 1 && <button className="vnav r" aria-label="다음 사진" onClick={(e) => { e.stopPropagation(); stepPhoto(1) }}>›</button>}
-          <div className={`vimg ${zoom ? 'z' : ''}`} onClick={(e) => { e.stopPropagation(); const t = Date.now(); if (t - tap.current < 300) setZoom((x) => !x); tap.current = t }}>
-            <FullPhoto key={viewer.id} url={viewer.file_url} alt={viewer.file_name} />
+          <div className="vimg" onClick={(e) => e.stopPropagation()}>
+            <ZoomPhoto key={viewer.id} url={viewer.file_url} alt={viewer.file_name} onStep={stepPhoto} />
           </div>
           <div className="vbar" onClick={(e) => e.stopPropagation()}>
             <span>{profiles[viewer.user_id]?.name} · {hm(viewer.created_at)}{photos.length > 1 && vi >= 0 && <em className="vcount"> {vi + 1} / {photos.length}</em>}</span>
             <button onClick={() => toKakao([viewer])}>카톡으로</button>
-            <button onClick={() => openUrl(viewer.file_url)}>저장·공유</button>
+            <SaveOriginal key={viewer.id} m={viewer} />
             <button onClick={() => setViewer(null)}>닫기</button>
           </div>
         </div>

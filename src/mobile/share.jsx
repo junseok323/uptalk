@@ -2,17 +2,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../supabase.js'
 import { uploadFile, sizeText } from '../files.js'
-import { shrinkImage } from './media.js'
+import { originalImage } from './media.js'
 import { CapApp, isAndroid, isIOSApp, notify } from '../platform.js'
 
-// 여러 장을 3개씩 동시에 줄이고 올린 뒤, 고른 순서대로 메시지를 넣는다. 실패하면 알림
+// 여러 장을 3개씩 동시에 원본으로 올린 뒤, 고른 순서대로 메시지를 넣는다. 실패하면 알림
 async function sendInBackground({ files, text, room, me, label }) {
   const metas = new Array(files.length)
   let next = 0, failed = 0
   const worker = async () => {
     while (next < files.length) {
       const i = next++
-      try { metas[i] = await uploadFile(await shrinkImage(files[i]), me.id) } catch { failed++ }
+      try { metas[i] = await uploadFile(await originalImage(files[i]), me.id) } catch { failed++ }
     }
   }
   await Promise.all([worker(), worker(), worker()])

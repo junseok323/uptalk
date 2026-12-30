@@ -1,16 +1,19 @@
-// 휴대폰 채팅: 사진 줄이기, 위치, 음성 녹음
-// 큰 사진은 긴 변 2048px JPEG 로 줄여서 빨리 보낸다 (GIF·작은 사진은 그대로)
-export async function shrinkImage(f) {
-  if (!f.type?.startsWith('image/') || f.type === 'image/gif' || f.size < 300 * 1024) return f
+// 휴대폰 채팅: 사진 원본, 위치, 음성 녹음
+// 사진은 줄이지 않고 원본 그대로 보낸다 (채팅방에는 files.js 의 저용량 미리보기가 보인다).
+// 아이폰 HEIC 처럼 PC·안드로이드에서 안 열리는 사진만 같은 크기의 JPEG 로 바꾼다
+const OPENS = /^image\/(jpeg|jpg|png|gif|webp|bmp|avif|svg\+xml)$/
+const MAX_PX = 16777216 // 아이폰 캔버스 한도 (1600만 화소). 넘으면 빈 사진이 나온다
+export async function originalImage(f) {
+  if (!f.type?.startsWith('image/') || OPENS.test(f.type)) return f
   try {
     const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' })
-    const k = Math.min(1, 1920 / Math.max(bmp.width, bmp.height))
+    const k = Math.min(1, Math.sqrt(MAX_PX / (bmp.width * bmp.height)))
     const c = document.createElement('canvas')
-    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k)
+    c.width = Math.floor(bmp.width * k); c.height = Math.floor(bmp.height * k)
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height)
-    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.82))
-    if (!blob || blob.size >= f.size) return f
-    return new File([blob], f.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' })
+    bmp.close?.()
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.95))
+    return blob ? new File([blob], f.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }) : f
   } catch { return f }
 }
 
