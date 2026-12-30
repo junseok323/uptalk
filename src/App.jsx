@@ -19,6 +19,7 @@ import TopBar, { WindowButton } from './TopBar.jsx'
 import WhatsNew from './WhatsNew.jsx'
 import { useCamOpen } from './mobile/sitecam.jsx'
 import TipTicker, { PC_TIPS, recentNotices } from './Tips.jsx'
+import { TipHistoryDialog } from './TipHistory.jsx'
 import { UI_VERSION } from './changelog.js'
 import ProfileDialog, { PhoneAsk } from './ProfileDialog.jsx'
 import AdminDialog from './AdminDialog.jsx'
@@ -1074,7 +1075,8 @@ function Workspace({ me }) {
     <div className="shell">
     <TopBar me={me} rooms={rooms} version={version} msgs={msgs} reactions={reactions} profiles={profiles} loadMsgs={loadMsgs} onReact={react} isManager={isManager} onProfile={() => setDialog({ type: 'profile' })} />
     <WhatsNew />
-    <TipTicker which="pc" tips={PC_TIPS} notices={recentNotices(rooms, msgs, openRoom)} />
+    <TipTicker which="pc" tips={PC_TIPS} notices={recentNotices(rooms, msgs, openRoom)} onTips={() => setDialog({ type: 'tips' })} />
+    {dialog?.type === 'tips' && <TipHistoryDialog onClose={() => setDialog(null)} />}
     <AlarmBar me={me} alarms={alarms} onDismiss={dismissAlarm} onDone={(t) => !t.done && taskAction('done', t)} />
     <SignupBar list={dialog?.type === 'admin' ? [] : signups} onOpen={() => setDialog({ type: 'admin' })} />
     <PwReqBar requests={dialog?.type === 'admin' ? [] : pwReqs} profiles={profiles} onOpen={() => setDialog({ type: 'admin' })} />

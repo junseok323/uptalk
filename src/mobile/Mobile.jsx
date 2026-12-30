@@ -39,6 +39,7 @@ import TaskBook, { approvalsOf, openOf } from '../TaskBook.jsx'
 import SitePhotos from './sitephotos.jsx'
 import { MeasButton, GearTestButton } from '../Meas.jsx'
 import TipTicker, { MOBILE_TIPS, showTips, recentNotices } from '../Tips.jsx'
+import { TipHistorySheet } from '../TipHistory.jsx'
 import { HIDE } from '../Chat.jsx'
 import { QuickBar, NavSheet, NAV_APPS, navAppName, TripLog, guideTo, locate, openNav } from './nav.jsx'
 import { findAddrs } from '../address.js'
@@ -1127,6 +1128,7 @@ function More({ me, profiles, rooms, isAdmin, pwReqs, signups = 0, isManager, up
   const [ver, setVer] = useState('')
   const [navApp, setNavApp] = useState(navAppName)
   const [trips, setTrips] = useState(false)
+  const [tips, setTips] = useState(false)
   const [nat, setNat] = useState(0)
   const [checking, setChecking] = useState('')
   const [notif, setNotif] = useState(null)
@@ -1229,7 +1231,7 @@ function More({ me, profiles, rooms, isAdmin, pwReqs, signups = 0, isManager, up
         <div className="menu-l">
           {update && <button className="hl" onClick={() => (update.apk ? installApk() : openUrl(APK_URL))}>새 버전 설치하기<small>{update.apk ? '앱이 직접 받아서 설치 창을 띄워요' : `지금 ${update.cur} → ${update.next}`}</small></button>}
           {isNative && <button onClick={() => { const cur = (localStorage.getItem('qm-nav') || '').replace(/"/g, ''); const i = NAV_APPS.findIndex((x) => x.id === cur); const nx = NAV_APPS[(i + 1) % NAV_APPS.length]; localStorage.setItem('qm-nav', JSON.stringify(nx.id)); setNavApp(nx.name) }}>길안내 앱<small>{navApp || 'T맵'} · 현장가기·복귀하기는 마지막에 쓴 앱으로 열려요</small></button>}
-          <button onClick={() => { showTips(); setTab('chat') }}>꿀팁 다시 보기<small>채팅 화면 위에 흐르는 꿀팁을 다시 켜요 (×로 닫으면 앱을 다시 켤 때 또 떠요)</small></button>
+          <button onClick={() => setTips(true)}>꿀팁 다시 보기<small>지난 꿀팁을 날짜별로 모아 봐요</small></button>
           <button onClick={() => setTrips(true)}>출장 일지<small>현장가기·복귀하기 기록{isManager ? ' · 전체 직원 보기' : ''}</small></button>
           <button onClick={() => openUrl(MEAS_URL)}>계측프로그램 열기<small>회사 계측 프로그램을 브라우저로 열어요</small></button>
           {(isNative || webNotif) && <button className="swrow" role="switch" aria-checked={bellOn} onClick={flipBell}>
@@ -1251,6 +1253,7 @@ function More({ me, profiles, rooms, isAdmin, pwReqs, signups = 0, isManager, up
       {inviting && <InstallShare onClose={() => setInviting(false)} />}
       {phone && <PhoneSheet me={me} profile={my} onClose={() => setPhone(false)} />}
       {trips && <TripLog me={me} profiles={profiles} isManager={isManager} onClose={() => setTrips(false)} />}
+      {tips && <TipHistorySheet onClose={() => setTips(false)} onShow={() => { setTips(false); showTips(); setTab('chat') }} />}
       {req != null && (
         <div className="sheet-bg" onClick={() => setReq(null)}>
           <form className="sheet req" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); sendRequest() }}>

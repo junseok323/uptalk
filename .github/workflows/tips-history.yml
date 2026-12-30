@@ -1,0 +1,32 @@
+name: 지난 꿀팁 모으기
+
+# 매일 아침 tips/tips.json 이 바뀌면 그날 꿀팁을 tips/history.json 에 쌓는다. 앱의 [꿀팁 다시 보기]가 이 파일을 읽는다
+on:
+  push:
+    branches: [main]
+    paths: ['tips/tips.json']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tips-history
+
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - run: node scripts/tips-history.mjs
+      - name: 바뀌었으면 main 에 올리기
+        run: |
+          git add tips/history.json
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "지난 꿀팁에 $(node -p "require('./tips/tips.json').date") 추가"
+          for i in 1 2 3; do git push && exit 0; git pull --rebase; done
+          exit 1
