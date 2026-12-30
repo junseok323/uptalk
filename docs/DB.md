@@ -15,11 +15,19 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 | 27 | `supabase/migrations/027_ios_push.sql` | 아이폰 푸시: push_tokens 에 platform·muted, 앱 아이콘 숫자 `push_badges` |
 | 28 | `supabase/migrations/028_commute.sql` | 출퇴근 기록, 회사·현장, 주소 찾기 |
 | 29 | `supabase/migrations/029_commute_kind.sql` | 출퇴근 장소를 회사·현장으로 구분 |
+| 30 | `supabase/migrations/030_signup_approval.sql` | 가입 승인: `approvals`, 모든 표의 "approved only" 정책, 요청 검사 `check_request` |
 | 7 | `supabase/migrations/007_admin.sql` | 관리자(`admins`), 가입자 관리 함수 `admin_*` |
 
 ## 로그인
 이메일 대신 이름. `src/config.js` 의 `nameToEmail(name)` 으로 `u<이름 UTF-8 hex>@qm.local` 을 만들어 Supabase 이메일 로그인에 쓴다.
 부서는 `profiles.color` 에 부서 색으로 저장되고 `DEPTS` 표로 이름을 찾는다. 부서 색이 없는 프로필(테스트 계정)은 목록에서 숨긴다.
+
+## 가입 승인 (030)
+- `approvals(user_id, approved_at, approved_by)`: `approved_at` 이 있어야 직원이다. 030 을 실행할 때 있던 사람은 모두 승인됐고, 그 뒤 가입한 사람은 관리자를 기다린다.
+- 승인 전에는 서버가 막는다: 모든 표의 restrictive 정책 "approved only"(실시간도 따른다), `storage.objects` 같은 이름의 정책(파일 목록), 모든 API 요청 전에 도는 `check_request()`(`pgrst.db_pre_request`). 승인 전에 부를 수 있는 것은 `check_request` 안에 적은 것뿐이다.
+- **새 표를 만들면** 030 의 3)번 do 블록을 다시 실행해 "approved only" 를 붙인다.
+- 앱: `my_approval()` → ok | wait | none (`src/approval.jsx`). 관리자: `pending_signups()`, `admin_approve_signup(uid, new_color)`, `admin_reject_signup(uid)`(가입을 지움, 승인된 사람은 거부).
+- 가입하면 트리거가 푸시 함수에 `{ signup }` 을 보내 관리자 휴대폰에 알린다.
 
 ## 채팅방
 - `rooms.type`: `notice` 공지(모두 읽기, 경영지원부·만든 사람만 쓰기) / `open` 전체방 / `project` 프로젝트·현장(멤버만) / `dm` 1:1(두 명)

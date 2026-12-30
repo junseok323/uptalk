@@ -114,8 +114,9 @@ export default function Login() {
         {up && <label>휴대폰 번호<input id="l-phone" className="f" type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} required maxLength={13} autoComplete="tel" placeholder="010-1234-5678" /></label>}
         <label>비밀번호<input id="l-pw" className="f" type="password" value={pw} onChange={(e) => setPw(e.target.value)} required minLength={6} autoComplete={up ? 'new-password' : 'current-password'} /></label>
         {up && <label>비밀번호 확인<input id="l-pw2" className="f" type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} required minLength={6} autoComplete="new-password" /></label>}
+        {up && <p className="lhelp muted">관리자가 승인하면 쓸 수 있어요.</p>}
         {msg && <p className="note">{msg}</p>}
-        <button className="btn" disabled={busy}>{busy ? '잠시만요…' : up ? '가입하고 시작하기' : '로그인'}</button>
+        <button className="btn" disabled={busy}>{busy ? '잠시만요…' : up ? '가입 신청하기' : '로그인'}</button>
         {!up && <button type="button" className="link" onClick={() => go('forgot')}>비밀번호를 잊었어요</button>}
         <button type="button" className="link" onClick={() => go(up ? 'in' : 'up')}>
           {up ? '이미 가입했어요. 로그인하기' : '처음이에요. 가입하기'}

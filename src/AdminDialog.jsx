@@ -32,9 +32,13 @@ const MSG = (e) => {
 
 // 가입자 목록과 관리 (PC·휴대폰 같은 화면)
 // requests: 처리 안 된 비밀번호 찾기 요청 (pwreq.js)
-export default function AdminDialog({ me, requests = [], onClose, onChanged }) {
-  const [list, setList] = useState(null)
+// signups: 가입 승인을 기다리는 사람 (approval.jsx)
+export default function AdminDialog({ me, requests = [], signups = [], onClose, onChanged }) {
+  const [all, setAll] = useState(null)
   const [err, setErr] = useState('')
+  const [joinDept, setJoinDept] = useState({}) // 승인할 때 고친 부서: { 사람 id: color }
+  const [joinNo, setJoinNo] = useState('') // [거절]을 한 번 누른 사람 id
+  const [joinNote, setJoinNote] = useState('')
   const [note, setNote] = useState('')
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState('all')
@@ -53,10 +57,12 @@ export default function AdminDialog({ me, requests = [], onClose, onChanged }) {
     ])
     if (error) return setErr(MSG(error))
     const phones = ph.error ? null : Object.fromEntries((ph.data || []).map((x) => [x.id, x.phone || '']))
-    setErr(''); setList((data || []).map((u) => ({ ...u, phone: phones ? phones[u.id] ?? '' : null })))
+    setErr(''); setAll((data || []).map((u) => ({ ...u, phone: phones ? phones[u.id] ?? '' : null })))
   }, [])
   useEffect(() => { load() }, [load])
 
+  // 승인을 기다리는 사람은 위쪽 승인 칸에만 보인다
+  const list = useMemo(() => all && all.filter((u) => !signups.some((x) => x.id === u.id)), [all, signups])
   const shown = useMemo(() => {
     const s = q.trim()
     return (list || []).filter((u) => (!s || u.name.includes(s) || (deptOf(u)?.name || '').includes(s)) &&
@@ -84,10 +90,49 @@ export default function AdminDialog({ me, requests = [], onClose, onChanged }) {
     if (error) return setReqNote(MSG(error))
     setReqPw(null); setReqNote(done); onChanged?.()
   }
+  const runJoin = async (fn, args, done) => {
+    setBusy(true); setJoinNote('')
+    const { error } = await supabase.rpc(fn, args)
+    setBusy(false); setJoinNo('')
+    setJoinNote(error ? MSG(error) : done)
+    onChanged?.(); load() // 다른 관리자가 먼저 처리했을 때도 목록을 맞춘다
+  }
   const noEnter = (e) => { if (e.key === 'Enter') e.preventDefault() }
 
   return (
     <Modal title="가입자 관리" ok="닫기" hideCancel wide onClose={onClose} onSubmit={() => true}>
+      {(signups.length > 0 || joinNote) && (
+        <section className="pwreqs" aria-label="가입 승인 요청">
+          {signups.length > 0 && <>
+            <b>가입 승인 요청 {signups.length}건</b>
+            <small className="muted">우리 회사 직원이 맞는지, 부서가 맞는지 보고 승인해 주세요. 승인 전에는 대화와 직원 정보를 볼 수 없어요.</small>
+          </>}
+          {signups.map((s) => {
+            const color = joinDept[s.id] ?? deptOf(s)?.color ?? ''
+            const at = new Date(s.created_at)
+            return (
+              <div key={s.id} className="pwreq">
+                <span className="adm-who">
+                  <b>{s.name}</b>
+                  <small>{s.phone ? <a href={`tel:${s.phone}`}>{s.phone}</a> : '등록된 번호 없음'} · {ds(at) === today() ? '오늘' : day(at)} {hm(at)} 가입</small>
+                </span>
+                <span className="adm-pw">
+                  <select className="f" aria-label={`${s.name}님 부서`} value={color} onChange={(e) => setJoinDept({ ...joinDept, [s.id]: e.target.value })}>
+                    {!color && <option value="">부서 고르기</option>}
+                    {DEPTS.map((x) => <option key={x.color} value={x.color}>{x.name}</option>)}
+                  </select>
+                  <button type="button" className="btn" disabled={busy || !color}
+                    onClick={() => runJoin('admin_approve_signup', { uid: s.id, new_color: color }, `${s.name}님 가입을 승인했어요. 이제 큐엠톡을 쓸 수 있어요.`)}>승인</button>
+                  <button type="button" className="btn ghost" disabled={busy}
+                    onClick={() => (joinNo === s.id ? runJoin('admin_reject_signup', { uid: s.id }, `${s.name}님 가입을 거절했어요.`) : setJoinNo(s.id))}>
+                    {joinNo === s.id ? '정말 거절하기' : '거절'}</button>
+                </span>
+              </div>
+            )
+          })}
+          {joinNote && <p className="reqnote" role="status">{joinNote}</p>}
+        </section>
+      )}
       {(requests.length > 0 || reqNote) && (
         <section className="pwreqs" aria-label="비밀번호 찾기 요청">
           {requests.length > 0 && <>
@@ -95,7 +140,7 @@ export default function AdminDialog({ me, requests = [], onClose, onChanged }) {
             <small className="muted">등록된 번호로 전화하거나 직접 만나서 본인인지 확인한 뒤 바꿔 주세요.</small>
           </>}
           {requests.map((r) => {
-            const u = (list || []).find((x) => x.id === r.user_id)
+            const u = (all || []).find((x) => x.id === r.user_id)
             const name = u?.name ?? '…'
             const on = reqPw?.id === r.id
             const at = new Date(r.created_at)
