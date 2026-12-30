@@ -61,7 +61,8 @@ export function rememberAck(key) {
 export const noticeTime = (iso) => `${fmt(ds(new Date(iso)))} ${hm(iso)}`
 
 // 내가 아직 [읽음]을 안 누른 공지 회차 (내가 쓴 것 제외). 각 항목에 _key = "id|회차"
-export function pendingNotices(rooms, msgs, reactions, meId, now = new Date()) {
+// since = 내가 가입한 시각. 가입하기 전 공지는 공지방에서 볼 수 있지만 확인 창은 띄우지 않는다 (되풀이하는 공지는 띄운다)
+export function pendingNotices(rooms, msgs, reactions, meId, since = '', now = new Date()) {
   const out = []
   const here = ackedHere()
   for (const r of rooms) {
@@ -70,6 +71,7 @@ export function pendingNotices(rooms, msgs, reactions, meId, now = new Date()) {
       if (m._c || m._pending || m.user_id === meId || m.created_at < NOTICE_SINCE) continue // _c: 기기에 저장해 둔 글(읽음 기록을 아직 안 받음)
       const occ = currentOcc(m, now)
       if (occ === null) continue
+      if (occ === '' && since && Date.parse(m.created_at) < Date.parse(since)) continue
       if ((reactions[m.id] || []).some((x) => x.user_id === meId && x.emoji === ackEmoji(occ))) continue
       if (here.has(`${m.id}|${occ}`)) continue
       out.push({ ...m, _occ: occ, _key: `${m.id}|${occ}` })
@@ -78,7 +80,7 @@ export function pendingNotices(rooms, msgs, reactions, meId, now = new Date()) {
   return out.sort((a, b) => a.created_at.localeCompare(b.created_at))
 }
 
-export default function NoticeBoard({ me, room, title, msgs, profiles, members, canPost, canManage, reactions, onMenu, onPanel, onSend, onDelete, onAck, onNudge, memberCount }) {
+export default function NoticeBoard({ hist, me, room, title, msgs, profiles, members, canPost, canManage, reactions, onMenu, onPanel, onSend, onDelete, onAck, onNudge, memberCount }) {
   const [t, setT] = useState('')
   const [b, setB] = useState('')
   const [imp, setImp] = useState(false)
@@ -123,6 +125,8 @@ export default function NoticeBoard({ me, room, title, msgs, profiles, members, 
     } catch (e) { flash('올리지 못했어요: ' + (e.message || e)) }
     setBusy(false)
   }
+
+  useEffect(() => () => hist?.close(room.id), [room.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!open) return
@@ -182,6 +186,7 @@ export default function NoticeBoard({ me, room, title, msgs, profiles, members, 
           </div>
         )}
         {!list.length && !writing && <p className="center muted">아직 공지가 없어요.</p>}
+        {hist?.down(room.id) && <button type="button" className="histbtn" onClick={() => hist.close(room.id)}>최근 공지로</button>}
         {list.map((m) => {
           const n = parseNotice(m)
           const p = profiles[m.user_id]
@@ -224,6 +229,7 @@ export default function NoticeBoard({ me, room, title, msgs, profiles, members, 
             </article>
           )
         })}
+        {hist?.up(room.id) && <button type="button" className="histbtn" disabled={hist.busy === 'up'} onClick={() => hist.loadOlder(room.id)}>{hist.busy === 'up' ? '불러오는 중…' : '지난 공지 더 보기'}</button>}
       </div>
     </section>
   )
