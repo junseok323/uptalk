@@ -1,4 +1,5 @@
 // 휴대폰 화면 (안드로이드 앱, 폰 브라우저). 데이터와 쓰기 함수는 App.jsx 의 Workspace 에서 받는다.
+import { isPhoto } from '../filetype.js'
 import { autoType } from '../keypad.js'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { closeViewer, canView, openViewer } from '../viewer.js'
@@ -450,7 +451,7 @@ function RoomList({ me, msgs, rooms: allRooms, members, unread, profiles, last, 
                     <RoomIcon r={r} me={me} members={members} profiles={profiles} online={online} />
                     <span className="rt">
                       <b>{roomName(r)}{r.type === 'project' && <em>{(members[r.id] || []).length}</em>}{pin.has(r.id) && <span className="ic" title="위로 고정">📌</span>}{mute.has(r.id) && <span className="ic" title="알림 꺼짐">🔕</span>}</b>
-                      <small>{m ? `${who ? who + ': ' : ''}${m.event_id ? '📅 일정을 공유했습니다' : (parseLoc(m.body) && '📍 위치 공유') || m.body || (m.file_type?.startsWith('audio/') ? '🎤 음성 메시지' : m.file_type?.startsWith('image/') ? '📷 사진' : m.file_type?.startsWith('video/') ? '🎬 동영상' : m.file_name ? `📎 ${m.file_name}` : '')}` : teamOf(r) ? `${teamOf(r)} 팀 채팅방` : r.description || '아직 메시지가 없어요'}</small>
+                      <small>{m ? `${who ? who + ': ' : ''}${m.event_id ? '📅 일정을 공유했습니다' : (parseLoc(m.body) && '📍 위치 공유') || m.body || (m.file_type?.startsWith('audio/') ? '🎤 음성 메시지' : isPhoto(m.file_type, m.file_name) ? '📷 사진' : m.file_type?.startsWith('video/') ? '🎬 동영상' : m.file_name ? `📎 ${m.file_name}` : '')}` : teamOf(r) ? `${teamOf(r)} 팀 채팅방` : r.description || '아직 메시지가 없어요'}</small>
                     </span>
                     <span className="rm">
                       <time>{when(m?.created_at)}</time>
@@ -513,7 +514,7 @@ function RoomList({ me, msgs, rooms: allRooms, members, unread, profiles, last, 
 
 const REACTS = ['👍', '❤️', '😂', '😮', '🙏', '✅']
 const EMOJIS = ['😀', '😂', '😊', '😍', '🤔', '😅', '😭', '😡', '👍', '👏', '🙏', '💪', '🔥', '🎉', '✅', '❌', '⚠️', '📌', '📎', '📅', '☕', '🚗', '🏗️', '📏']
-const snippet = (m) => m ? ((parseLoc(m.body) && '위치 공유') || (parsePoll(m.body) && `투표: ${parsePoll(m.body).q}`) || m.body || (m.file_type?.startsWith('audio/') ? '음성 메시지' : m.file_type?.startsWith('image/') ? '사진' : m.file_type?.startsWith('video/') ? '동영상' : m.file_name ? `파일: ${m.file_name}` : m.event_id ? '일정' : '')) : '삭제된 메시지'
+const snippet = (m) => m ? ((parseLoc(m.body) && '위치 공유') || (parsePoll(m.body) && `투표: ${parsePoll(m.body).q}`) || m.body || (m.file_type?.startsWith('audio/') ? '음성 메시지' : isPhoto(m.file_type, m.file_name) ? '사진' : m.file_type?.startsWith('video/') ? '동영상' : m.file_name ? `파일: ${m.file_name}` : m.event_id ? '일정' : '')) : '삭제된 메시지'
 
 // 본문 안의 링크와 @멘션 표시
 const MicIcon = () => (
@@ -581,7 +582,7 @@ function Room({ hist, online, me, room, msgs, profiles, events, reactions = {}, 
   const list = k && !find.error ? shown(find.list) || [] : k ? (all || []).filter((m) => m.body?.includes(k) || m.file_name?.includes(k) || profiles[m.user_id]?.name?.includes(k)) : all
 
   // 크게 보기에서 좌우로 넘길 사진들 (이 방의 모든 사진, 오래된 것부터)
-  const photos = ((k ? list : all) || []).filter((m) => m.file_url && m.file_type?.startsWith('image/'))
+  const photos = ((k ? list : all) || []).filter((m) => m.file_url && isPhoto(m.file_type, m.file_name))
   const vi = viewer ? photos.findIndex((x) => x.id === viewer.id) : -1
   const stepPhoto = (d) => { const n = photos[vi + d]; if (vi >= 0 && n) setViewer(n) }
   useEffect(() => {
@@ -758,7 +759,7 @@ function Room({ hist, online, me, room, msgs, profiles, events, reactions = {}, 
           const pr = profiles[m.user_id]
           const ev = m.event_id && events.find((e) => e.id === m.event_id)
           const n = showReads ? unreadBy(tail) : 0
-          const isImg = m.file_url && m.file_type?.startsWith('image/')
+          const isImg = m.file_url && isPhoto(m.file_type, m.file_name)
           const rx = (reactions[m.id] || []).filter((r) => r.emoji !== HIDE && !(parsePoll(m.body) && /^\d\uFE0F\u20E3$/.test(r.emoji)))
           const grouped = [...new Set(rx.map((r) => r.emoji))].map((e) => ({ e, who: rx.filter((r) => r.emoji === e).map((r) => r.user_id) }))
           const tome = myName && m.body?.includes('@' + myName)

@@ -1,3 +1,4 @@
+import { isPhoto, saveType } from './filetype.js'
 import { supabase } from './supabase.js'
 
 // 사진 미리보기(저용량): 채팅·사진 모음에는 이걸 보여주고, 눌러서 크게 볼 때만 원본을 받는다.
@@ -8,7 +9,7 @@ const THUMB_SIDE = 480 // 긴 변 px (말풍선 240px × 화면 배율 2)
 const THUMB_MIN = 120 * 1024 // 이보다 작은 사진은 원본이 곧 미리보기
 
 async function makeThumb(file) {
-  if (!file.type?.startsWith('image/') || file.type === 'image/gif' || file.type === 'image/svg+xml' || file.size < THUMB_MIN) return null
+  if (!isPhoto(file.type, file.name) || file.type === 'image/gif' || file.type === 'image/svg+xml' || file.size < THUMB_MIN) return null
   try {
     const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' })
     const k = Math.min(1, THUMB_SIDE / Math.max(bmp.width, bmp.height))
@@ -60,14 +61,14 @@ export async function uploadFile(file, userId) {
   const thumb = file.type?.startsWith('video/') ? await makeVideoThumb(file) : await makeThumb(file)
   const path = thumb ? `${userId}/p/${name}` : `${userId}/${name}`
   const [up] = await Promise.all([
-    bucket.upload(path, file, { contentType: file.type || 'application/octet-stream' }),
+    bucket.upload(path, file, { contentType: saveType(file) }),
     thumb ? bucket.upload(`${userId}/t/${name}.jpg`, thumb, { contentType: 'image/jpeg' }) : null
   ])
   if (up.error) throw up.error
   // 미리보기만 실패하면 그대로 보낸다: 받는 쪽은 미리보기를 못 찾으면 원본을 보여준다
   return meta(file, bucket.getPublicUrl(path).data.publicUrl)
 }
-const meta = (file, url) => ({ file_url: url, file_name: file.name, file_size: file.size, file_type: file.type || 'application/octet-stream' })
+const meta = (file, url) => ({ file_url: url, file_name: file.name, file_size: file.size, file_type: saveType(file) })
 
 // 사진 메시지의 미리보기 주소 (없으면 원본 주소)
 const P_RE = /(\/storage\/v1\/object\/public\/files\/[^/?#]+)\/p\/([^?#]+)/

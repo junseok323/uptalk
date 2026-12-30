@@ -1,3 +1,4 @@
+import { isPhoto } from './filetype.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, configured } from './supabase.js'
 import { desktop, today, SOLO } from './util.js'
@@ -354,7 +355,7 @@ function Workspace({ me }) {
         const p = profiles[m.user_id]
         const d = deptOf(p)
         const where = room?.type === 'dm' ? '' : room?.type === 'notice' ? ` · [공지] ${room.name}` : ` · ${room?.name ?? ''}`
-        const what = m.body || (m.file_type?.startsWith('image/') ? '사진을 보냈어요' : m.file_name ? `파일: ${m.file_name}` : m.event_id ? '일정을 공유했어요' : '')
+        const what = m.body || (isPhoto(m.file_type, m.file_name) ? '사진을 보냈어요' : m.file_name ? `파일: ${m.file_name}` : m.event_id ? '일정을 공유했어요' : '')
         notify({
           title: room?.type === 'dm' ? `${p?.name || ''} (1:1)` : room?.type === 'notice' ? `[공지] ${room.name}` : room?.name || '큐엠톡',
           body: `${p?.name || ''}: ` + (mentioned ? '(나를 언급) ' : repliedToMe ? '(답장) ' : '') + what,

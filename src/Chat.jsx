@@ -1,3 +1,4 @@
+import { isPhoto } from './filetype.js'
 import { autoType } from './keypad.js'
 import { useLang, useMsgTranslation } from './translate.js'
 import { viewClick, canView } from './viewer.js'
@@ -214,7 +215,7 @@ export default function Chat({ hist, me, room, title, msgs, profiles, events, me
     if (url) setCap(url); else flash('화면을 캡처하지 못했어요.')
   }
   const voice = useVoice((f) => sendFiles([f]), flash)
-  const photos = useMemo(() => ((find.k ? find.list : msgs) || []).filter((m) => m.file_url && m.file_type?.startsWith('image/')), [msgs, find.k, find.list])
+  const photos = useMemo(() => ((find.k ? find.list : msgs) || []).filter((m) => m.file_url && isPhoto(m.file_type, m.file_name)), [msgs, find.k, find.list])
 
   // @ 입력하면 멤버 추천
   const onType = (e) => {
@@ -339,7 +340,7 @@ export default function Chat({ hist, me, room, title, msgs, profiles, events, me
             const poll = parsePoll(m.body)
             const grouped = REACTS.concat([...new Set(rx.map((r) => r.emoji))].filter((e) => !REACTS.includes(e) && e !== HIDE && !(poll && VOTE.includes(e))))
               .map((e) => ({ e, who: rx.filter((r) => r.emoji === e).map((r) => r.user_id) })).filter((g) => g.who.length)
-            const isImg = m.file_url && m.file_type?.startsWith('image/')
+            const isImg = m.file_url && isPhoto(m.file_type, m.file_name)
             const mentioned = myName && m.body?.includes('@' + myName)
             const t = new Date(m.created_at).getTime()
             const cont = !find.k && !sep && prevU === m.user_id && t - prevT < 5 * 60e3 && !m.reply_to

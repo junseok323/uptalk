@@ -1,4 +1,5 @@
 // 메시지 전달하기: 글·사진·파일·일정을 큐엠톡의 다른 방으로 보낸다 (PC·휴대폰 공용)
+import { isPhoto } from './filetype.js'
 import { openModal } from './keypad.js'
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase.js'
@@ -12,7 +13,7 @@ const what = (ms) => {
   const m = ms[0]
   if (ms.length > 1) return `사진 ${ms.length}장`
   if (m.body?.startsWith('📍 위치 공유')) return '위치 공유'
-  return m.body || (m.file_type?.startsWith('image/') ? '사진' : m.file_type?.startsWith('video/') ? '동영상' : m.file_type?.startsWith('audio/') ? '음성 메시지' : m.file_name ? `파일: ${m.file_name}` : '일정')
+  return m.body || (isPhoto(m.file_type, m.file_name) ? '사진' : m.file_type?.startsWith('video/') ? '동영상' : m.file_type?.startsWith('audio/') ? '음성 메시지' : m.file_name ? `파일: ${m.file_name}` : '일정')
 }
 const KIND = { dm: '1:1', open: '전체', project: '채팅방' }
 

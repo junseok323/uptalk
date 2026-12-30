@@ -1,4 +1,5 @@
 // 사진·캡처·파일 첨부 칸 (업무 지시 등). 붙여넣기(Ctrl+V)·끌어다 놓기·[첨부]·[화면 캡처](PC)
+import { isPhoto } from './filetype.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { canOpen, openClick, openLocal } from './viewer.js'
 import { desktop } from './util.js'
@@ -32,7 +33,7 @@ export function dropHandlers(add, setOver) {
 }
 
 function Local({ f, onDel }) {
-  const src = useMemo(() => (f.type?.startsWith('image/') ? URL.createObjectURL(f) : null), [f])
+  const src = useMemo(() => (isPhoto(f.type, f.name) ? URL.createObjectURL(f) : null), [f])
   useEffect(() => () => src && URL.revokeObjectURL(src), [src])
   const pic = src ? <img src={src} alt={f.name} /> : <span className="attf">📎 {f.name}<small>{sizeText(f.size)}</small></span>
   return (
@@ -62,7 +63,7 @@ export function AttachBox({ files, setFiles, kept = [], setKept, label = '사진
       {(kept.length > 0 || files.length > 0) && <div className="atts">
         {kept.map((k, i) => (
           <span key={k.url} className="att">
-            <a href={k.url} target="_blank" rel="noreferrer" title={k.name} onClick={openClick(k.url, k.name)}>{k.type?.startsWith('image/') ? <Thumb url={k.url} alt={k.name} /> : <span className="attf">📎 {k.name}</span>}</a>
+            <a href={k.url} target="_blank" rel="noreferrer" title={k.name} onClick={openClick(k.url, k.name)}>{isPhoto(k.type, k.name) ? <Thumb url={k.url} alt={k.name} /> : <span className="attf">📎 {k.name}</span>}</a>
             {setKept && <button type="button" aria-label="빼기" onClick={() => setKept(kept.filter((_, j) => j !== i))}>×</button>}
           </span>
         ))}
@@ -81,7 +82,7 @@ export function TaskFiles({ files }) {
     <span className="tfiles" onClick={(e) => e.stopPropagation()}>
       {files.map((f) => (
         <a key={f.url} href={f.url} target="_blank" rel="noreferrer" title={f.name} onClick={openClick(f.url, f.name)}>
-          {f.type?.startsWith('image/') ? <Thumb url={f.url} alt={f.name} /> : <span className="attf">📎 {f.name}</span>}
+          {isPhoto(f.type, f.name) ? <Thumb url={f.url} alt={f.name} /> : <span className="attf">📎 {f.name}</span>}
         </a>
       ))}
     </span>

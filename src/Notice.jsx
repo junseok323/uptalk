@@ -1,5 +1,6 @@
 // 공지방: 채팅이 아니라 공지 게시판. 공지 = 공지방의 메시지 (본문 첫 줄 = 제목, "[중요] " 로 시작하면 중요 공지)
 // 읽음 확인 = message_reactions 의 '✔' (사람마다 한 번). 새 공지는 [읽음]을 누를 때까지 화면 위에 떠 있다.
+import { isPhoto } from './filetype.js'
 import { autoType } from './keypad.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { viewClick } from './viewer.js'
@@ -108,7 +109,7 @@ export default function NoticeBoard({ hist, me, room, title, msgs, profiles, mem
     const url = await desktop?.captureScreen?.()
     if (url) setCap(url); else flash('화면을 캡처하지 못했어요.')
   }
-  const preview = useMemo(() => (file && file.type?.startsWith('image/') ? URL.createObjectURL(file) : null), [file])
+  const preview = useMemo(() => (file && isPhoto(file.type, file.name) ? URL.createObjectURL(file) : null), [file])
   useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview])
   const flash = (x) => { setNote(x); setTimeout(() => setNote(''), 2500) }
 
@@ -197,7 +198,7 @@ export default function NoticeBoard({ hist, me, room, title, msgs, profiles, mem
           const unread = targets.filter((u) => !ok.includes(u))
           const mine = m.user_id === me.id
           const iAcked = ok.includes(me.id)
-          const isImg = m.file_url && m.file_type?.startsWith('image/')
+          const isImg = m.file_url && isPhoto(m.file_type, m.file_name)
           return (
             <article key={m.id} className={`ncard ${n.important ? 'imp' : ''} ${!mine && !iAcked && !legacy ? 'new' : ''}`}>
               <div className="nh">
