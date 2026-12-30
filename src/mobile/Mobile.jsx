@@ -1,4 +1,5 @@
 // 휴대폰 화면 (안드로이드 앱, 폰 브라우저). 데이터와 쓰기 함수는 App.jsx 의 Workspace 에서 받는다.
+import { autoType } from '../keypad.js'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { closeViewer, canView, openViewer } from '../viewer.js'
 import { supabase } from '../supabase.js'
@@ -623,7 +624,7 @@ function Room({ hist, online, me, room, msgs, profiles, events, reactions = {}, 
     actions.send({ body: v, reply_to: reply?.id ?? null })
     setText(''); setReply(null); setMention(null); setEmoji(false)
     stick.current = true
-    if (ta.current) { ta.current.style.height = ''; ta.current.focus() }
+    if (ta.current) { ta.current.style.height = ''; if (autoType) ta.current.focus() }
   }
   const sendFiles = async (files) => {
     if (!files.length) return
@@ -958,7 +959,7 @@ function Room({ hist, online, me, room, msgs, profiles, events, reactions = {}, 
           <form className="sheet req" onClick={(e) => e.stopPropagation()}
             onSubmit={(e) => { e.preventDefault(); if (editing.text.trim()) actions.editMsg(editing.id, editing.text.trim()); setEditing(null) }}>
             <b>메시지 수정</b>
-            <textarea className="f" rows={4} autoFocus value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })} />
+            <textarea className="f" rows={4} autoFocus={autoType} value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })} />
             <div className="acts"><button type="button" className="btn ghost" onClick={() => setEditing(null)}>취소</button><button className="btn">저장</button></div>
           </form>
         </div>
@@ -1258,7 +1259,7 @@ function More({ me, profiles, rooms, isAdmin, pwReqs, signups = 0, isManager, up
         <div className="sheet-bg" onClick={() => setReq(null)}>
           <form className="sheet req" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); sendRequest() }}>
             <b>업데이트 요청하기</b>
-            <textarea className="f" rows={5} autoFocus maxLength={1000} value={req} onChange={(e) => setReq(e.target.value)} placeholder="예: 캘린더에서 현장별로 색을 따로 보고 싶어요" />
+            <textarea className="f" rows={5} autoFocus={autoType} maxLength={1000} value={req} onChange={(e) => setReq(e.target.value)} placeholder="예: 캘린더에서 현장별로 색을 따로 보고 싶어요" />
             <div className="acts"><button type="button" className="btn ghost" onClick={() => setReq(null)}>취소</button><button className="btn" disabled={!req.trim()}>보내기</button></div>
           </form>
         </div>

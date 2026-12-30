@@ -1,4 +1,5 @@
 // 메시지 전달하기: 글·사진·파일·일정을 큐엠톡의 다른 방으로 보낸다 (PC·휴대폰 공용)
+import { openModal } from './keypad.js'
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase.js'
 import { parsePoll } from './Chat.jsx'
@@ -21,7 +22,7 @@ export default function ForwardDialog({ me, items, rooms, roomName, lastAt, onSe
   const [pick, setPick] = useState([])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  useEffect(() => { ref.current?.showModal() }, [])
+  useEffect(() => { openModal(ref.current) }, [])
   // 공지방은 뺀다 (잘못 눌러 모두에게 공지로 나가지 않게). 최근에 대화한 방부터. 열려 있는 동안 순서가 바뀌지 않게 한 번만 정한다
   const [list] = useState(() => rooms.filter((r) => r.type !== 'notice' && r.name !== REQUEST_ROOM).map((r) => [r, lastAt(r)]).sort((a, b) => b[1] - a[1]).map(([r]) => r))
   const k = q.trim().toLowerCase()

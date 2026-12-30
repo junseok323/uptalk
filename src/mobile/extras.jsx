@@ -1,6 +1,7 @@
 // 휴대폰 채팅 추가 기능: 투표, 읽은 사람, 예약 메시지, 방 고정·알림 끄기
 // 형식은 PC 와 같다: 투표 body '📊 투표: 질문\n- 항목…', 표는 반응 1️⃣~8️⃣ (한 사람 한 표)
 //   예약 localStorage 'qm-sched', 방 고정 'qm-room-pin', 알림 끄기 'qm-room-mute'
+import { autoType } from '../keypad.js'
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabase.js'
 import Avatar from '../Avatar.jsx'
@@ -52,7 +53,7 @@ export function PollSheet({ onClose, onSend }) {
     <div className="sheet-bg" onClick={onClose}>
       <form className="sheet req" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); if (ok) { onSend(pollBody(q, opts.filter((o) => o.trim()))); onClose() } }}>
         <b>투표 만들기</b>
-        <input autoFocus placeholder="질문 (예: 회식 날짜)" value={q} onChange={(e) => setQ(e.target.value)} maxLength={80} />
+        <input autoFocus={autoType} placeholder="질문 (예: 회식 날짜)" value={q} onChange={(e) => setQ(e.target.value)} maxLength={80} />
         {opts.map((o, i) => (
           <input key={i} placeholder={`항목 ${i + 1}`} value={o} maxLength={60} onChange={(e) => setOpts(opts.map((x, j) => (j === i ? e.target.value : x)))} />
         ))}
@@ -122,7 +123,7 @@ export function SchedSheet({ text, onClose, onSave }) {
     <div className="sheet-bg" onClick={onClose}>
       <form className="sheet req" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); if (ok) { onSave(body.trim(), at.toISOString()); onClose() } }}>
         <b>예약 메시지</b>
-        <textarea autoFocus rows={3} placeholder="보낼 메시지" value={body} onChange={(e) => setBody(e.target.value)} />
+        <textarea autoFocus={autoType} rows={3} placeholder="보낼 메시지" value={body} onChange={(e) => setBody(e.target.value)} />
         <div className="row2"><input type="date" value={d} onChange={(e) => setD(e.target.value)} /><input type="time" value={t} onChange={(e) => setT(e.target.value)} /></div>
         <small className="muted">{at > new Date() ? `${fmt(d)} ${t} 에 보내요.` : '지금보다 뒤 시각을 골라 주세요.'} 그 시각에 이 폰에서 큐엠톡이 켜져 있어야 해요(꺼져 있으면 켜는 즉시 보내요).</small>
         <div className="acts"><button type="button" className="btn ghost" onClick={onClose}>취소</button><button className="btn" disabled={!ok}>예약</button></div>

@@ -1,3 +1,4 @@
+import { autoType } from './keypad.js'
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase.js'
 import { desktop } from './util.js'
@@ -189,7 +190,7 @@ function RequestDialog({ onClose, onSend, msgs, reactions, profiles, me, isManag
     Promise.resolve(onSend(v)).then((err) => {
       setBusy(false)
       if (err) setSent('보내지 못했어요: ' + err)
-      else { setText(''); setSent('보냈어요. 아래 목록 맨 위에 올라갔어요. 다른 요청도 이어서 보낼 수 있어요.'); document.getElementById('req-text')?.focus() }
+      else { setText(''); setSent('보냈어요. 아래 목록 맨 위에 올라갔어요. 다른 요청도 이어서 보낼 수 있어요.'); if (autoType) document.getElementById('req-text')?.focus() }
     })
     return false
   }
@@ -220,7 +221,7 @@ function RequestDialog({ onClose, onSend, msgs, reactions, profiles, me, isManag
   return (
     <Modal wide title="업데이트 요청하기" ok="보내기" onClose={onClose} onSubmit={submit}>
       <p className="muted small" style={{ margin: 0 }}>바꾸고 싶은 점, 불편한 점, 새로 있었으면 하는 기능을 적어 주세요. 모아서 정리한 뒤 업데이트에 반영해요.</p>
-      <textarea id="req-text" className="f" rows={4} autoFocus maxLength={1000} value={text} onChange={(e) => setText(e.target.value)}
+      <textarea id="req-text" className="f" rows={4} autoFocus={autoType} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)}
         placeholder="예: 캘린더에서 현장별로 색을 따로 보고 싶어요" />
       {sent && <p className={sent.startsWith('보내지') ? 'note' : 'muted small'} style={{ margin: 0 }} role="status">{sent.startsWith('보내지') ? '' : '✓ '}{sent}</p>}
       <div className="reqs-h">

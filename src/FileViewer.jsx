@@ -1,4 +1,5 @@
 // 한글·엑셀·워드·PDF·캐드·압축파일 보기 창. 채팅·업무·공지 어디서든 openViewer(url, name) 으로 열고, 닫으면 보던 큐엠톡 화면 그대로다
+import { openModal } from './keypad.js'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { BROKEN, closeViewer, fail, getFile, kindOf, openInner, viewerStore } from './viewer.js'
 import { readHwp } from './hwp.js'
@@ -62,7 +63,7 @@ function Viewer({ url, name, inner, any, local }) {
   const pickTab = (i) => { setTab(i); box.current.scrollTo(0, 0) }
 
   // <dialog> 라서 업무 창 같은 다른 창 위에도 뜬다
-  useEffect(() => { dlg.current?.showModal() }, [])
+  useEffect(() => { openModal(dlg.current) }, [])
   useEffect(() => {
     let live = true, d = null
     setErr(null); setMsg('여는 중…'); setTab(0)

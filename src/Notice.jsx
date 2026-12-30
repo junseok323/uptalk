@@ -1,5 +1,6 @@
 // 공지방: 채팅이 아니라 공지 게시판. 공지 = 공지방의 메시지 (본문 첫 줄 = 제목, "[중요] " 로 시작하면 중요 공지)
 // 읽음 확인 = message_reactions 의 '✔' (사람마다 한 번). 새 공지는 [읽음]을 누를 때까지 화면 위에 떠 있다.
+import { autoType } from './keypad.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { viewClick } from './viewer.js'
 import Avatar from './Avatar.jsx'
@@ -156,7 +157,7 @@ export default function NoticeBoard({ hist, me, room, title, msgs, profiles, mem
         {writing && (
           <div className={`ncard compose ${drop ? 'drop' : ''}`} onDragOver={(e) => { e.preventDefault(); setDrop(true) }} onDragLeave={() => setDrop(false)}
             onDrop={(e) => { e.preventDefault(); setDrop(false); const x = e.dataTransfer.files?.[0]; if (x) setFile(named(x)) }}>
-            <input className="f" autoFocus maxLength={80} placeholder="공지 제목" value={t} onChange={(e) => setT(e.target.value)} onPaste={onPaste} />
+            <input className="f" autoFocus={autoType} maxLength={80} placeholder="공지 제목" value={t} onChange={(e) => setT(e.target.value)} onPaste={onPaste} />
             <textarea className="f" rows={6} maxLength={3000} placeholder={desktop ? '공지 내용 (캡처한 화면은 Ctrl+V로 붙여 넣거나 끌어다 놓으면 같이 올라가요)' : '공지 내용 (사진·캡처는 클립 버튼이나 길게 눌러 붙여넣기)'} value={b} onChange={(e) => setB(e.target.value)} onPaste={onPaste} />
             {preview && <div className="nprev"><img src={preview} alt="" /><button type="button" className="link" onClick={() => setFile(null)}>사진 빼기</button></div>}
             <div className="nrow">

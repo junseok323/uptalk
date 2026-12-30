@@ -1,3 +1,4 @@
+import { autoType } from './keypad.js'
 import { useState } from 'react'
 import { Modal } from './Dialogs.jsx'
 import { PALETTE } from './EventDialog.jsx'
@@ -47,7 +48,7 @@ export default function GcalDialog({ me, gcal, onClose }) {
           <li>"캘린더 통합"의 <b>iCal 형식의 비공개 주소</b>를 복사해 아래에 붙여 넣습니다.</li>
         </ol>
       </details>
-      <label>비공개 주소<input className="f" required autoFocus value={url} onChange={(e) => setUrl(e.target.value)}
+      <label>비공개 주소<input className="f" required autoFocus={autoType} value={url} onChange={(e) => setUrl(e.target.value)}
         placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" inputMode="url" autoComplete="off" spellCheck={false} /></label>
       <label>이름<input className="f" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 내 구글 캘린더, 회사 행사" /></label>
       <span className="lbl">색</span>

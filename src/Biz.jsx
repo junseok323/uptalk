@@ -1,4 +1,5 @@
 // 업체 고르기·관리, 큐엠 발주 현황 (PC·휴대폰 공용 화면 조각). 데이터는 biz.js 의 useBiz
+import { autoType } from './keypad.js'
 import { plusWorkdays } from './holidays.js'
 import { useState } from 'react'
 import { Modal } from './Dialogs.jsx'
@@ -26,7 +27,7 @@ export function VendorSelect({ biz, value, onChange, id = 'vendor', onManage }) 
     <label>업체
       {adding ? (
         <span className="vsel-add">
-          <input id={id + '-new'} className="f" autoFocus maxLength={40} value={name} placeholder="새 업체 이름"
+          <input id={id + '-new'} className="f" autoFocus={autoType} maxLength={40} value={name} placeholder="새 업체 이름"
             onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } }} />
           <button type="button" className="btn small" onClick={add}>추가</button>
           <button type="button" className="btn small ghost" onClick={() => setAdding(false)}>취소</button>
@@ -70,7 +71,7 @@ export function VendorDialog({ me, isManager, biz, onClose }) {
           <div key={v.id} className="vrow">
             {edit?.id === v.id ? (
               <>
-                <input className="f" autoFocus maxLength={40} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })}
+                <input className="f" autoFocus={autoType} maxLength={40} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })}
                   onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); edit.name.trim() && biz.editVendor(v.id, { name: edit.name.trim() }); setEdit(null) } }} />
                 <button type="button" className="ta pri" onClick={() => { edit.name.trim() && biz.editVendor(v.id, { name: edit.name.trim() }); setEdit(null) }}>저장</button>
               </>

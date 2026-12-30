@@ -1,3 +1,4 @@
+import { autoType } from '../keypad.js'
 import React, { useEffect, useState } from 'react'
 import { isNative, isIOSApp, openUrl, openNavApp } from '../platform.js'
 import { MEAS_URL } from '../TopBar.jsx'
@@ -233,7 +234,7 @@ function NavInner({ mode, events, me, profiles, onClose }) {
           <b>현장가기</b>
           <small className="muted">내 위치에서 바로 길안내를 시작해요</small>
           <form className="nav-q" onSubmit={(e) => { e.preventDefault(); if (q.trim()) start({ name: q.trim() }) }}>
-            <input className="f" autoFocus enterKeyHint="go" value={q} onChange={(e) => setQ(e.target.value)} placeholder="현장 이름이나 주소 (예: 합천 ○○교)" />
+            <input className="f" autoFocus={autoType} enterKeyHint="go" value={q} onChange={(e) => setQ(e.target.value)} placeholder="현장 이름이나 주소 (예: 합천 ○○교)" />
             <button className="btn" disabled={!q.trim()}>안내</button>
           </form>
           {upc.length > 0 && <><h4>다가오는 일정</h4><div className="nav-chips">{upc.map((x) => <button key={x.q} type="button" onClick={() => start({ name: x.q })}>{x.label}{x.q !== x.label && <small>{x.q}</small>}</button>)}</div></>}

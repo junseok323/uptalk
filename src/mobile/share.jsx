@@ -1,4 +1,5 @@
 // 다른 앱에서 '공유 → 큐엠톡' 으로 받은 사진·파일·글을 보낼 방 고르기
+import { openModal } from '../keypad.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../supabase.js'
 import { uploadFile, sizeText } from '../files.js'
@@ -32,8 +33,7 @@ export function ShareSheet({ share, me, rooms, roomName, isManager, onClose, onD
   // <dialog> 라서 파일 보기나 업무 창이 떠 있어도 그 위에 뜬다
   const dlg = useRef(null)
   useEffect(() => {
-    dlg.current.querySelector('.mshare').setAttribute('autofocus', '') // 글칸에 커서가 가서 자판이 올라오지 않게
-    dlg.current.showModal()
+    openModal(dlg.current)
   }, [])
   const [text, setText] = useState(share.text || '')
   const [q, setQ] = useState('')
