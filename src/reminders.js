@@ -4,7 +4,8 @@
 // - PC: 앱이 켜져 있는 동안 시간이 되면 알림 (꺼져 있던 사이 지난 건 10분 안이면 켤 때 알림)
 import { useEffect, useRef } from 'react'
 import { LocalNotifications } from '@capacitor/local-notifications'
-import { isAndroid, notify, askNotifyPermission, CHAT_CHANNEL, NOTIFY_SOUND } from './platform.js'
+import { isAndroid, notify, canNotify, CHAT_CHANNEL, NOTIFY_SOUND } from './platform.js'
+import { useNotifyOff } from './useNotifyOff.js'
 import { SOLO } from './util.js'
 import { kindOf } from './attendance.js'
 
@@ -33,12 +34,13 @@ const nid = (s) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)
 export function useEventReminders(events, uid) {
   const live = useRef(events)
   live.current = events
+  const off = useNotifyOff()
   // 휴대폰: 앞으로 2주 알림을 예약 (일정이 바뀔 때마다 다시)
   const sig = isAndroid && uid ? JSON.stringify(events.filter((e) => involved(e, uid)).map((e) => [e.id, e.date, e.time, e.title, e.location])) : ''
   useEffect(() => {
     if (!isAndroid || !uid || SOLO) return
     const t = setTimeout(async () => {
-      if (!(await askNotifyPermission())) return
+      if (!(await canNotify())) return
       const now = Date.now(), until = now + 14 * 86400e3
       const want = []
       for (const e of live.current) {
@@ -55,7 +57,7 @@ export function useEventReminders(events, uid) {
       localStorage.setItem('qm-rem-ids', JSON.stringify(want.map((x) => x.id)))
     }, 1500)
     return () => clearTimeout(t)
-  }, [sig, uid])
+  }, [sig, uid, off])
 
   // PC: 1분마다 확인
   useEffect(() => {

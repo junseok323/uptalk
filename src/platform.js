@@ -102,6 +102,7 @@ export function askNotifyPermission() {
 
 // n: { title, body, roomId?, view?, initial?, color?, ink?, at?(메시지 시각), key?(업무 알림 이름: ask:업무id 는 수락하면, task:업무id 는 끝나면 지운다) } (PC 알림 팝업과 같은 형식)
 export async function notify(n) {
+  if (notifyOff()) return // 이 기기의 알림을 모두 껐다
   // 알림 끈 방 (이 기기 설정). 나를 @부른 메시지는 그래도 알린다
   try {
     if (n.roomId && JSON.parse(localStorage.getItem('qm-room-mute') || '[]').includes(n.roomId) && !String(n.body || '').includes('(나를 언급)')) return
@@ -148,44 +149,79 @@ export function playNotifySound() {
 // sb: supabase 클라이언트. 로그인 뒤 한 번 부른다. Firebase 설정 없이 만든 앱이면 아무것도 안 한다
 const PUSH_KEY = 'qm-push-token'
 const mutedRooms = () => { try { return JSON.parse(localStorage.getItem('qm-room-mute') || '[]').map(String) } catch { return [] } }
-export async function registerPush(sb, userId) {
-  if (!userId) return
-  if (QmPush) return registerIosPush(sb, userId)
-  if (!QmNotify) return
-  try {
-    if (!(await askNotifyPermission())) return
-    const { token } = await QmNotify.pushToken()
-    if (!token) return
-    const { error } = await sb.from('push_tokens').upsert({ token, user_id: userId, updated_at: new Date().toISOString() })
-    if (!error) localStorage.setItem(PUSH_KEY, token)
-  } catch {}
+let pushFor = null // { sb, userId } 로그인한 사람
+let pushJob = Promise.resolve(true)
+export function registerPush(sb, userId) {
+  if (!userId || !(QmPush || QmNotify)) return
+  pushFor = { sb, userId }
+  return syncPush()
 }
-// 아이폰: 주소와 함께 알림 끈 방도 올린다 (앱이 꺼져 있으면 아이폰이 거를 수 없어서 서버가 거른다)
-let iosPush = null
-async function registerIosPush(sb, userId) {
-  iosPush = { sb, userId }
-  try {
-    if (!(await askNotifyPermission())) return
-    const { token } = await QmPush.register()
-    if (!token || iosPush?.userId !== userId) return
-    const { error } = await sb.from('push_tokens').upsert({ token, user_id: userId, platform: 'ios', muted: mutedRooms(), updated_at: new Date().toISOString() })
-    if (!error) localStorage.setItem(PUSH_KEY, token)
-  } catch {}
+// 서버의 푸시 주소를 지금 설정에 맞춘다 (켜짐: 올린다, 꺼짐: 지운다). 빠르게 껐다 켜도 순서가 섞이지 않게 하나씩 한다.
+// 꺼짐인데 서버에서 못 지웠으면 false (주소를 기억해 뒀다가 다시 연결되면 또 지운다)
+const syncPush = () => (pushJob = pushJob.then(doSync).catch(() => false))
+async function doSync() {
+  if (!pushFor) return true
+  const { sb, userId } = pushFor
+  if (notifyOff()) {
+    await cancelAlarms()
+    const token = localStorage.getItem(PUSH_KEY)
+    if (!token) return true
+    const { error } = await sb.from('push_tokens').delete().eq('token', token)
+    if (error) return false
+    localStorage.removeItem(PUSH_KEY)
+    window.dispatchEvent(new Event('qm-notify-off'))
+    return true
+  }
+  if (!(await askNotifyPermission())) return true
+  // 답이 안 오면 20초 뒤 포기한다 (뒤에 누른 끄기가 계속 기다리지 않게)
+  const { token } = await Promise.race([QmPush ? QmPush.register() : QmNotify.pushToken(), new Promise((res) => setTimeout(res, 20000, {}))])
+  if (!token || pushFor?.userId !== userId) return true
+  // 아이폰: 주소와 함께 알림 끈 방도 올린다 (앱이 꺼져 있으면 아이폰이 거를 수 없어서 서버가 거른다)
+  const { error } = await sb.from('push_tokens').upsert({ token, user_id: userId, ...(QmPush ? { platform: 'ios', muted: mutedRooms() } : {}), updated_at: new Date().toISOString() })
+  if (!error) localStorage.setItem(PUSH_KEY, token)
+  return true
 }
-if (QmPush && typeof window !== 'undefined') {
-  const again = () => { if (iosPush) registerIosPush(iosPush.sb, iosPush.userId) }
+if ((QmPush || QmNotify) && typeof window !== 'undefined') {
+  const again = () => { if (pushFor && (QmPush || notifyOff())) syncPush() }
   window.addEventListener('qm-room-prefs', again) // 방 알림을 켜고 끌 때
   window.addEventListener('qm-active', again) // 휴대폰 설정에서 알림을 켜고 돌아왔을 때
+  window.addEventListener('online', again) // 인터넷이 끊긴 채 껐으면 다시 연결됐을 때 지운다
 }
 // 로그아웃 전에 부른다: 이 휴대폰으로 다른 사람 메시지 알림이 가지 않게
 export async function unregisterPush(sb) {
-  iosPush = null
+  pushFor = null
   setAppBadge(0)
   const token = localStorage.getItem(PUSH_KEY)
   if (!token) return
   localStorage.removeItem(PUSH_KEY)
   await sb.from('push_tokens').delete().eq('token', token).then(() => {}, () => {})
 }
+
+// ── 이 기기의 알림 전체 켜기/끄기 (설정에서 누른다. 기기마다 따로, localStorage 'qm-notify-off') ──
+// 끄면 팝업·소리·예약 알림을 띄우지 않고, 휴대폰은 서버의 푸시 주소도 지워서 앱을 닫아도 오지 않는다
+const OFF_KEY = 'qm-notify-off'
+export const notifyOff = () => { try { return localStorage.getItem(OFF_KEY) === '1' } catch { return false } }
+// 껐지만 서버에서 푸시 주소를 아직 못 지웠다 (인터넷이 끊긴 채 껐을 때)
+export const pushLeft = () => { try { return notifyOff() && !!localStorage.getItem(PUSH_KEY) } catch { return false } }
+export function setNotifyOff(off) {
+  try { off ? localStorage.setItem(OFF_KEY, '1') : localStorage.removeItem(OFF_KEY) } catch {}
+  window.dispatchEvent(new Event('qm-notify-off'))
+  return pushFor ? syncPush() : Promise.resolve(true)
+}
+export function onNotifyOff(fn) {
+  window.addEventListener('qm-notify-off', fn); window.addEventListener('storage', fn)
+  return () => { window.removeEventListener('qm-notify-off', fn); window.removeEventListener('storage', fn) }
+}
+// 예약 알림(일정·당번·납품·주간 리포트)을 걸어도 되는지
+export const canNotify = () => (notifyOff() ? Promise.resolve(false) : askNotifyPermission())
+// 걸어 둔 예약 알림을 모두 푼다. 다시 켜면 각 화면(reminders, duty, orderalarm, Weekly)이 새로 건다
+async function cancelAlarms() {
+  if (!isNative) return
+  const p = await LocalNotifications.getPending().catch(() => null)
+  const notifications = (p?.notifications || []).map((x) => ({ id: x.id }))
+  if (notifications.length) await LocalNotifications.cancel({ notifications }).catch(() => {})
+}
+
 // 알림 끈 방 목록을 앱 본체에 알려 둔다 (앱이 꺼져 있을 때 온 푸시도 따르게). 화면을 내릴 때마다 맞춘다
 if (QmNotify && typeof document !== 'undefined') {
   const sync = () => {

@@ -2,7 +2,8 @@
 // 휴대폰(안드로이드)은 앞으로 2주 알림을 미리 예약하고, PC·아이폰은 앱이 켜져 있는 동안 1분마다 확인한다.
 import { useEffect, useRef, useState } from 'react'
 import { LocalNotifications } from '@capacitor/local-notifications'
-import { isAndroid, notify, askNotifyPermission, CHAT_CHANNEL, NOTIFY_SOUND } from './platform.js'
+import { isAndroid, notify, canNotify, CHAT_CHANNEL, NOTIFY_SOUND } from './platform.js'
+import { useNotifyOff } from './useNotifyOff.js'
 import { SOLO, ds, pd, addDays } from './util.js'
 import { vendorOf } from './biz.js'
 
@@ -28,6 +29,7 @@ export function orderAlarms(orders, uid) {
 export function useOrderAlarms(orders, uid) {
   const live = useRef(orders)
   live.current = orders
+  const off = useNotifyOff()
   const sig = uid ? JSON.stringify((orders || []).filter((o) => o.due && !o.done_at).map((o) => [o.id, o.due, o.assignee, o.created_by, o.site, o.content])) : ''
   const [day, setDay] = useState(ds(new Date()))
   useEffect(() => { const i = setInterval(() => setDay(ds(new Date())), 10 * 60e3); return () => clearInterval(i) }, [])
@@ -40,14 +42,14 @@ export function useOrderAlarms(orders, uid) {
       const want = orderAlarms(live.current, uid)
         .filter((a) => a.when > now && a.when < now + 14 * 86400e3)
         .map((a) => ({ id: nid(a.key), title: a.title, body: a.body, channelId: CHAT_CHANNEL, sound: NOTIFY_SOUND, schedule: { at: new Date(a.when), allowWhileIdle: true }, extra: { view: 'more' }, group: 'uptalk-order' }))
-      if (want.length && !(await askNotifyPermission())) return
+      if (want.length && !(await canNotify())) return
       const old = JSON.parse(localStorage.getItem('qm-order-ids') || '[]')
       if (old.length) await LocalNotifications.cancel({ notifications: old.map((id) => ({ id })) }).catch(() => {})
       if (want.length) await LocalNotifications.schedule({ notifications: want }).catch(() => {})
       localStorage.setItem('qm-order-ids', JSON.stringify(want.map((x) => x.id)))
     }, 2500)
     return () => clearTimeout(tm)
-  }, [sig, uid, day]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sig, uid, day, off]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // PC·아이폰: 켜져 있는 동안 1분마다 (알림 시각이 지난 뒤 처음 켰을 때도 그날 안이면 알린다)
   useEffect(() => {

@@ -4,8 +4,9 @@ import { desktop } from './util.js'
 import { useTheme } from './theme.js'
 import { Modal } from './Dialogs.jsx'
 import InstallShare from './InstallShare.jsx'
-import { WEB_URL } from './platform.js'
-import { SunIcon, MoonIcon, DesktopIcon, SparkIcon, CameraIcon } from './Icons.jsx'
+import { WEB_URL, setNotifyOff } from './platform.js'
+import { useNotifyOff } from './useNotifyOff.js'
+import { SunIcon, MoonIcon, DesktopIcon, SparkIcon, CameraIcon, BellIcon } from './Icons.jsx'
 import { usePhotoRecv, PhotoRecvDialog } from './PhotoRecv.jsx'
 import { LangPick } from './ProfileDialog.jsx'
 import { SplitButton } from './SplitView.jsx'
@@ -83,6 +84,7 @@ export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, 
 
   // [설정] 톱니바퀴 메뉴
   const [menu, setMenu] = useState(false)
+  const off = useNotifyOff()
   const [inviting, setInviting] = useState(false)
   const [photoOpen, setPhotoOpen] = useState(false)
   const photo = usePhotoRecv({ isManager, me })
@@ -148,6 +150,9 @@ export default function TopBar({ me, rooms, version, msgs = {}, reactions = {}, 
                 <span>계정 설정</span><small>사진·전화번호</small>
               </button>
             )}
+            <button className={`mi ${off ? '' : 'on'}`} role="switch" aria-checked={!off} onClick={() => setNotifyOff(!off)} title="이 PC에서 새 메시지·업무·일정 알림 팝업과 소리를 켜고 꺼요">
+              <BellIcon off={off} /><span>이 PC 알림</span><small>{off ? '꺼짐' : '켜짐'}</small><i className="swt" aria-hidden />
+            </button>
             <div className="msep" />
             <div className="langpick themepick">
               <span>화면 색</span>

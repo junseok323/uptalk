@@ -16,6 +16,7 @@ export const CameraIcon = () => <svg {...P}><path d="M3 6.5h3l1.5-2h5L14 6.5h3v9
 export const SparkIcon = () => <svg {...P}><path d="M10 2v4M10 14v4M2 10h4M14 10h4M4.5 4.5l2.5 2.5M13 13l2.5 2.5M4.5 15.5L7 13M13 7l2.5-2.5" /></svg>
 export const ClipIcon = () => <svg {...P}><path d="M14 9l-5.5 5.5a3 3 0 01-4.2-4.2L10 4.5a2 2 0 012.8 2.8L7.5 12.6a1 1 0 01-1.4-1.4L11 6.3" /></svg>
 export const SmileIcon = () => <svg {...P}><circle cx="10" cy="10" r="7" /><path d="M7 12c1.5 1.5 4.5 1.5 6 0M7.5 8h0M12.5 8h0" strokeLinecap="round" strokeWidth="2.2" /></svg>
+export const BellIcon = ({ off }) => <svg {...P}><path d="M10 3a4.5 4.5 0 014.5 4.5c0 4 1.5 5.5 1.5 5.5H4s1.5-1.5 1.5-5.5A4.5 4.5 0 0110 3zM8.5 16h3" />{off && <path d="M3 3l14 14" />}</svg>
 export const ReplyIcon = () => <svg {...P}><path d="M8 5L3 10l5 5M3 10h9a5 5 0 015 5" /></svg>
 export const EditIcon = () => <svg {...P}><path d="M13 3l4 4-9 9H4v-4z" /></svg>
 export const CopyIcon = () => <svg {...P}><rect x="7" y="7" width="10" height="10" /><path d="M13 7V3H3v10h4" /></svg>

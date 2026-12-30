@@ -3,6 +3,7 @@
 // 관리자는 [직원에게 개별 알림 보내기]로 안 한 업무 목록을 직원마다 1:1 메시지로 보낼 수 있다 (서버 017, 월요일 9시 자동으로도 간다).
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { LocalNotifications } from '@capacitor/local-notifications'
+import { useNotifyOff } from './useNotifyOff.js'
 import { Modal } from './Dialogs.jsx'
 import { supabase } from './supabase.js'
 import { parseTask } from './taskmeta.js'
@@ -198,6 +199,7 @@ export function WeeklyDialog({ me, isManager, isAdmin, tasks, profiles, onFail, 
 
 // 월요일 8시 이후 처음 켜면 한 번 띄운다. 안드로이드는 다음 월요일 9시에 알림도 예약한다
 export function useWeeklyPrompt(uid) {
+  const off = useNotifyOff()
   const [open, setOpen] = useState(false)
   useEffect(() => {
     if (!uid || SOLO) return
@@ -213,13 +215,13 @@ export function useWeeklyPrompt(uid) {
     }
     const t = setTimeout(check, 5000)
     const i = setInterval(check, 10 * 60e3)
-    if (isAndroid) {
+    if (isAndroid && !off) {
       const d = new Date(); d.setHours(9, 0, 0, 0)
       let next = addDays(d, (8 - d.getDay()) % 7 || 7)
       if (d.getDay() === 1 && Date.now() < d.getTime()) next = d
       LocalNotifications.schedule({ notifications: [{ id: 830001, title: '주간 리포트', body: '지난주 업무 완료율과 기한 지난 업무를 확인해 보세요.', channelId: CHAT_CHANNEL, sound: NOTIFY_SOUND, schedule: { at: next, allowWhileIdle: true }, extra: { view: 'tasks' }, group: 'uptalk-weekly' }] }).catch(() => {})
     }
     return () => { clearTimeout(t); clearInterval(i) }
-  }, [uid])
+  }, [uid, off])
   return [open, setOpen]
 }

@@ -7,7 +7,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { supabase } from './supabase.js'
-import { isAndroid, notify, askNotifyPermission, CHAT_CHANNEL, NOTIFY_SOUND } from './platform.js'
+import { isAndroid, notify, canNotify, CHAT_CHANNEL, NOTIFY_SOUND } from './platform.js'
+import { useNotifyOff } from './useNotifyOff.js'
 import { isWorkday } from './holidays.js'
 import { SOLO, ds, pd, addDays } from './util.js'
 
@@ -72,6 +73,7 @@ function myAlarms(duties, uid, from, until) {
 export function useDutyAlarms(duties, uid) {
   const live = useRef(duties)
   live.current = duties
+  const off = useNotifyOff()
   const sig = isAndroid && uid ? JSON.stringify((duties || []).map((t) => [t.id, t.name, t.emoji, t.members, t.times, t.cycle, t.start_date, t.start_index])) : ''
   // 휴대폰: 앞으로 2주 알림을 예약 (명단이 바뀔 때마다, 그리고 하루에 한 번 다시)
   const [day, setDay] = useState(ds(new Date()))
@@ -83,14 +85,14 @@ export function useDutyAlarms(duties, uid) {
       const want = myAlarms(live.current, uid, new Date(), new Date(now + 14 * 86400e3))
         .filter((a) => a.when > now)
         .map((a) => ({ id: nid(`${a.t.id}:${a.date}:${a.time}`), ...text(a.t, a.time), channelId: CHAT_CHANNEL, sound: NOTIFY_SOUND, schedule: { at: a.when, allowWhileIdle: true }, extra: { view: 'more' }, group: 'uptalk-duty' }))
-      if (want.length && !(await askNotifyPermission())) return
+      if (want.length && !(await canNotify())) return
       const old = JSON.parse(localStorage.getItem('qm-duty-ids') || '[]')
       if (old.length) await LocalNotifications.cancel({ notifications: old.map((id) => ({ id })) }).catch(() => {})
       if (want.length) await LocalNotifications.schedule({ notifications: want }).catch(() => {})
       localStorage.setItem('qm-duty-ids', JSON.stringify(want.map((x) => x.id)))
     }, 2000)
     return () => clearTimeout(tm)
-  }, [sig, uid, day, !!duties]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sig, uid, day, !!duties, off]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // PC: 1분마다 확인
   useEffect(() => {
