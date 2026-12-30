@@ -220,7 +220,6 @@ export function useTalkScroll({ box, pre, rid, list, hist, finding, find, meId }
 }
 
 // 이 방에서 찾기. 서버에서 찾으므로 화면에 없는 지난 글도 나온다. 서버가 답하지 못하면 화면에 있는 글에서 찾는다
-// rid 가 null 이면 내가 들어가 있는 모든 방에서 찾는다
 export function useFind(rid, q, addReactions) {
   const k = q.trim()
   const [res, setRes] = useState(null) // { k, list(오래된 것부터), more, error }
@@ -230,7 +229,7 @@ export function useFind(rid, q, addReactions) {
   const ask = async (before) => {
     const { data, error } = await supabase.rpc('search_messages', { p_q: k, p_room: rid, p_before: before ?? null, p_limit: 50 })
     if (error) throw error
-    if (addReactions) await addReactions(data.map((m) => m.id))
+    await addReactions(data.map((m) => m.id))
     return { list: data.reverse(), more: data.length === 50 }
   }
   useEffect(() => {
