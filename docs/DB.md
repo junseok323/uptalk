@@ -16,6 +16,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 | 28 | `supabase/migrations/028_commute.sql` | 출퇴근 기록, 회사·현장, 주소 찾기 |
 | 29 | `supabase/migrations/029_commute_kind.sql` | 출퇴근 장소를 회사·현장으로 구분 |
 | 30 | `supabase/migrations/030_signup_approval.sql` | 가입 승인: `approvals`, 모든 표의 "approved only" 정책, 요청 검사 `check_request` |
+| 31 | `supabase/migrations/031_history.sql` | 가입 뒤 대화만 보기(`approvals.history_from`), 대화 찾기 `search_messages` |
 | 7 | `supabase/migrations/007_admin.sql` | 관리자(`admins`), 가입자 관리 함수 `admin_*` |
 
 ## 로그인
@@ -28,6 +29,13 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 - **새 표를 만들면** 030 의 3)번 do 블록을 다시 실행해 "approved only" 를 붙인다.
 - 앱: `my_approval()` → ok | wait | none (`src/approval.jsx`). 관리자: `pending_signups()`, `admin_approve_signup(uid, new_color)`, `admin_reject_signup(uid)`(가입을 지움, 승인된 사람은 거부).
 - 가입하면 트리거가 푸시 함수에 `{ signup }` 을 보내 관리자 휴대폰에 알린다.
+
+## 지난 대화와 찾기 (031)
+- `approvals.history_from`: 이 시각 뒤의 대화만 보인다. 비어 있으면 모두(031 을 실행할 때 있던 직원). 새로 가입하면 가입 시각이 들어간다.
+- 서버가 막는다: `messages` 의 restrictive 정책 "since signup" (실시간, 반응, 안 읽은 수도 따른다). 공지방(`type = 'notice'`) 글은 가입 전 것도 보인다.
+- `messages` 를 security definer 함수로 읽을 때는 이 정책이 걸리지 않는다. 직원에게 글을 돌려주는 함수라면 `my_history_from()` 을 직접 지킬 것.
+- `search_messages(p_q, p_room, p_before, p_limit)`: 글·파일 이름 찾기. `p_room` 이 없으면 볼 수 있는 모든 방.
+- 앱: `src/history.js`. 방을 열면 300개, 위로 올리면 100개씩. 한 번에 그리는 글은 600개까지.
 
 ## 채팅방
 - `rooms.type`: `notice` 공지(모두 읽기, 경영지원부·만든 사람만 쓰기) / `open` 전체방 / `project` 프로젝트·현장(멤버만) / `dm` 1:1(두 명)

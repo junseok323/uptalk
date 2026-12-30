@@ -45,6 +45,8 @@ import { flushSched } from './sched.js'
 import { useEventReminders } from './reminders.js'
 import { useDuties, useDutyAlarms } from './duty.js'
 import DutyDialog from './DutyDialog.jsx'
+import { useHistory, FIRST } from './history.js'
+import SearchAll from './SearchAll.jsx'
 import { useBiz } from './biz.js'
 import { usePhotoReceiver } from './photos.js'
 import { useMeasWorker } from './meas.js'
@@ -95,6 +97,14 @@ const same = (a, b) => a.user_id === b.user_id && (a.body ?? null) === (b.body ?
 
 // 휴대폰·PC에 방마다 최근 글 60개를 저장해 두고, 방을 열면 먼저 보여준 뒤 서버 것으로 바꾼다
 const CACHE = 'qm-msgcache:'
+// 다른 사람이 이 기기로 로그인하면 앞사람이 저장해 둔 대화를 지운다
+function cacheOwner(uid) {
+  try {
+    if (localStorage.getItem('qm-msgcache-uid') === uid) return
+    for (const k of Object.keys(localStorage)) if (k.startsWith(CACHE)) localStorage.removeItem(k)
+    localStorage.setItem('qm-msgcache-uid', uid)
+  } catch { /* 무시 */ }
+}
 const cacheGet = (rid) => { try { return JSON.parse(localStorage.getItem(CACHE + rid) || 'null') } catch { return null } }
 function cachePut(rid, list) {
   try { localStorage.setItem(CACHE + rid, JSON.stringify(list.filter((x) => !x._pending && !x._failed).slice(-60))) } catch {
@@ -106,6 +116,7 @@ function cachePut(rid, list) {
 function Workspace({ me }) {
   // 화면 언어: 중국어면 화면 글자를 자동 번역 (translate.js)
   const lang = useLang()
+  useState(() => cacheOwner(me.id)) // 첫 화면을 그리기 전에 한 번
   // 앱을 닫아도 새 메시지 알림이 오도록 이 휴대폰의 푸시 주소를 서버에 올린다
   useEffect(() => { registerPush(supabase, me.id) }, [me.id])
   useEffect(() => { if (lang === 'zh') startUiTranslation(); else stopUiTranslation() }, [lang])
@@ -146,6 +157,33 @@ function Workspace({ me }) {
   const splitId = !mobile && !SOLO && split && wide && view === 'chat' && allRoom && roomId && roomId !== allRoom.id && rooms.find((r) => r.id === roomId)?.type !== 'notice' ? allRoom.id : null
   live.current = { view, roomId, profiles, rooms, msgs, tasks, splitId, reading }
   const fail = (e) => { if (e) setError(e.message || String(e)) }
+  // 이모지 반응을 받아 넣는다 (공지 [읽음] 포함). 불러오는 사이에 누른 반응(투표 등)은 지우지 않는다
+  const addReactions = useCallback(async (ids) => {
+    if (!ids.length) return
+    const t0 = Date.now()
+    let rx = []
+    for (let from = 0; ; from += 1000) { // 한 번에 1000줄까지만 오므로 나눠 받는다
+      // 나눠 받을 때 순서가 확실해야 줄이 빠지거나 겹치지 않는다 (message_id 만으로 정렬하면 페이지 사이에서 읽음 기록이 빠졌다)
+      const r = await supabase.from('message_reactions').select('message_id,user_id,emoji').in('message_id', ids).order('message_id').order('user_id').order('emoji').range(from, from + 999)
+      if (r.error) { rx = rx.length ? rx : null; break } // 003 이전 서버면 조용히 건너뜀
+      rx.push(...(r.data || []))
+      if ((r.data || []).length < 1000) break
+    }
+    if (!rx) return
+    return () => setReactions((all) => {
+      const n = { ...all }
+      const fresh = ids.flatMap((id) => (all[id] || []).filter((x) => x._t > t0))
+      for (const id of ids) delete n[id]
+      for (const x of rx) (n[x.message_id] ||= []).push(x)
+      for (const x of fresh) if (!n[x.message_id]?.some((y) => y.user_id === x.user_id && y.emoji === x.emoji)) (n[x.message_id] ||= []).push(x)
+      return n
+    })
+  }, [])
+  const msgsRef = useRef(msgs)
+  msgsRef.current = msgs
+  const hist = useHistory({ msgsRef, setMsgs, fail, addReactions: useCallback(async (ids) => { (await addReactions(ids))?.() }, [addReactions]) })
+  const histRef = useRef(hist)
+  histRef.current = hist
 
   const myProfile = profiles[me.id]
   // 전화번호가 비어 있는 직원에게 한 번 묻는다 (서버에 phone 칸이 있을 때만, [나중에]는 3일 동안 안 물음)
@@ -240,34 +278,25 @@ function Workspace({ me }) {
     const cached = cacheGet(rid)
     if (cached?.length) setMsgs((m) => (m[rid] ? m : { ...m, [rid]: cached.map((x) => ({ ...x, _c: true })) }))
     const { data, error } = await supabase.from('messages').select('*')
-      .eq('room_id', rid).order('created_at', { ascending: false }).limit(300)
+      .eq('room_id', rid).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(FIRST)
     fail(error)
     // 이모지 반응(공지 [읽음] 포함)을 먼저 다 받은 뒤 글과 함께 넣는다.
     // 글만 먼저 들어가면 읽은 공지도 잠깐 '안 읽음'으로 보여 확인 창이 다시 떴다 (업데이트·재시작 때마다)
-    const ids = (data || []).map((x) => x.id)
-    const t0 = Date.now() // 불러오는 사이에 누른 반응(투표 등)은 지우지 않는다
-    let rx = null
-    if (ids.length) {
-      rx = []
-      for (let from = 0; ; from += 1000) { // 한 번에 1000줄까지만 오므로 나눠 받는다
-        // 나눠 받을 때 순서가 확실해야 줄이 빠지거나 겹치지 않는다 (message_id 만으로 정렬하면 페이지 사이에서 읽음 기록이 빠졌다)
-        const r = await supabase.from('message_reactions').select('message_id,user_id,emoji').in('message_id', ids).order('message_id').order('user_id').order('emoji').range(from, from + 999)
-        if (r.error) { rx = rx.length ? rx : null; break } // 003 이전 서버면 조용히 건너뜀
-        rx.push(...(r.data || []))
-        if ((r.data || []).length < 1000) break
+    const putRx = await addReactions((data || []).map((x) => x.id))
+    if (data) {
+      data.reverse()
+      // 위로 올려 더 받아 둔 지난 대화가 새 목록과 이어지면 남긴다 (다시 연결될 때 보던 자리를 잃지 않게)
+      const keepOlder = (list) => {
+        if (!data.length || !list?.length || list.some((x) => x._c)) return []
+        const i = list.findIndex((x) => x.id === data[0].id)
+        return i > 0 ? list.slice(0, i) : []
       }
+      if (!keepOlder(msgsRef.current[rid]).length) histRef.current.setTop((t) => ({ ...t, [rid]: data.length < FIRST }))
+      // 서버 목록으로 바꾸되, 아직 보내는 중·실패한 내 글은 남긴다
+      setMsgs((m) => ({ ...m, [rid]: [...keepOlder(m[rid]), ...data, ...(m[rid] || []).filter((x) => (x._pending || x._failed) && !data.some((y) => y.id === x.id))] }))
     }
-    // 서버 목록으로 바꾸되, 아직 보내는 중·실패한 내 글은 남긴다
-    if (data) setMsgs((m) => ({ ...m, [rid]: [...data.reverse(), ...(m[rid] || []).filter((x) => (x._pending || x._failed) && !data.some((y) => y.id === x.id))] }))
-    if (rx) setReactions((all) => {
-      const n = { ...all }
-      const fresh = ids.flatMap((id) => (all[id] || []).filter((x) => x._t > t0))
-      for (const id of ids) delete n[id]
-      for (const x of rx) (n[x.message_id] ||= []).push(x)
-      for (const x of fresh) if (!n[x.message_id]?.some((y) => y.user_id === x.user_id && y.emoji === x.emoji)) (n[x.message_id] ||= []).push(x)
-      return n
-    })
-  }, [])
+    putRx?.()
+  }, [addReactions])
 
   // 서버의 읽음 시각 기준으로 안 읽음 수를 다시 가져온다 (여러 번 불려도 0.6초에 한 번)
   const syncTimer = useRef(null)
@@ -334,6 +363,7 @@ function Workspace({ me }) {
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' }, ({ new: m }) => {
         setMsgs((all) => all[m.room_id] ? { ...all, [m.room_id]: all[m.room_id].map((x) => (x.id === m.id ? m : x)) } : all)
+        histRef.current.patch((l) => l.map((x) => (x.id === m.id ? m : x)))
       })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'message_reactions' }, ({ new: r }) => {
         setReactions((all) => {
@@ -349,6 +379,7 @@ function Workspace({ me }) {
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, ({ old }) => {
         desktop?.closeNotice?.(old.id) // 지운 공지의 확인 창도 닫는다
         setMsgs((all) => Object.fromEntries(Object.entries(all).map(([k, v]) => [k, v.filter((x) => x.id !== old.id)])))
+        histRef.current.patch((l) => l.filter((x) => x.id !== old.id))
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'room_members' }, (p) => {
         // 읽음 시각만 바뀐 경우는 그 줄만 고친다
@@ -576,6 +607,7 @@ function Workspace({ me }) {
   const sendTo = async (rid, fields, tmpId) => {
     const tmp = tmpId || 'tmp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)
     const row = { id: tmp, room_id: rid, user_id: me.id, created_at: new Date().toISOString(), ...fields, _pending: true, _send: fields }
+    hist.close(rid) // 지난 대화를 보다가 보내면 최근 대화로 돌아온다
     setMsgs((all) => ({ ...all, [rid]: [...(all[rid] || []).filter((x) => x.id !== tmp), row] }))
     let res
     try {
@@ -616,6 +648,7 @@ function Workspace({ me }) {
     if (error) return fail(error)
     if (!data?.length) return setError('이 글을 지울 권한이 없어요. (서버 설정 004 적용 후 경영지원부·방장은 지울 수 있어요)')
     setMsgs((all) => Object.fromEntries(Object.entries(all).map(([k, v]) => [k, v.filter((x) => x.id !== id)])))
+    hist.patch((l) => l.filter((x) => x.id !== id))
     desktop?.closeNotice?.(id)
   }
 
@@ -830,7 +863,7 @@ function Workspace({ me }) {
     const t = setTimeout(() => { for (const rid of [roomId, splitId]) if (rid && msgs[rid] && !msgs[rid].some((x) => x._c)) cachePut(rid, msgs[rid]) }, 800)
     return () => clearTimeout(t)
   }, [msgs, roomId, splitId])
-  const pending = SOLO ? [] : pendingNotices(rooms, msgs, reactions, me.id) // eslint-disable-line no-unused-vars
+  const pending = SOLO ? [] : !myProfile ? [] : pendingNotices(rooms, msgs, reactions, me.id, myProfile.created_at) // eslint-disable-line no-unused-vars
   void minute
   // key = "메시지id|회차" (한 번만인 공지는 회차가 빈 문자열)
   const ackNotice = async (key) => {
@@ -898,6 +931,9 @@ function Workspace({ me }) {
   const camOpen = useCamOpen()
   const openRoom = (rid) => { setView('chat'); setRoomId(rid); calls.dropNudge(rid) }
 
+  // 찾은 글이 있는 방을 열고 그 글로 간다
+  const openMsg = (m) => { openRoom(m.room_id); hist.jumpTo(m) }
+
   // 방 정보 패널 (PC 오른쪽 / 휴대폰 전체 화면 공용)
   const panelProps = room && {
     me, room, title: roomName(room), profiles, members: roomMembers, msgs: msgs[roomId] || [], online,
@@ -931,6 +967,7 @@ function Workspace({ me }) {
       {dialog?.type === 'cat' && <CategoryDialog cat={dialog.cat} onClose={() => setDialog(dialog.back || null)}
         onSave={(c) => saveCat(dialog.cat?.id, c)}
         onDelete={dialog.cat ? () => { delCat(dialog.cat.id); setDialog(null) } : null} />}
+      {dialog?.type === 'search' && <SearchAll rooms={rooms} roomName={roomName} profiles={profiles} onOpen={openMsg} onClose={close} />}
       {dialog?.type === 'order' && <OrderDialog me={me} profiles={profiles} onClose={close} onSave={addTask} />}
       {dialog?.type === 'task' && <TaskDialog me={me} profiles={profiles} assignee={dialog.assignee} task={dialog.task} onClose={close} onSave={dialog.task ? (f) => updateTask(dialog.task.id, f) : addTask} />}
       {dialog?.type === 'room' && <NewRoomDialog me={me} profiles={profiles} isManager={isManager} initialType={dialog.roomType} onClose={close} onSave={createRoom} />}
@@ -960,9 +997,9 @@ function Workspace({ me }) {
           isManager={isManager} isAdmin={isAdmin} pwReqs={pwReqs.length} signups={signups.length} canPost={canPost} canManage={canManage} memberCount={memberCount} roomMembers={roomMembers}
           panel={panel} setPanel={setPanel} panelProps={panelProps} online={online} onlineDev={onlineDev} cats={cats}
           calEvents={calEvents} feeds={gcal.feeds} duties={duties} biz={biz} tl={tl}
-          reactions={reactions}
+          reactions={reactions} hist={hist}
           noticeBoard={(r, back) => (
-            <NoticeBoard key={r.id} me={me} room={r} title={roomName(r)} msgs={msgs[r.id]} profiles={profiles}
+            <NoticeBoard key={r.id} me={me} room={r} title={roomName(r)} msgs={hist.list(r.id)} hist={hist} profiles={profiles}
               members={roomMembers} memberCount={memberCount} canPost={canPost} canManage={canManage} reactions={reactions}
               onMenu={back} onPanel={() => setPanel((x) => !x)} onSend={send}
               onDelete={(id) => setDialog({ type: 'confirm', title: '공지 삭제', text: '이 공지를 지울까요?', ok: '삭제', run: () => delMsg(id) })}
@@ -998,7 +1035,7 @@ function Workspace({ me }) {
         {error && <div className="err" role="alert">{error}<button onClick={() => setError('')} aria-label="닫기">×</button></div>}
         <main>
           {room ? (room.type === 'notice' ? (
-            <NoticeBoard key={room.id} me={me} room={room} title={roomName(room)} msgs={msgs[roomId]} profiles={profiles}
+            <NoticeBoard key={room.id} me={me} room={room} title={roomName(room)} msgs={hist.list(roomId)} hist={hist} profiles={profiles}
               members={roomMembers} memberCount={memberCount} canPost={canPost} canManage={canManage} reactions={reactions}
               onMenu={() => {}} onPanel={() => {}} onSend={send}
               onDelete={(id) => setDialog({ type: 'confirm', title: '공지 삭제', text: '이 공지를 지울까요?', ok: '삭제', run: () => delMsg(id) })}
@@ -1006,7 +1043,7 @@ function Workspace({ me }) {
           ) : (
             <Chat
               key={room.id}
-              me={me} room={room} title={roomName(room)} msgs={msgs[roomId]} profiles={profiles} events={events}
+              me={me} room={room} title={roomName(room)} msgs={hist.list(roomId)} hist={hist} profiles={profiles} events={events}
               members={roomMembers} memberCount={memberCount} canPost={canPost} canManage={canManage}
               onMenu={() => {}} onPanel={() => {}}
               onSend={send} onEdit={editMsg} onResend={resend} onDrop={dropFailed} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions} isManager={isManager}
@@ -1048,7 +1085,7 @@ function Workspace({ me }) {
         view={view} roomId={roomId} unread={unread} go={go} roomName={roomName} isManager={isManager} isAdmin={isAdmin}
         pwReqs={pwReqs.length} signups={signups.length} onAdmin={() => setDialog({ type: 'admin' })} commute={commute} onCommute={() => setDialog({ type: 'commute' })}
         onNewRoom={(type) => setDialog({ type: 'room', roomType: type })}
-        onNewDm={() => setDialog({ type: 'dm' })}
+        onNewDm={() => setDialog({ type: 'dm' })} onSearch={() => setDialog({ type: 'search' })}
         onAddTask={() => setDialog({ type: 'task' })}
         onTask={taskAction} onDelTask={delTask} onEditTask={(t) => setDialog({ type: 'task', task: t })} lastFrom={lastFrom} onOrder={() => setDialog({ type: biz.ready ? 'order2' : 'order' })} bizReady={biz.ready} myOrders={biz.orders.filter((o) => !o.done_at && o.assignee === me.id).length}
         online={online} onlineDev={onlineDev} onDmWith={openDm} onProfile={() => setDialog({ type: 'profile' })}
@@ -1064,7 +1101,7 @@ function Workspace({ me }) {
         <UpdateBar />
         {error && <div className="err" role="alert">{error}<button onClick={() => setError('')} aria-label="닫기">×</button></div>}
         {view === 'chat' && room && (room.type === 'notice' ? (
-            <NoticeBoard key={room.id} me={me} room={room} title={roomName(room)} msgs={msgs[roomId]} profiles={profiles}
+            <NoticeBoard key={room.id} me={me} room={room} title={roomName(room)} msgs={hist.list(roomId)} hist={hist} profiles={profiles}
               members={roomMembers} memberCount={memberCount} canPost={canPost} canManage={canManage} reactions={reactions}
               onMenu={() => setMenuOpen(true)} onPanel={() => setPanel((x) => !x)} onSend={send}
               onDelete={(id) => setDialog({ type: 'confirm', title: '공지 삭제', text: '이 공지를 지울까요?', ok: '삭제', run: () => delMsg(id) })}
@@ -1073,7 +1110,7 @@ function Workspace({ me }) {
           <SplitView splitId={splitId} left={splitId && (
             <Chat
               key={'split-' + allRoom.id}
-              me={me} room={allRoom} title={roomName(allRoom)} msgs={msgs[allRoom.id]} profiles={profiles} events={events}
+              me={me} room={allRoom} title={roomName(allRoom)} msgs={hist.list(allRoom.id)} hist={hist} profiles={profiles} events={events}
               members={members[allRoom.id] || []} memberCount={Object.values(profiles).filter(deptOf).length} canPost canManage={isManager}
               onMenu={() => setMenuOpen(true)} onPanel={() => setRoomId(allRoom.id)}
               onSend={(f) => sendTo(allRoom.id, f)} onEdit={editMsg} onResend={resend} onDrop={dropFailed} onDelete={delMsg} onPin={(id) => pinIn(allRoom.id, id)} onReact={react} reactions={reactions} isManager={isManager}
@@ -1086,7 +1123,7 @@ function Workspace({ me }) {
           )}>
           <Chat
             key={room.id}
-            me={me} room={room} title={roomName(room)} msgs={msgs[roomId]} profiles={profiles} events={events}
+            me={me} room={room} title={roomName(room)} msgs={hist.list(roomId)} hist={hist} profiles={profiles} events={events}
             members={roomMembers} memberCount={memberCount} canPost={canPost} canManage={canManage}
             onMenu={() => setMenuOpen(true)} onPanel={() => setPanel((x) => !x)}
             onSend={send} onEdit={editMsg} onResend={resend} onDrop={dropFailed} onDelete={delMsg} onPin={pin} onReact={react} reactions={reactions} isManager={isManager}

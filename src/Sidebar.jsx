@@ -1,6 +1,6 @@
 import { supabase } from './supabase.js'
 import { unregisterPush } from './platform.js'
-import { ChatIcon, CalIcon, HashIcon, MegaIcon, UserIcon, UsersIcon } from './Icons.jsx'
+import { ChatIcon, SearchIcon, CalIcon, HashIcon, MegaIcon, UserIcon, UsersIcon } from './Icons.jsx'
 import { teamOf } from './Dialogs.jsx'
 import { REQUEST_ROOM } from './TopBar.jsx'
 import Avatar from './Avatar.jsx'
@@ -19,7 +19,7 @@ import { useRoomPrefs, toggleRoomPref } from './roomprefs.js'
 import { dutyOn } from './duty.js'
 import { useAbsent } from './attendance.js'
 
-export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, isAdmin, pwReqs, signups = 0, onAdmin, commute, onCommute, onNewRoom, onNewDm, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev, duties, onDuty, onEditTask, onOrder, lastFrom = {}, myOrders = 0, bizReady = false, tl, onLog, cats, onLeave }) {
+export default function Sidebar({ me, profiles, rooms, members, tasks, events, view, roomId, unread, go, roomName, isManager, isAdmin, pwReqs, signups = 0, onAdmin, commute, onCommute, onNewRoom, onNewDm, onSearch, onAddTask, onTask, onDelTask, online, onDmWith, onProfile, onAssign, onCall, onPopout, onlineDev, duties, onDuty, onEditTask, onOrder, lastFrom = {}, myOrders = 0, bizReady = false, tl, onLog, cats, onLeave }) {
   const T = today()
   // 남은 시간 표시가 계속 줄어들도록 30초마다 다시 그린다
   const [now, setNow] = useState(Date.now())
@@ -223,6 +223,7 @@ export default function Sidebar({ me, profiles, rooms, members, tasks, events, v
           })}
         </div>
       )}
+      <button className="nav" onClick={onSearch} title="내가 들어가 있는 모든 방에서 글과 파일 이름을 찾아요"><SearchIcon />전체 검색</button>
       <button className={`nav ${view === 'cal' ? 'on' : ''}`} onClick={() => go('cal')}><CalIcon />캘린더{upcoming > 0 && <span className="n soft">{upcoming}</span>}</button>
       {bizReady && <button className={`nav ${view === 'orders' ? 'on' : ''}`} onClick={() => go('orders')} title="업체 - 현장 - 발주내용, 담당자·납품날짜"><span className="navic" aria-hidden>📦</span>큐엠 발주 현황{myOrders > 0 && <span className="n">{myOrders}</span>}</button>}
       <button className={`nav ${view === 'tasks' ? 'on' : ''}`} onClick={() => go('tasks')} title="진행 중·완료 업무를 달별로"><span className="navic" aria-hidden>✅</span>내 업무 관리</button>

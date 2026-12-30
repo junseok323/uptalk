@@ -8,6 +8,7 @@ import { deptOf } from './config.js'
 import { uploadMany, sizeText } from './files.js'
 import { Thumb } from './Photo.jsx'
 import { LinkCard, VideoMsg, firstUrl } from './LinkPreview.jsx'
+import { useTalkScroll, useFind, useRefs } from './history.js'
 import { galleries } from './gallery.js'
 import Gallery from './Gallery.jsx'
 import { CaptureDialog, useVoice, Lightbox } from './Media.jsx'
@@ -144,7 +145,7 @@ export function SendState({ m, actions }) {
   )
 }
 
-export default function Chat({ me, room, title, msgs, profiles, events, members, memberCount, canPost, canManage, reactions, onMenu, onPanel, onSend, onEdit, onDelete, onPin, onReact, onEvent, onOpenEvent, onNudge, onPopout, isManager, onSplit, split, onResend, onDrop }) {
+export default function Chat({ hist, me, room, title, msgs, profiles, events, members, memberCount, canPost, canManage, reactions, onMenu, onPanel, onSend, onEdit, onDelete, onPin, onReact, onEvent, onOpenEvent, onNudge, onPopout, isManager, onSplit, split, onResend, onDrop }) {
   const [text, setText] = useState('')
   const [q, setQ] = useState('')
   const [searching, setSearching] = useState(false)
@@ -171,9 +172,9 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
 
   const myName = profiles[me.id]?.name
   const names = useMemo(() => new Set(Object.values(profiles).map((p) => p.name)), [profiles])
-  const byId = useMemo(() => Object.fromEntries((msgs || []).map((m) => [m.id, m])), [msgs])
+  const refOf = useRefs(room, msgs) // 답장한 원래 글·고정한 글 (화면에 없으면 서버에서 받아 온다)
+  const find = useFind(room.id, q, hist.addReactions)
 
-  useEffect(() => { if (box.current && !q) box.current.scrollTop = box.current.scrollHeight }, [msgs?.length, q])
   useEffect(() => {
     if (!picker) return
     const off = () => setPicker(null)
@@ -211,7 +212,7 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
     if (url) setCap(url); else flash('화면을 캡처하지 못했어요.')
   }
   const voice = useVoice((f) => sendFiles([f]), flash)
-  const photos = useMemo(() => (msgs || []).filter((m) => m.file_url && m.file_type?.startsWith('image/')), [msgs])
+  const photos = useMemo(() => ((find.k ? find.list : msgs) || []).filter((m) => m.file_url && m.file_type?.startsWith('image/')), [msgs, find.k, find.list])
 
   // @ 입력하면 멤버 추천
   const onType = (e) => {
@@ -254,21 +255,27 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
 
   // '나에게서만 삭제'한 메시지는 반응 HIDE 로 표시해 두고 이 사람 화면에서만 뺀다 (PC·폰 같이)
   const list = useMemo(() => {
-    const all = (msgs || []).filter((m) => !(reactions[m.id] || []).some((r) => r.emoji === HIDE && r.user_id === me.id))
+    const shown = (l) => (l || []).filter((m) => !(reactions[m.id] || []).some((r) => r.emoji === HIDE && r.user_id === me.id))
     const k = q.trim()
-    return k ? all.filter((m) => m.body?.includes(k) || m.file_name?.includes(k) || profiles[m.user_id]?.name?.includes(k)) : all
-  }, [msgs, q, profiles, reactions, me.id])
+    if (!k) return shown(msgs)
+    if (!find.error) return shown(find.list)
+    return shown(msgs).filter((m) => m.body?.includes(k) || m.file_name?.includes(k) || profiles[m.user_id]?.name?.includes(k)) // 서버에서 못 찾으면 화면에 있는 글에서
+  }, [msgs, q, profiles, reactions, me.id, find.list, find.error])
 
-  const pinned = room.pinned_message_id && byId[room.pinned_message_id]
-  const jump = (id) => {
-    const el = document.getElementById('m' + id)
-    if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('hl'); setTimeout(() => el.classList.remove('hl'), 1500) }
+  const pinned = room.pinned_message_id && refOf(room.pinned_message_id)
+  const talk = useTalkScroll({ box, pre: 'm', rid: room.id, list, hist, finding: !!find.k, find, meId: me.id })
+  // 그 글로 가기: 화면에 있으면 바로, 없으면 그 글 앞뒤를 받아서
+  const jump = (m) => {
+    if (!m) return
+    if (!find.k && talk.show(m.id)) return
+    setQ(''); setSearching(false)
+    hist.jumpTo(m)
   }
-  const snippet = (m) => m ? (m.body || (m.file_name ? `파일: ${m.file_name}` : m.event_id ? '일정' : '')) : '삭제된 메시지'
+  const snippet = (m) => m ? (m.body || (m.file_name ? `파일: ${m.file_name}` : m.event_id ? '일정' : '')) : m === null ? '볼 수 없는 대화예요' : '…'
 
   let last = ''
   let prevU = '', prevT = 0
-  const gal = galleries(q ? [] : list)
+  const gal = galleries(find.k ? [] : list)
   const T = today()
   return (
     <section className="chat"
@@ -304,22 +311,23 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
         </div>
       </header>
       {pinned && (
-        <div className="pinned" onClick={() => jump(pinned.id)} role="button" tabIndex={0}>
+        <div className="pinned" onClick={() => jump(pinned)} role="button" tabIndex={0}>
           <PinIcon /><span><b>{profiles[pinned.user_id]?.name}</b> {snippet(pinned)}</span>
           {canManage && <button className="link" onClick={(e) => { e.stopPropagation(); onPin(null) }}>고정 해제</button>}
         </div>
       )}
-      <div className="msgs" ref={box}>
+      <div className="msgs" ref={box} onScroll={talk.onScroll}>
         <div className="wrap">
           {!msgs && <p className="empty">불러오는 중…</p>}
           {msgs && !msgs.length && <p className="empty">{room.type === 'notice' ? '아직 공지가 없어요.' : '첫 메시지를 보내보세요. 파일은 끌어다 놓아도 돼요.'}</p>}
-          {q && <p className="empty">"{q}" 검색 결과 {list.length}건</p>}
+          {find.k && <p className="empty">{find.ready ? `"${find.k}" 검색 결과 ${list.length}건${find.hasMore ? ' 이상' : ''}${find.error ? ' (지금은 화면에 있는 대화에서만 찾았어요)' : ''}` : '찾는 중…'}</p>}
+          {(find.k ? find.hasMore : hist.up(room.id)) && <button type="button" className="histbtn" disabled={!find.k && hist.busy === 'up'} onClick={() => (find.k ? find.more() : hist.loadOlder(room.id))}>{find.k ? '더 오래된 결과 보기' : hist.busy === 'up' ? '불러오는 중…' : '지난 대화 더 보기'}</button>}
           {list.map((m) => {
             if (gal.skip.has(m.id)) { prevU = m.user_id; prevT = new Date(m.created_at).getTime(); return <span key={m.id} id={'m' + m.id} /> }
             const group = gal.heads.get(m.id)
             const tail = group ? group[group.length - 1] : m
             const dk = ds(new Date(m.created_at))
-            const sep = dk !== last && !q ? <div className="day"><span>{dk === T ? '오늘' : fmt(dk)}</span></div> : null
+            const sep = dk !== last && !find.k ? <div className="day"><span>{dk === T ? '오늘' : (dk.slice(0, 4) !== T.slice(0, 4) ? `${dk.slice(0, 4)}년 ` : '') + fmt(dk)}</span></div> : null
             last = dk
             const p = profiles[m.user_id]
             const ev = m.event_id && events.find((e) => e.id === m.event_id)
@@ -332,7 +340,7 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
             const isImg = m.file_url && m.file_type?.startsWith('image/')
             const mentioned = myName && m.body?.includes('@' + myName)
             const t = new Date(m.created_at).getTime()
-            const cont = !q && !sep && prevU === m.user_id && t - prevT < 5 * 60e3 && !m.reply_to
+            const cont = !find.k && !sep && prevU === m.user_id && t - prevT < 5 * 60e3 && !m.reply_to
             prevU = m.user_id; prevT = t
             return (
               <div key={m.id}>
@@ -342,7 +350,8 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
                   <div className="mb">
                     <div className="mh">
                       <b>{p?.name ?? '알 수 없음'}</b>{deptOf(p) && <span className="dp">{deptOf(p).name}</span>}
-                      <time>{q ? `${fmt(dk)} ` : ''}{hm(m.created_at)}</time>
+                      <time>{find.k ? `${dk.slice(0, 4)}년 ${fmt(dk)} ` : ''}{hm(m.created_at)}</time>
+                      {find.k && <button type="button" className="link goto" onClick={() => jump(m)}>앞뒤 대화 보기</button>}
                       {m.edited_at && <span className="dp">(수정됨)</span>}
                       {n > 0 && !m._pending && !m._failed && <button className="rd" title={`${n}명이 아직 안 읽음 · 눌러서 누가 안 읽었는지 보기`} onClick={(e) => { e.stopPropagation(); setReaders(readers === m.id ? null : m.id) }}>{n}</button>}
                       {readers === m.id && (
@@ -371,8 +380,8 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
                       </span>}
                     </div>
                     {m.reply_to && (
-                      <button className="quote" onClick={() => jump(m.reply_to)}>
-                        <b>{profiles[byId[m.reply_to]?.user_id]?.name ?? ''}</b> {snippet(byId[m.reply_to])}
+                      <button className="quote" onClick={() => jump(refOf(m.reply_to))}>
+                        <b>{profiles[refOf(m.reply_to)?.user_id]?.name ?? ''}</b> {snippet(refOf(m.reply_to))}
                       </button>
                     )}
                     {editing?.id === m.id ? (
@@ -421,6 +430,9 @@ export default function Chat({ me, room, title, msgs, profiles, events, members,
           })}
         </div>
       </div>
+      {!find.k && (!talk.atEnd || hist.down(room.id)) && (
+        <div className="godown-wrap"><button type="button" className={`godown ${talk.fresh ? 'new' : ''}`} onClick={talk.goEnd}>{talk.fresh ? `새 메시지 ${talk.fresh}` : '최근 대화로'} ↓</button></div>
+      )}
       {drag && <div className="drop">여기에 놓으면 파일을 보내요</div>}
       <div className="comp">
         {note && <p className="cnote">{note}</p>}

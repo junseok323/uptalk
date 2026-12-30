@@ -7,6 +7,7 @@ import Avatar from '../Avatar.jsx'
 import RoomPanel from '../RoomPanel.jsx'
 import { CalIcon, ChatIcon, SendIcon, SearchIcon, UsersIcon, PinIcon, MegaIcon, UserIcon, SunIcon, MoonIcon, ClipIcon, SmileIcon, ReplyIcon } from '../Icons.jsx'
 import { uploadMany, sizeText } from '../files.js'
+import { useTalkScroll, useFind, useRefs } from '../history.js'
 import { galleries } from '../gallery.js'
 import Gallery from '../Gallery.jsx'
 import { Thumb, FullPhoto } from '../Photo.jsx'
@@ -79,7 +80,7 @@ const when = (iso) => {
 }
 
 export default function Mobile(p) {
-  const { me, rooms, msgs, roomId, setRoomId, setView, unread, dialog, setDialog, error, setError, panel, setPanel, panelProps } = p
+  const { me, rooms, msgs, hist, roomId, setRoomId, setView, unread, dialog, setDialog, error, setError, panel, setPanel, panelProps } = p
   const [tab, setTab] = useState('chat') // chat | cal | tasks | more
   const [photoReq, setPhotoReq] = useState(null) // 바탕화면 바로가기로 연 사진 종류 {kind}
   const [inRoom, setInRoom] = useState(false)
@@ -185,6 +186,9 @@ export default function Mobile(p) {
     setPanel(false)
     if (x.roomId) { setRoomId(x.roomId); setTab('chat'); setInRoom(true) } else if (x.view) { setTab(x.view); setInRoom(false) }
   }), [setRoomId, setPanel])
+
+  // 찾은 글로 건너뛸 때: 그 방을 연다
+  useEffect(() => { if (hist.target) { setPanel(false); setRoomId(hist.target.rid); setTab('chat'); setInRoom(true) } }, [hist.target?.n]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // 홈 화면 위젯: 앞으로 2주 일정과 내 업무를 넘겨 준다
   const widgetData = isAndroid && JSON.stringify({
@@ -397,6 +401,7 @@ function RoomList({ me, msgs, rooms: allRooms, members, unread, profiles, last, 
   return (
     <>
       <Top title="채팅">
+        <button className="ib" aria-label="모든 대화에서 찾기" onClick={() => setDialog({ type: 'search' })}><SearchIcon /></button>
         <button className="ib" aria-label="1:1 대화 시작" onClick={() => setDialog({ type: 'dm' })}><UserIcon /></button>
         <button className="ib" aria-label="채팅방 만들기" onClick={() => setDialog({ type: 'room', roomType: 'project' })}><PlusIcon /></button>
       </Top>
@@ -528,9 +533,11 @@ function Body({ text, names, myName }) {
   })
 }
 
-function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMembers, memberCount, canPost, canManage, roomName, actions, setDialog, setPanel, onBack, onOpenEvent }) {
+function Room({ hist, online, me, room, msgs, profiles, events, reactions = {}, roomMembers, memberCount, canPost, canManage, roomName, actions, setDialog, setPanel, onBack, onOpenEvent }) {
   // '나에게서만 삭제'한 메시지(내가 단 HIDE 반응)는 빼고 본다 (PC 와 같음)
-  const all = msgs[room.id]?.filter((m) => !(reactions[m.id] || []).some((r) => r.emoji === HIDE && r.user_id === me.id))
+  const shown = (l) => l?.filter((m) => !(reactions[m.id] || []).some((r) => r.emoji === HIDE && r.user_id === me.id))
+  const src = hist.list(room.id)
+  const all = shown(src)
   const [text, setText] = useState('')
   const [q, setQ] = useState(null) // null = 검색 안 함
   const [reply, setReply] = useState(null)
@@ -546,8 +553,6 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
   const [attach, setAttach] = useState(false) // + 메뉴 (앨범·카메라·파일·위치·음성)
   const [pill, setPill] = useState(false) // 입력창 길게 누르면 '붙여넣기'
   const [pasteImg, setPasteImg] = useState(null) // 붙여넣은 사진 미리보기 { file, url }
-  const [atEnd, setAtEnd] = useState(true)
-  const [fresh, setFresh] = useState(0) // 위로 올려 보는 동안 새로 온 메시지 수
   const pressT = useRef(0)
   const [zoom, setZoom] = useState(false) // 사진 두 번 누르면 확대
   const tap = useRef(0)
@@ -560,17 +565,17 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
   const box = useRef(null)
   const ta = useRef(null)
   const fileIn = useRef(null)
-  const stick = useRef(true)
   const press = useRef(null)
 
   const myName = profiles[me.id]?.name
   const names = new Set(Object.values(profiles).map((x) => x.name))
-  const byId = Object.fromEntries((all || []).map((m) => [m.id, m]))
-  const k = q?.trim()
-  const list = k ? (all || []).filter((m) => m.body?.includes(k) || m.file_name?.includes(k) || profiles[m.user_id]?.name?.includes(k)) : all
+  const refOf = useRefs(room, src) // 답장한 원래 글·고정한 글 (화면에 없으면 서버에서 받아 온다)
+  const find = useFind(room.id, q || '', hist.addReactions)
+  const k = find.k
+  const list = k && !find.error ? shown(find.list) || [] : k ? (all || []).filter((m) => m.body?.includes(k) || m.file_name?.includes(k) || profiles[m.user_id]?.name?.includes(k)) : all
 
   // 크게 보기에서 좌우로 넘길 사진들 (이 방의 모든 사진, 오래된 것부터)
-  const photos = (all || []).filter((m) => m.file_url && m.file_type?.startsWith('image/'))
+  const photos = ((k ? list : all) || []).filter((m) => m.file_url && m.file_type?.startsWith('image/'))
   const vi = viewer ? photos.findIndex((x) => x.id === viewer.id) : -1
   const stepPhoto = (d) => { const n = photos[vi + d]; if (vi >= 0 && n) setViewer(n) }
   useEffect(() => {
@@ -580,17 +585,8 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
     return () => window.removeEventListener('keydown', k)
   })
 
-  const toEnd = () => { if (box.current) box.current.scrollTop = box.current.scrollHeight }
-  useEffect(() => { stick.current = true; toEnd() }, [room.id])
-  useEffect(() => { if (stick.current && !k) toEnd() }, [list?.length, k])
-  // 위로 올려 보는 중에 새 메시지가 오면 '↓ 새 메시지 N' 버튼에 센다
-  const lastLen = useRef(0)
-  useEffect(() => {
-    const n = all?.length || 0
-    if (lastLen.current && n > lastLen.current && !stick.current) setFresh((x) => x + (n - lastLen.current))
-    lastLen.current = n
-  }, [all?.length])
-  useEffect(() => { setFresh(0); setAtEnd(true); lastLen.current = 0 }, [room.id])
+  const talk = useTalkScroll({ box, pre: 'mm', rid: room.id, list, hist, finding: !!k, find, meId: me.id })
+  const { stick, atEnd, fresh, toEnd } = talk
 
   // 붙여넣기: 글자는 커서 자리에, 사진은 미리보기 후 보내기
   const pasteText = (t) => {
@@ -611,13 +607,6 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
   const holdStart = () => { clearTimeout(pressT.current); pressT.current = setTimeout(() => setPill(true), 450) }
   const holdEnd = () => clearTimeout(pressT.current)
   useEffect(() => { if (!pill) return; const t = setTimeout(() => setPill(false), 4000); return () => clearTimeout(t) }, [pill])
-  // 키보드가 올라와 화면이 줄어도 맨 아래 대화가 보이게
-  useEffect(() => {
-    const ro = new ResizeObserver(() => { if (stick.current) toEnd() })
-    if (box.current) ro.observe(box.current)
-    return () => ro.disconnect()
-  }, [])
-
   const flash = (t) => { setNote(t); setTimeout(() => setNote(''), 2500) }
   const grow = (el) => { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 120) + 'px' }
 
@@ -689,9 +678,12 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
     setText(text.slice(0, pos) + em + text.slice(pos))
     setTimeout(() => { if (el) el.selectionStart = el.selectionEnd = pos + em.length }, 0)
   }
-  const jump = (id) => {
-    const el = document.getElementById('mm' + id)
-    if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('hl'); setTimeout(() => el.classList.remove('hl'), 1500) }
+  // 그 글로 가기: 화면에 있으면 바로, 없으면 그 글 앞뒤를 받아서
+  const jump = (m) => {
+    if (!m) return
+    if (!k && talk.show(m.id)) return
+    setQ(null)
+    hist.jumpTo(m)
   }
 
   // 길게 누르면 반응·답장·복사·수정·고정·삭제
@@ -718,7 +710,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
   const staff = room.type === 'open' ? roomMembers.filter((x) => deptOf(profiles[x.user_id])) : roomMembers
   const unreadIds = (m) => staff.filter((x) => x.user_id !== m.user_id && new Date(x.last_read_at) < new Date(m.created_at)).map((x) => x.user_id)
   const unreadBy = (m) => unreadIds(m).length
-  const pinned = room.pinned_message_id && byId[room.pinned_message_id]
+  const pinned = room.pinned_message_id && refOf(room.pinned_message_id)
 
   let lastDay = ''
   const T = today()
@@ -732,23 +724,25 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
       {q != null && (
         <div className="msearch">
           <input className="f" autoFocus placeholder="대화·파일 검색" value={q} onChange={(e) => setQ(e.target.value)} />
-          <span>{k ? `${list.length}건` : ''}</span>
+          <span>{!k ? '' : find.ready ? `${list.length}건${find.hasMore ? '+' : ''}` : '찾는 중…'}</span>
         </div>
       )}
       {pinned && !k && (
-        <div className="mpin" onClick={() => jump(pinned.id)}><PinIcon /><span><b>{profiles[pinned.user_id]?.name}</b> {snippet(pinned)}</span>
+        <div className="mpin" onClick={() => jump(pinned)}><PinIcon /><span><b>{profiles[pinned.user_id]?.name}</b> {snippet(pinned)}</span>
           {canManage && <button className="link" onClick={(e) => { e.stopPropagation(); actions.pin(null) }}>해제</button>}
         </div>
       )}
-      <div className={`scroll talk ${room.type === 'notice' ? 'notice' : ''}`} ref={box} onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80; if (stick.current !== atEnd) setAtEnd(stick.current); if (stick.current && fresh) setFresh(0) }}>
+      <div className={`scroll talk ${room.type === 'notice' ? 'notice' : ''}`} ref={box} onScroll={talk.onScroll}>
         {!all && <p className="empty pad">불러오는 중…</p>}
         {all && !all.length && <p className="empty pad">{room.type === 'notice' ? '아직 공지가 없어요.' : '첫 메시지를 보내보세요.'}</p>}
+        {k && find.error && <p className="empty pad">지금은 화면에 있는 대화에서만 찾았어요.</p>}
+        {(k ? find.hasMore : hist.up(room.id)) && <button type="button" className="histbtn" disabled={!k && hist.busy === 'up'} onClick={() => (k ? find.more() : hist.loadOlder(room.id))}>{k ? '더 오래된 결과 보기' : hist.busy === 'up' ? '불러오는 중…' : '지난 대화 더 보기'}</button>}
         {list?.map((m, i) => {
           if (gal.skip.has(m.id)) return <span key={m.id} id={'mm' + m.id} />
           const group = gal.heads.get(m.id)
           const tail = group ? group[group.length - 1] : m
           const dk = ds(new Date(m.created_at))
-          const sep = dk !== lastDay && !k ? <div className="day"><span>{dk === T ? '오늘' : fmt(dk)}</span></div> : null
+          const sep = dk !== lastDay && !k ? <div className="day"><span>{dk === T ? '오늘' : (dk.slice(0, 4) !== T.slice(0, 4) ? `${dk.slice(0, 4)}년 ` : '') + fmt(dk)}</span></div> : null
           lastDay = dk
           const prev = list[i - 1]
           const mine = m.user_id === me.id
@@ -770,8 +764,8 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
                   <div className="bl" {...(m._pending || m._failed ? {} : hold(m))}>
                     <div className="bc">
                       {m.reply_to && (
-                        <button className="quote" onClick={() => jump(m.reply_to)}>
-                          <b>{profiles[byId[m.reply_to]?.user_id]?.name ?? ''}</b>{snippet(byId[m.reply_to])}
+                        <button className="quote" onClick={() => jump(refOf(m.reply_to))}>
+                          <b>{profiles[refOf(m.reply_to)?.user_id]?.name ?? ''}</b>{refOf(m.reply_to) ? snippet(refOf(m.reply_to)) : refOf(m.reply_to) === null ? '볼 수 없는 대화예요' : '…'}
                         </button>
                       )}
                       {m.body && parsePoll(m.body) ? (
@@ -793,8 +787,9 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
                         </button>
                       ) : <p className="muted">삭제된 일정입니다</p>)}
                     </div>
-                    <span className="meta">{n > 0 && !m._pending && !m._failed && <i>{n}</i>}{m.edited_at && <em>수정됨</em>}<time>{k ? `${fmt(dk)} ` : ''}{hm(tail.created_at)}</time></span>
+                    <span className="meta">{n > 0 && !m._pending && !m._failed && <i>{n}</i>}{m.edited_at && <em>수정됨</em>}<time>{k ? `${dk.slice(2, 4)}년 ${fmt(dk)} ` : ''}{hm(tail.created_at)}</time></span>
                   </div>
+                  {k && <button type="button" className="goto" onClick={() => jump(m)}>앞뒤 대화 보기</button>}
                   <SendState m={m} actions={actions} />
                   {grouped.length > 0 && (
                     <div className="mrx">
@@ -807,9 +802,9 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
           )
         })}
       </div>
-      {!atEnd && (
+      {!k && (!atEnd || hist.down(room.id)) && (
         <div className="mdown-wrap">
-          <button type="button" className={`mdown ${fresh ? 'new' : ''}`} onClick={() => { stick.current = true; box.current?.scrollTo({ top: box.current.scrollHeight, behavior: 'smooth' }); setFresh(0) }}>
+          <button type="button" className={`mdown ${fresh ? 'new' : ''}`} aria-label="최근 대화로" onClick={talk.goEnd}>
             {fresh ? <span>새 메시지 {fresh}</span> : null}<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
           </button>
         </div>
@@ -842,7 +837,7 @@ function Room({ online, me, room, msgs, profiles, events, reactions = {}, roomMe
               // 삼성 키보드 등은 한글 첫 글자를 조합하는 동안 입력 이벤트를 늦게 보낸다 → 보내기 버튼이 안 켜지던 문제
               onCompositionUpdate={(e) => { const el = e.target; setTimeout(() => { if (el.value !== text) onType({ target: el }) }, 0) }}
               onCompositionEnd={(e) => onType(e)}
-              onFocus={() => { setEmoji(false); setTimeout(() => { stick.current = true; toEnd() }, 250) }}
+              onFocus={() => { setEmoji(false); setTimeout(() => { if (!hist.down(room.id)) toEnd() }, 250) }}
               onBlur={() => setTimeout(() => setPill(false), 200)}
               onTouchStart={holdStart} onTouchMove={holdEnd} onTouchEnd={holdEnd}
               onPaste={(e) => {
