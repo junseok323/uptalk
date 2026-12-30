@@ -1167,6 +1167,14 @@ dialog.failack{border:2px solid #d93025}
 .setmenu .mi.on small,.setmenu .mi.on svg{color:var(--acc)}
 .setmenu .mi.hot{background:var(--acc);color:var(--on-acc);font-weight:700}
 .setmenu .mi.hot small{color:inherit;opacity:.8}
+/* 켜기/끄기 스위치 모양 (role=switch 버튼 안) */
+.swt{position:relative;flex:none;width:30px;height:17px;border-radius:9px;background:var(--mute);opacity:.55;transition:background .15s}
+.swt::after{content:'';position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:left .15s}
+[aria-checked=true]>.swt{background:var(--acc);opacity:1}
+[aria-checked=true]>.swt::after{left:15px}
+.is-mob .swt{width:46px;height:26px;border-radius:13px}
+.is-mob .swt::after{top:3px;left:3px;width:20px;height:20px}
+.is-mob [aria-checked=true]>.swt::after{left:23px}
 .setmenu .msep{height:1px;background:var(--line);margin:4px 2px}
 .setmenu .langpick{margin:2px 0 4px;padding:0 8px;font-size:12.5px;gap:6px}
 .setmenu .langpick>span{font-weight:400;color:var(--mute);flex-basis:100%}

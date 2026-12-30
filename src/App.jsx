@@ -13,6 +13,7 @@ import MiniCal from './MiniCal.jsx'
 import { teamOf, TaskDialog, OrderDialog, NewRoomDialog, DmDialog, InviteDialog, EditRoomDialog, ConfirmDialog, ReworkDialog } from './Dialogs.jsx'
 import UpdateBar from './UpdateBar.jsx'
 import Mobile, { useMobile } from './mobile/Mobile.jsx'
+import { useNotifyOff } from './useNotifyOff.js'
 import { notify, onScreen, isAndroid, isIOS, clearRoomNotify, clearReadNotify, clearKeyNotify, clearViewNotify, onNotifyAction, registerPush, setAppBadge } from './platform.js'
 import TopBar, { WindowButton } from './TopBar.jsx'
 import WhatsNew from './WhatsNew.jsx'
@@ -859,17 +860,19 @@ function Workspace({ me }) {
   }, [rooms, msgs, reactions, me.id])
   const pendingKey = pending.map((m) => m._key).join(',')
   const shownNotices = useRef(new Set())
+  const quiet = useNotifyOff() // 알림을 껐으면 공지를 따로 뜨는 창 대신 큐엠톡 안에서 보여 준다
   useEffect(() => {
     if (!desktop?.showNotice) return
     // 이미 읽음 처리된(다른 기기에서 눌렀거나 늦게 확인된) 공지 창은 닫는다
-    const now = new Set(pending.map((m) => m._key))
+    const now = new Set(quiet ? [] : pending.map((m) => m._key))
     for (const k of shownNotices.current) if (!now.has(k)) { desktop.closeNotice?.(k); shownNotices.current.delete(k) }
+    if (quiet) return
     for (const m of pending.slice(0, 3)) {
       shownNotices.current.add(m._key)
       const n = parseNotice(m)
       desktop.showNotice({ id: m._key, roomId: m.room_id, title: n.title, body: n.body, important: n.important, author: profiles[m.user_id]?.name || '', at: n.repeat ? `${noticeTime(m.created_at)} · ${repeatText(n.repeat)}` : noticeTime(m.created_at) })
     }
-  }, [pendingKey]) // eslint-disable-line
+  }, [pendingKey, quiet]) // eslint-disable-line
   const [alarms, dismissAlarm] = useTaskAlarms(me, tasks, profiles)
   useEventReminders(events, me.id) // 일정 하루 전·3시간 전 알림 (관련자 모두)
   const [duties, loadDuties] = useDuties(me.id) // 커피·재활용 등 당번
@@ -1031,7 +1034,7 @@ function Workspace({ me }) {
     <AcceptBar tasks={tasks.filter((t) => t.assignee === me.id && parseTask(t).status === 'wait')} profiles={profiles} onAccept={(t) => taskAction('accept', t)} />
     <CallStatus out={calls.outgoing} profiles={profiles} onClose={calls.clearOutgoing} />
     <CallOverlay calls={calls.incoming} profiles={profiles} onAnswer={calls.answer} />
-    {!desktop?.showNotice && <NoticePopup notices={pending} profiles={profiles} onAck={ackNotice} onOpen={openRoom} />}
+    {(!desktop?.showNotice || quiet) && <NoticePopup notices={pending} profiles={profiles} onAck={ackNotice} onOpen={openRoom} />}
     <div className={`app ${menuOpen ? 'open' : ''}`}>
       <Sidebar
         me={me} profiles={profiles} rooms={rooms} members={members} tasks={tasks} events={events}
