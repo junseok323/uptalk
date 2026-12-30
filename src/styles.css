@@ -1330,9 +1330,10 @@ dialog.fwd[open]{display:flex;flex-direction:column;max-height:min(620px,84vh)}
 
 /* 지난 꿀팁 모아 보기 (src/TipHistory.jsx) */
 .tipbar.link{cursor:pointer}
-.tiphist{outline:0;max-height:60vh;overflow:auto;display:grid;gap:14px;align-content:start}
+.tiphist{outline:0;height:60vh;min-height:0;overflow:auto;display:grid;gap:14px;align-content:start}
 .tiphist h4{margin:0 0 4px;font-size:13px;color:var(--mute);font-weight:700}
 .tiphist ul{margin:0;padding:0;list-style:none}
 .tiphist li{padding:9px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}
 .tiphist p{margin:0;font-size:13px;color:var(--mute)}
 .tiphist p button{font:inherit;padding:0;font-weight:700;color:var(--acc);text-decoration:underline}
+.tiphist mark{background:color-mix(in srgb,var(--acc) 32%,transparent);color:inherit;border-radius:3px}
