@@ -377,6 +377,23 @@ export function FailAck({ tasks, profiles, points, onAck }) {
   )
 }
 
+// 가입 승인을 기다리는 사람 (관리자만): 아래 비밀번호 찾기 요청과 같은 방식
+export function SignupBar({ list, onOpen }) {
+  const [hid, setHid] = useState([])
+  const show = list.filter((r) => !hid.includes(r.id))
+  if (!show.length) return null
+  return (
+    <div className="alarms" role="alert">
+      <div className="alarm warm">
+        <span className="dot" aria-hidden />
+        <b>{show[0].name}님{show.length > 1 ? ` 외 ${show.length - 1}명` : ''} 가입 승인 요청</b><span className="at" />
+        <button className="ab" onClick={onOpen}>확인하기</button>
+        <button className="ab ghost" onClick={() => setHid((h) => [...h, ...show.map((r) => r.id)])}>나중에</button>
+      </div>
+    </div>
+  )
+}
+
 // 비밀번호 찾기 요청 (관리자만): 처리할 때까지 맨 위에 남는다. [나중에]를 누르면 새 요청이 올 때까지 숨긴다
 export function PwReqBar({ requests, profiles, onOpen }) {
   const [hid, setHid] = useState([])

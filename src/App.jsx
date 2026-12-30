@@ -36,8 +36,9 @@ import { useOrderAlarms } from './orderalarm.js'
 import { useLang, startUiTranslation, stopUiTranslation } from './translate.js'
 import { WeeklyDialog, useWeeklyPrompt } from './Weekly.jsx'
 import NoticeBoard, { ACK, pendingNotices, rememberAck, ackedHere, parseNotice, noticeTime, NoticePopup, repeatText } from './Notice.jsx'
-import { useTaskAlarms, AlarmBar, AcceptBar, TaskAsk, FailAck, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar, PwReqBar } from './Alerts.jsx'
+import { useTaskAlarms, AlarmBar, AcceptBar, TaskAsk, FailAck, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar, PwReqBar, SignupBar } from './Alerts.jsx'
 import { usePwRequests } from './pwreq.js'
+import { useApproval, useSignups, Waiting } from './approval.jsx'
 import { parseTask, dueLabel, withState, rebuildTitle, END_HOUR, failPoints, AP } from './taskmeta.js'
 import { isMuted, toggleRoomPref, useRoomPrefs } from './roomprefs.js'
 import { flushSched } from './sched.js'
@@ -55,6 +56,7 @@ export default function App() {
   const [session, setSession] = useState(undefined)
   const [temp, setTemp] = useState({}) // { uid, on }. 관리자가 정해 준 임시 비밀번호로 로그인했으면 새 비밀번호부터 정한다
   const uid = session?.user?.id
+  const [approval, checkApproval] = useApproval(uid) // 가입 승인 (030)
 
   useEffect(() => {
     if (!configured) return
@@ -75,6 +77,8 @@ export default function App() {
   }
   if (session === undefined) return <div className="center muted">불러오는 중…</div>
   if (!session) return <Login />
+  if (!approval) return <div className="center muted">불러오는 중…</div>
+  if (approval !== 'ok') return <Waiting gone={approval === 'none'} name={session.user.user_metadata?.name} onCheck={checkApproval} />
   if (freshLogin() && temp.uid !== uid) return <div className="center muted">불러오는 중…</div> // 방금 로그인: 임시 비밀번호인지 보고 연다
   if (temp.on) return <TempPassword onDone={() => setTemp({ uid, on: false })} />
   return <Workspace me={session.user} />
@@ -152,6 +156,7 @@ function Workspace({ me }) {
   const isManager = deptOf(myProfile)?.name === '경영지원부' || isAdmin
   const commute = useCommute(me) // 출퇴근 기록 (028)
   const [pwReqs, loadPwReqs] = usePwRequests(isAdmin, profiles) // 비밀번호 찾기 요청 (관리자만)
+  const [signups, loadSignups] = useSignups(isAdmin) // 가입 승인을 기다리는 사람 (관리자만)
 
   // 1:1 방 이름은 상대방 이름
   const roomName = useCallback((r) => {
@@ -934,7 +939,7 @@ function Workspace({ me }) {
       {dialog?.type === 'edit' && room && <EditRoomDialog room={room} onClose={close} onSave={editRoom} />}
       {askPhone && !dialog && <PhoneAsk me={me} onClose={() => setPhoneAsked(true)} onSaved={loadProfiles} />}
       {dialog?.type === 'profile' && <ProfileDialog me={me} profile={myProfile} isAdmin={isAdmin} onClose={close} onSaved={loadProfiles} />}
-      {dialog?.type === 'admin' && isAdmin && <AdminDialog me={me} requests={pwReqs} onClose={close} onChanged={() => { loadProfiles(); loadAdmins(); loadPwReqs() }} />}
+      {dialog?.type === 'admin' && isAdmin && <AdminDialog me={me} requests={pwReqs} signups={signups} onClose={close} onChanged={() => { loadProfiles(); loadAdmins(); loadPwReqs(); loadSignups() }} />}
       {dialog?.type === 'commute' && <CommuteDialog me={me} isAdmin={isAdmin} isManager={isManager} profiles={profiles} commute={commute} onClose={close} />}
       {dialog?.type === 'call' && <CallDialog to={dialog.to} group={dialog.group} profiles={profiles} onClose={close} onCall={calls.call} />}
       {dialog?.type === 'apno' && <ReworkDialog ap task={dialog.task} who={profiles[dialog.task.created_by]?.name ?? '요청한 사람'} onClose={close} onSend={(note) => sendApReject(dialog.task, note)} />}
@@ -952,7 +957,7 @@ function Workspace({ me }) {
           me={me} commute={commute} profiles={profiles} rooms={rooms} members={members} msgs={msgs} events={events} tasks={tasks}
           roomId={roomId} setRoomId={setRoomId} view={view} setView={setView} setReading={setReading} unread={unread} roomName={roomName}
           calSel={calSel} setCalSel={setCalSel} dialog={dialog} setDialog={setDialog} error={error} setError={setError}
-          isManager={isManager} isAdmin={isAdmin} pwReqs={pwReqs.length} canPost={canPost} canManage={canManage} memberCount={memberCount} roomMembers={roomMembers}
+          isManager={isManager} isAdmin={isAdmin} pwReqs={pwReqs.length} signups={signups.length} canPost={canPost} canManage={canManage} memberCount={memberCount} roomMembers={roomMembers}
           panel={panel} setPanel={setPanel} panelProps={panelProps} online={online} onlineDev={onlineDev} cats={cats}
           calEvents={calEvents} feeds={gcal.feeds} duties={duties} biz={biz} tl={tl}
           reactions={reactions}
@@ -970,6 +975,7 @@ function Workspace({ me }) {
         <div className="mob-alerts">
           <AlarmBar me={me} alarms={alarms} onDismiss={dismissAlarm} onDone={(t) => !t.done && taskAction('done', t)} />
           <AcceptBar tasks={tasks.filter((t) => t.assignee === me.id && parseTask(t).status === 'wait')} profiles={profiles} onAccept={(t) => taskAction('accept', t)} />
+          <SignupBar list={dialog?.type === 'admin' ? [] : signups} onOpen={() => setDialog({ type: 'admin' })} />
           <PwReqBar requests={dialog?.type === 'admin' ? [] : pwReqs} profiles={profiles} onOpen={() => setDialog({ type: 'admin' })} />
           <NudgeBar nudges={calls.nudges} onOpen={openRoom} onClose={calls.dropNudge} />
           <CallStatus out={calls.outgoing} profiles={profiles} onClose={calls.clearOutgoing} />
@@ -1029,6 +1035,7 @@ function Workspace({ me }) {
     <WhatsNew />
     <TipTicker which="pc" tips={PC_TIPS} notices={recentNotices(rooms, msgs, openRoom)} />
     <AlarmBar me={me} alarms={alarms} onDismiss={dismissAlarm} onDone={(t) => !t.done && taskAction('done', t)} />
+    <SignupBar list={dialog?.type === 'admin' ? [] : signups} onOpen={() => setDialog({ type: 'admin' })} />
     <PwReqBar requests={dialog?.type === 'admin' ? [] : pwReqs} profiles={profiles} onOpen={() => setDialog({ type: 'admin' })} />
     <NudgeBar nudges={calls.nudges} onOpen={openRoom} onClose={calls.dropNudge} />
     <AcceptBar tasks={tasks.filter((t) => t.assignee === me.id && parseTask(t).status === 'wait')} profiles={profiles} onAccept={(t) => taskAction('accept', t)} />
@@ -1039,7 +1046,7 @@ function Workspace({ me }) {
       <Sidebar
         me={me} profiles={profiles} rooms={rooms} members={members} tasks={tasks} events={events}
         view={view} roomId={roomId} unread={unread} go={go} roomName={roomName} isManager={isManager} isAdmin={isAdmin}
-        pwReqs={pwReqs.length} onAdmin={() => setDialog({ type: 'admin' })} commute={commute} onCommute={() => setDialog({ type: 'commute' })}
+        pwReqs={pwReqs.length} signups={signups.length} onAdmin={() => setDialog({ type: 'admin' })} commute={commute} onCommute={() => setDialog({ type: 'commute' })}
         onNewRoom={(type) => setDialog({ type: 'room', roomType: type })}
         onNewDm={() => setDialog({ type: 'dm' })}
         onAddTask={() => setDialog({ type: 'task' })}

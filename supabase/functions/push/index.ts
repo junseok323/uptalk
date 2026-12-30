@@ -107,13 +107,28 @@ async function pwRequest(id: string) {
   const { data: q, error } = await db.from('password_requests').select('id,user_id,created_at,done_at').eq('id', id).maybeSingle()
   if (!q || q.done_at || Date.now() - new Date(q.created_at).getTime() > 120_000) { console.log(JSON.stringify({ pwreq: id, result: 'skip', err: error?.message })); return new Response('skip') }
   const { data: who } = await db.from('profiles').select('name').eq('id', q.user_id).single()
-  const admins = (await db.from('admins').select('user_id')).data?.map((x) => x.user_id) ?? []
-  const { android: toks, ios } = await phones(admins)
-  if (!toks.length && !ios.length) { console.log(JSON.stringify({ pwreq: id, result: 'no tokens', admins: admins.length })); return new Response('no tokens') }
-  const data = {
+  return await toAdmins({ pwreq: id }, {
     msgId: `pw-${q.id}`, title: '비밀번호 찾기 요청', initial: '!',
     body: `${who?.name ?? '직원'}님이 비밀번호를 잊었어요. [가입자 관리]에서 초기화해 주세요.`
-  }
+  })
+}
+
+// 가입 승인 요청 (030_signup_approval.sql 이 { signup } 을 보낸다) → 관리자들 휴대폰에
+async function signupRequest(id: string) {
+  const { data: q, error } = await db.from('approvals').select('user_id,created_at,approved_at').eq('user_id', id).maybeSingle()
+  if (!q || q.approved_at || Date.now() - new Date(q.created_at).getTime() > 120_000) { console.log(JSON.stringify({ signup: id, result: 'skip', err: error?.message })); return new Response('skip') }
+  const { data: who } = await db.from('profiles').select('name').eq('id', id).single()
+  return await toAdmins({ signup: id }, {
+    msgId: `join-${id}`, title: '가입 승인 요청', initial: '!',
+    body: `${(who?.name ?? '새 직원').slice(0, 20)}님이 가입했어요. [가입자 관리]에서 승인해 주세요.`
+  })
+}
+
+// 관리자들 휴대폰에 보낸다. tag 는 기록(Logs)에 남길 이름표
+async function toAdmins(tag: Record<string, string>, data: { msgId: string; title: string; initial: string; body: string }) {
+  const admins = (await db.from('admins').select('user_id')).data?.map((x) => x.user_id) ?? []
+  const { android: toks, ios } = await phones(admins)
+  if (!toks.length && !ios.length) { console.log(JSON.stringify({ ...tag, result: 'no tokens', admins: admins.length })); return new Response('no tokens') }
   const apple = await sendIos(ios, { title: data.title, body: data.body, msgId: data.msgId })
   if (apple.dead.length) await db.from('push_tokens').delete().in('token', apple.dead)
   const at = toks.length ? await accessToken() : ''
@@ -124,7 +139,7 @@ async function pwRequest(id: string) {
     })
     return r.status
   }))
-  console.log(JSON.stringify({ pwreq: id, admins: admins.length, sent, ios: apple.log }))
+  console.log(JSON.stringify({ ...tag, admins: admins.length, sent, ios: apple.log }))
   return new Response(`sent ${sent.filter((x) => x === 200).length}`)
 }
 
@@ -132,9 +147,10 @@ const DEPT_INK: Record<string, string> = { '#141414': '#FFC000' }
 
 Deno.serve(async (req) => {
   try {
-    const { id, pwreq, check } = await req.json()
+    const { id, pwreq, signup, check } = await req.json()
     if (check === 'ios') return new Response(await checkApns())
     if (pwreq) return await pwRequest(String(pwreq))
+    if (signup) return await signupRequest(String(signup))
     const { data: m, error: me } = await db.from('messages').select('*').eq('id', id).maybeSingle()
     if (!m) { console.log(JSON.stringify({ id, result: 'skip: no message', err: me?.message })); return new Response('skip: no message ' + (me?.message ?? '')) }
     if (Date.now() - new Date(m.created_at).getTime() > 120_000) { console.log(JSON.stringify({ id, result: 'skip: old', at: m.created_at })); return new Response('skip: old ' + m.created_at) }
