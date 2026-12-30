@@ -1,3 +1,4 @@
+import { autoType } from '../keypad.js'
 import { useEffect, useState } from 'react'
 import Avatar from '../Avatar.jsx'
 import { deptOf } from '../config.js'
@@ -81,7 +82,7 @@ export function PhoneSheet({ me, profile, onClose }) {
       }}>
         <b>내 전화번호</b>
         <small className="muted">동료가 내 프로필을 길게 누르면 바로 전화할 수 있어요.</small>
-        <input className="f" type="tel" inputMode="tel" autoFocus value={v} onChange={(e) => setV(e.target.value)} placeholder="010-1234-5678" />
+        <input className="f" type="tel" inputMode="tel" autoFocus={autoType} value={v} onChange={(e) => setV(e.target.value)} placeholder="010-1234-5678" />
         {err && <p className="err-t">{err}</p>}
         <div className="acts"><button type="button" className="btn ghost" onClick={onClose}>취소</button><button className="btn" disabled={busy}>저장</button></div>
       </form>

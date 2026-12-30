@@ -1337,3 +1337,6 @@ dialog.fwd[open]{display:flex;flex-direction:column;max-height:min(620px,84vh)}
 .tiphist p{margin:0;font-size:13px;color:var(--mute)}
 .tiphist p button{font:inherit;padding:0;font-weight:700;color:var(--acc);text-decoration:underline}
 .tiphist mark{background:color-mix(in srgb,var(--acc) 32%,transparent);color:inherit;border-radius:3px}
+
+/* 휴대폰에서 창을 열 때 커서를 받는 빈 자리 (src/keypad.js) */
+[tabindex="-1"]:focus{outline:none}

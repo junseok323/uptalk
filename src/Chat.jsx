@@ -1,3 +1,4 @@
+import { autoType } from './keypad.js'
 import { useLang, useMsgTranslation } from './translate.js'
 import { viewClick, canView } from './viewer.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -72,7 +73,7 @@ function PollDialog({ onClose, onSend }) {
       if (!q.trim() || o.length < 2) return false
       onSend(pollBody(q, o))
     }}>
-      <label>질문<input id="poll-q" className="f" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="예) 회식 날짜 언제가 좋아요?" required maxLength={100} /></label>
+      <label>질문<input id="poll-q" className="f" autoFocus={autoType} value={q} onChange={(e) => setQ(e.target.value)} placeholder="예) 회식 날짜 언제가 좋아요?" required maxLength={100} /></label>
       <div className="popts">
         {opts.map((o, i) => (
           <div key={i} className="poptrow">
@@ -102,7 +103,7 @@ function SchedDialog({ text, onClose, onSave }) {
       if (!(at > new Date())) { setErr('지금보다 뒤의 시간을 골라 주세요.'); return false }
       onSave(body.trim(), at)
     }}>
-      <label>내용<textarea id="sched-body" className="f" rows={3} value={body} onChange={(e) => setBody(e.target.value)} autoFocus /></label>
+      <label>내용<textarea id="sched-body" className="f" rows={3} value={body} onChange={(e) => setBody(e.target.value)} autoFocus={autoType} /></label>
       <div className="row">
         <label>날짜<input id="sched-date" type="date" className="f" value={date} onChange={(e) => setDate(e.target.value)} /></label>
         <label>시간<TimePicker id="sched-time" value={time} onChange={(e) => setTime(e.target.value)} clearable={false} /></label>
@@ -388,7 +389,7 @@ export default function Chat({ hist, me, room, title, msgs, profiles, events, me
                     )}
                     {editing?.id === m.id ? (
                       <form className="editbox" onSubmit={(e) => { e.preventDefault(); if (editing.text.trim()) onEdit(m.id, editing.text.trim()); setEditing(null) }}>
-                        <textarea id="edit-input" className="f" autoFocus value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+                        <textarea id="edit-input" className="f" autoFocus={autoType} value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })}
                           onKeyDown={(e) => { if (e.key === 'Escape') setEditing(null); if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form.requestSubmit() } }} />
                         <div><button className="btn small">저장</button> <button type="button" className="link" onClick={() => setEditing(null)}>취소</button></div>
                       </form>

@@ -1,3 +1,4 @@
+import { autoType } from './keypad.js'
 import { useLang, setMyLang, apiKey } from './translate.js'
 import { useEffect, useState } from 'react'
 import { uploadAvatar, removeAvatar } from './avatar.js'
@@ -91,7 +92,7 @@ export function PhoneAsk({ me, onClose, onSaved }) {
       return false
     }}>
       <p className="muted small" style={{ margin: 0 }}>동료가 휴대폰 앱에서 내 프로필을 길게 누르면 이 번호로 전화를 걸 수 있어요. 나중에 내 프로필에서 바꿀 수 있어요.</p>
-      <input id="ask-phone" className="f" type="tel" inputMode="tel" autoFocus placeholder="010-1234-5678" maxLength={13} value={phone} onChange={(e) => setPhone(e.target.value)} />
+      <input id="ask-phone" className="f" type="tel" inputMode="tel" autoFocus={autoType} placeholder="010-1234-5678" maxLength={13} value={phone} onChange={(e) => setPhone(e.target.value)} />
       {msg && <p className="note">{msg}</p>}
       <button type="button" className="link" onClick={later}>나중에 할게요</button>
     </Modal>

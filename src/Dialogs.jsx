@@ -1,3 +1,4 @@
+import { autoType, openModal } from './keypad.js'
 import TimePicker, { timeText } from './TimePicker.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { COLORS, today } from './util.js'
@@ -10,7 +11,7 @@ import { AttachBox, dropHandlers } from './Attach.jsx'
 // 파일 고르기 창에서 취소해도 cancel 이 여기까지 올라온다. 그때는 창을 닫지 않는다
 export function Modal({ title, onClose, onSubmit, children, ok = '등록', wide = false, hideCancel = false, extra = null, busy = false }) {
   const ref = useRef(null)
-  useEffect(() => { ref.current?.showModal() }, [])
+  useEffect(() => { openModal(ref.current) }, [])
   return (
     <dialog ref={ref} onClose={onClose} onCancel={(e) => e.target === e.currentTarget && onClose()} className={wide ? 'wide' : ''}>
       <form onSubmit={(e) => { e.preventDefault(); if (onSubmit() !== false) ref.current?.close() }}>
@@ -32,7 +33,7 @@ export function EventDialog({ date, rooms, roomId, roomName, onClose, onSave }) 
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   return (
     <Modal title="일정 등록" onClose={onClose} onSubmit={() => f.title.trim() && onSave({ ...f, title: f.title.trim(), time: f.time || null, memo: f.memo.trim() || null }, share || null)}>
-      <label>제목<input id="ev-title" className="f" required autoFocus value={f.title} onChange={set('title')} placeholder="예: 현장 점검" /></label>
+      <label>제목<input id="ev-title" className="f" required autoFocus={autoType} value={f.title} onChange={set('title')} placeholder="예: 현장 점검" /></label>
       <div className="row">
         <label>날짜<input id="ev-date" className="f" type="date" required value={f.date} onChange={set('date')} /></label>
         <label>시간 (비우면 종일)<TimePicker id="ev-time" value={f.time} onChange={set('time')} /></label>
@@ -121,7 +122,7 @@ export function TaskDialog({ me, profiles, assignee: preset, task, onClose, onSa
       busy={busy} extra={!task && <button type="button" className="btn ap" disabled={busy} onClick={askApproval}>{busy ? '보내는 중' : '결재요청'}</button>}
       onSubmit={() => save()}>
       <div className={`tdrop ${over ? 'over' : ''}`} {...drops}>
-      <label>할 일<input id="task-title" className="f" required autoFocus maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: ○○교 계측 보고서 작성" /></label>
+      <label>할 일<input id="task-title" className="f" required autoFocus={autoType} maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: ○○교 계측 보고서 작성" /></label>
       <label>설명 (선택)<input id="task-memo" className="f" maxLength={40} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="참고 사항" /></label>
       <AttachBox files={files} setFiles={setFiles} kept={kept} setKept={setKept} />
       {task && (pt.urgent
@@ -193,7 +194,7 @@ export function OrderDialog({ me, profiles, onClose, onSave }) {
       const n = Math.max(1, parseInt(qty, 10) || 1)
       return onSave({ title: buildTitle(`${ORDER_TAG} · ${site.trim()} · ${item.trim()} ${n}개`, memo.trim()), due: due || null, assignee })
     }}>
-      <label>현장<input id="ord-site" className="f" required autoFocus maxLength={40} value={site} onChange={(e) => setSite(e.target.value)} placeholder="예: 합천 ○○교" /></label>
+      <label>현장<input id="ord-site" className="f" required autoFocus={autoType} maxLength={40} value={site} onChange={(e) => setSite(e.target.value)} placeholder="예: 합천 ○○교" /></label>
       <div className="row">
         <label>품목·센서<input id="ord-item" className="f" required maxLength={40} value={item} onChange={(e) => setItem(e.target.value)} placeholder="예: 변위계" /></label>
         <label>수량<input id="ord-qty" className="f" type="number" min="1" max="9999" required value={qty} onChange={(e) => setQty(e.target.value)} /></label>
@@ -261,7 +262,7 @@ export function NewRoomDialog({ me, profiles, isManager, initialType = 'project'
         </p>
       </> : <>
         <label>{type === 'project' ? '프로젝트명 또는 현장명' : '방 이름'}
-          <input id="room-name" className="f" required autoFocus maxLength={40} value={name} onChange={(e) => setName(e.target.value)} placeholder={type === 'project' ? '예: 부산 신항 교량 계측' : '예: 전사 공지'} />
+          <input id="room-name" className="f" required autoFocus={autoType} maxLength={40} value={name} onChange={(e) => setName(e.target.value)} placeholder={type === 'project' ? '예: 부산 신항 교량 계측' : '예: 전사 공지'} />
         </label>
         <label>설명 (선택)<input id="room-desc" className="f" maxLength={200} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="기간, 위치, 발주처 등" /></label>
       </>}
@@ -296,7 +297,7 @@ export function EditRoomDialog({ room, onClose, onSave }) {
   const [desc, setDesc] = useState(room.description || '')
   return (
     <Modal title="방 정보 바꾸기" ok="저장" onClose={onClose} onSubmit={() => (name.trim() ? onSave({ name: name.trim(), description: desc.trim() || null }) : false)}>
-      <label>방 이름<input id="er-name" className="f" required autoFocus maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /></label>
+      <label>방 이름<input id="er-name" className="f" required autoFocus={autoType} maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /></label>
       <label>설명<input id="er-desc" className="f" maxLength={200} value={desc} onChange={(e) => setDesc(e.target.value)} /></label>
     </Modal>
   )
@@ -320,7 +321,7 @@ export function ReworkDialog({ task, who, ap = false, onClose, onSend }) {
     <Modal title={ap ? '결재 반려' : word} ok={busy ? '보내는 중' : word} onClose={onClose} onSubmit={submit}>
       <p style={{ margin: 0 }}>"{parseTask(task).title}" {ap ? '결재를' : '업무를'} {who}님에게 {ap ? '반려해요' : '다시 돌려보내요'}.</p>
       <label>{ap ? '반려하는 이유' : '보완이 필요한 이유'} ({who}님에게 보여요)
-        <textarea id="rw-note" className="f" rows={3} autoFocus maxLength={500} value={note} onChange={(e) => { setNote(e.target.value); setErr('') }} placeholder={ap ? '예: 견적 금액을 다시 확인해 주세요' : '예: 사진이 흐려요. 배전반 안쪽을 다시 찍어 올려 주세요'} />
+        <textarea id="rw-note" className="f" rows={3} autoFocus={autoType} maxLength={500} value={note} onChange={(e) => { setNote(e.target.value); setErr('') }} placeholder={ap ? '예: 견적 금액을 다시 확인해 주세요' : '예: 사진이 흐려요. 배전반 안쪽을 다시 찍어 올려 주세요'} />
       </label>
       {err && <small role="alert" style={{ color: '#e5534b' }}>{err}</small>}
     </Modal>

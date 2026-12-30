@@ -1,3 +1,4 @@
+import { autoType, openModal } from './keypad.js'
 import { TaskFiles } from './Attach.jsx'
 // 마감 알림(긴급 업무)과 부르기(○○님이 사장실로 부릅니다)
 import { useEffect, useRef, useState } from 'react'
@@ -301,7 +302,7 @@ export function TaskAsk({ tasks: all, profiles, onAccept, onReject }) {
   useEffect(() => {
     const d = ref.current
     if (!d) return
-    if (show && !d.open) { d.showModal(); d.querySelector('.tk-acts .btn:not(.ghost)')?.focus() }
+    if (show && !d.open) { openModal(d); d.querySelector('.tk-acts .btn:not(.ghost)')?.focus() }
     if (!show && d.open) d.close()
   }, [show])
   useEffect(() => { setRej(null) }, [t?.id])
@@ -332,7 +333,7 @@ export function TaskAsk({ tasks: all, profiles, onAccept, onReject }) {
       ) : (
         <form className="tk-rej" onSubmit={(e) => { e.preventDefault(); if (pt.approval && !rej.trim()) return; onReject(t, rej.trim()); setRej(null); done() }}>
           <label>{pt.approval ? '반려하는 이유 (요청한 사람에게 보여요)' : '거절하는 이유 (지시한 사람에게 보여요)'}
-            <textarea className="f" rows={2} autoFocus required={pt.approval} maxLength={200} value={rej} onChange={(e) => setRej(e.target.value)} placeholder={pt.approval ? '예: 견적 금액을 다시 확인해 주세요' : '예: 오늘은 현장 일정이 있어서 어려워요'} />
+            <textarea className="f" rows={2} autoFocus={autoType} required={pt.approval} maxLength={200} value={rej} onChange={(e) => setRej(e.target.value)} placeholder={pt.approval ? '예: 견적 금액을 다시 확인해 주세요' : '예: 오늘은 현장 일정이 있어서 어려워요'} />
           </label>
           <div className="tk-acts">
             <button type="button" className="btn ghost" onClick={() => setRej(null)}>돌아가기</button>
@@ -351,7 +352,7 @@ export function FailAck({ tasks, profiles, points, onAck }) {
   useEffect(() => {
     const d = ref.current
     if (!d) return
-    if (t && !d.open) d.showModal()
+    if (t && !d.open) openModal(d)
     if (!t && d.open) d.close()
   }, [t])
   if (!t) return null

@@ -1,3 +1,4 @@
+import { autoType } from './keypad.js'
 import TimePicker from './TimePicker.jsx'
 import { useState } from 'react'
 import { VendorSelect } from './Biz.jsx'
@@ -111,7 +112,7 @@ export function EventDialog({ me, ev, draft, date, endDate, cats, rooms, roomId,
           </div>
         </div>
       )}
-      {!kind && <input id="ev-title" className="f big" required autoFocus value={f.title} onChange={set('title')} placeholder="제목 (예: ○○교 정밀점검)" aria-label="제목" />}
+      {!kind && <input id="ev-title" className="f big" required autoFocus={autoType} value={f.title} onChange={set('title')} placeholder="제목 (예: ○○교 정밀점검)" aria-label="제목" />}
       {kind ? null : cats ? (
         <div>
           <span className="lbl">업무 분류</span>
@@ -168,7 +169,7 @@ export function CategoryDialog({ cat, onClose, onSave, onDelete }) {
   const [color, setColor] = useState(cat?.color || PALETTE[5])
   return (
     <Modal title={cat ? '분류 수정' : '업무 분류 추가'} ok="저장" onClose={onClose} onSubmit={() => (name.trim() ? onSave({ name: name.trim(), color }) : false)}>
-      <label>이름<input id="cat-name" className="f" required autoFocus maxLength={30} value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 안전점검, 보고서 작성" /></label>
+      <label>이름<input id="cat-name" className="f" required autoFocus={autoType} maxLength={30} value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 안전점검, 보고서 작성" /></label>
       <span className="lbl">색</span>
       <div className="swatches" role="radiogroup" aria-label="색">
         {PALETTE.map((c) => (
