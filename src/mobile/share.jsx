@@ -1,4 +1,5 @@
 // 다른 앱에서 '공유 → 큐엠톡' 으로 받은 사진·파일·글을 보낼 방 고르기
+import { isPhoto } from '../filetype.js'
 import { openModal } from '../keypad.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../supabase.js'
@@ -38,7 +39,7 @@ export function ShareSheet({ share, me, rooms, roomName, isManager, onClose, onD
   const [text, setText] = useState(share.text || '')
   const [q, setQ] = useState('')
   const [stay, setStay] = useState(false) // 보낸 뒤 보던 앱으로 돌아갈지. 공유할 때마다 기본은 큐엠톡
-  const thumbs = useMemo(() => share.files.map((f) => (f.type.startsWith('image/') ? URL.createObjectURL(f) : null)), [share])
+  const thumbs = useMemo(() => share.files.map((f) => (isPhoto(f.type, f.name) ? URL.createObjectURL(f) : null)), [share])
   useEffect(() => () => thumbs.forEach((u) => u && URL.revokeObjectURL(u)), [thumbs])
   const list = rooms
     .filter((r) => r.type !== 'notice' || isManager)

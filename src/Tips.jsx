@@ -1,4 +1,5 @@
 // 화면 위쪽에 '프로그램 꿀팁'이 한 줄씩 흘러간다. × 를 누르면 앱을 다시 켤 때까지 숨김 (휴대폰은 더보기 › 꿀팁 다시 보기에서 바로 켤 수 있다). 지난 꿀팁은 TipHistory.jsx
+import { isPhoto } from './filetype.js'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { parseNotice } from './Notice.jsx'
 
@@ -39,7 +40,7 @@ export function recentNotices(rooms, msgs, onOpen) {
     for (const m of msgs?.[r.id] || []) {
       if (new Date(m.created_at).getTime() < since) continue
       const n = parseNotice(m)
-      out.push({ id: m.id, at: m.created_at, text: (n.important ? '[중요] ' : '') + (m.body?.trim() ? n.title + (n.body ? ` · ${n.body.replace(/\s+/g, ' ').slice(0, 80)}` : '') : m.file_type?.startsWith('image/') ? '📷 사진 공지가 올라왔어요 · 눌러서 보기' : m.file_name ? `📎 ${m.file_name}` : '새 공지가 올라왔어요'), onClick: () => onOpen?.(r.id) })
+      out.push({ id: m.id, at: m.created_at, text: (n.important ? '[중요] ' : '') + (m.body?.trim() ? n.title + (n.body ? ` · ${n.body.replace(/\s+/g, ' ').slice(0, 80)}` : '') : isPhoto(m.file_type, m.file_name) ? '📷 사진 공지가 올라왔어요 · 눌러서 보기' : m.file_name ? `📎 ${m.file_name}` : '새 공지가 올라왔어요'), onClick: () => onOpen?.(r.id) })
     }
   }
   return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5)

@@ -1,3 +1,4 @@
+import { isPhoto } from './filetype.js'
 import Avatar from './Avatar.jsx'
 import { viewClick } from './viewer.js'
 import { deptOf } from './config.js'
@@ -14,8 +15,8 @@ export default function RoomPanel({ online, me, room, title, profiles, members, 
   const media = useMemo(() => {
     const newest = [...(msgs || [])].reverse()
     return {
-      photos: newest.filter((m) => m.file_url && m.file_type?.startsWith('image/')),
-      files: newest.filter((m) => m.file_url && !m.file_type?.startsWith('image/')),
+      photos: newest.filter((m) => m.file_url && isPhoto(m.file_type, m.file_name)),
+      files: newest.filter((m) => m.file_url && !isPhoto(m.file_type, m.file_name)),
       links: newest.flatMap((m) => (m.body?.match(/https?:\/\/[^\s]+/g) || []).map((u, i) => ({ id: m.id + ':' + i, url: u, m })))
     }
   }, [msgs])
