@@ -303,13 +303,26 @@ export function TripLog({ me, profiles, isManager, onClose }) {
   const [err, setErr] = useState('')
   const [all, setAll] = useState(false)
   useEffect(() => {
-    let q = supabase.from('trips').select('*').gte('created_at', new Date(Date.now() - 62 * 864e5).toISOString()).order('created_at', { ascending: false }).limit(500)
-    if (!all) q = q.eq('user_id', me.id)
+    let gone = false
+    const since = new Date(Date.now() - 62 * 864e5).toISOString()
+    // 전체 직원은 두 달이면 500건을 넘으므로 끝까지 나눠 받는다
+    const load = async () => {
+      const got = new Map()
+      for (let at = 0; ; at += 500) {
+        let q = supabase.from('trips').select('*').gte('created_at', since).order('created_at', { ascending: false }).order('id', { ascending: false }).range(at, at + 499)
+        if (!all) q = q.eq('user_id', me.id)
+        const { data, error } = await q
+        if (gone) return
+        if (error) return setErr(error.code === '42501' || /permission/.test(error.message) ? '서버에서 출장 일지 권한이 막혀 있어요. 관리자에게 DB 설정(011_trips)을 부탁해 주세요.' : /trips/.test(error.message) ? '서버에 출장 일지 표가 아직 없어요. 관리자에게 DB 설정(011_trips)을 부탁해 주세요.' : error.message)
+        for (const r of data) got.set(r.id, r)
+        setRows([...got.values()])
+        if (data.length < 500) return
+      }
+    }
     setRows(null)
-    q.then(({ data, error }) => {
-      if (error) setErr(error.code === '42501' || /permission/.test(error.message) ? '서버에서 출장 일지 권한이 막혀 있어요. 관리자에게 DB 설정(011_trips)을 부탁해 주세요.' : /trips/.test(error.message) ? '서버에 출장 일지 표가 아직 없어요. 관리자에게 DB 설정(011_trips)을 부탁해 주세요.' : error.message)
-      else setRows(data)
-    })
+    setErr('')
+    load()
+    return () => { gone = true }
   }, [all, me.id])
   const byDay = {}
   for (const r of rows || []) (byDay[ds(new Date(r.created_at))] ||= []).push(r)
@@ -331,7 +344,7 @@ export function TripLog({ me, profiles, isManager, onClose }) {
                   <span className="t">{new Date(r.created_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}</span>
                   <span className={`k ${r.kind}`}>{r.kind === 'site' ? '현장' : '복귀'}</span>
                   <span className="d">
-                    {all && r.user_id !== me.id && <b>{nm(r.user_id)} · </b>}{r.dest}
+                    <span>{all && r.user_id !== me.id && <b>{nm(r.user_id)} · </b>}{r.dest}</span>
                     {r.riders?.length > 0 && <small>태움: {r.riders.map(nm).join(', ')}</small>}
                     {r.from_lat != null && <small><a href={`https://map.kakao.com/link/map/출발,${r.from_lat},${r.from_lng}`} onClick={(e) => { e.preventDefault(); openUrl(e.currentTarget.href) }}>출발 위치 보기</a></small>}
                   </span>
