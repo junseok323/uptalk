@@ -577,7 +577,5 @@ html.kb-open .mob{--sb:0px}
 .is-mob dialog.failack{border:2px solid #d93025}
 /* 반려·거절 이유를 쓸 때 키보드가 화면을 덮는 휴대폰(아이폰)에서는 키보드 위쪽에 */
 html.kb-open dialog.taskask.taskask{inset:var(--dt) 0 auto;margin:8px auto 0;max-height:calc(var(--vvh,100%) - var(--dt) - 16px)}
-/* 지난 대화·전체 검색 */
+/* 방 안에서 찾은 글의 앞뒤 보기 */
 .bub .goto{color:var(--acc-ink);font-size:12.5px;padding:4px 2px;margin:0;text-decoration:underline}
-.is-mob dialog.searchall[open]{height:92dvh;padding-bottom:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))}
-html.kb-open .is-mob dialog.searchall[open]{height:calc(var(--vvh,92dvh) - 24px)}

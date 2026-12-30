@@ -126,16 +126,6 @@ export default function NoticeBoard({ hist, me, room, title, msgs, profiles, mem
     setBusy(false)
   }
 
-  // 찾은 공지로 건너뛰기
-  const target = hist?.target
-  useEffect(() => {
-    if (target?.rid !== room.id) return
-    const el = document.getElementById('nc' + target.id)
-    if (!el) return
-    el.scrollIntoView({ block: 'center' })
-    el.classList.add('hl'); setTimeout(() => el.classList.remove('hl'), 2000)
-    hist.landed(target.n)
-  }, [target, msgs]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => hist?.close(room.id), [room.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -208,7 +198,7 @@ export default function NoticeBoard({ hist, me, room, title, msgs, profiles, mem
           const iAcked = ok.includes(me.id)
           const isImg = m.file_url && m.file_type?.startsWith('image/')
           return (
-            <article key={m.id} id={'nc' + m.id} className={`ncard ${n.important ? 'imp' : ''} ${!mine && !iAcked && !legacy ? 'new' : ''}`}>
+            <article key={m.id} className={`ncard ${n.important ? 'imp' : ''} ${!mine && !iAcked && !legacy ? 'new' : ''}`}>
               <div className="nh">
                 {n.important && <em className="tag-urgent">중요</em>}
                 <h3>{n.title}</h3>

@@ -1,4 +1,4 @@
--- 031: 새로 가입한 사람은 관리자가 승인한 뒤의 대화만 본다. 방 안팎의 지난 대화를 서버에서 찾는다. 030 다음에 실행. 여러 번 실행해도 안전하다.
+-- 031: 새로 가입한 사람은 관리자가 승인한 뒤의 대화만 본다. 한 방의 지난 대화를 서버에서 찾는다. 030 다음에 실행. 여러 번 실행해도 안전하다.
 -- 030 을 실행할 때 있던 직원은 지난 대화를 모두 본다. 그 뒤에 관리자가 승인한 사람만 승인된 시각부터 본다.
 -- 승인을 기다리는 동안 오간 대화도 보이지 않는다. 공지방 글은 승인 전 것도 모두 보인다.
 begin;
@@ -42,29 +42,25 @@ drop policy if exists "since approval" on storage.objects;
 create policy "since approval" on storage.objects as restrictive for select to authenticated
   using (bucket_id <> 'files' or created_at >= (select public.my_history_from()));
 
--- 3) 대화 찾기. p_room 이 비어 있으면 내가 볼 수 있는 모든 방. 새 글부터 p_limit 개, 이어서 볼 때는 마지막으로 받은 id 를 p_before 로 준다.
---    글과 파일 이름에서 찾고, 한 방에서 찾을 때는 보낸 사람 이름도 본다. '나에게서만 삭제'한 글은 뺀다.
---    볼 수 있는 방을 먼저 한 번만 추리려고 security definer 로 둔다. 위 정책과 같은 조건을 여기서도 지킬 것
-create or replace function public.search_messages(p_q text, p_room uuid default null, p_before bigint default null, p_limit int default 50)
+-- 3) 한 방에서 대화 찾기. 새 글부터 p_limit 개, 이어서 볼 때는 마지막으로 받은 id 를 p_before 로 준다.
+--    글, 파일 이름, 보낸 사람 이름에서 찾는다. '나에게서만 삭제'한 글은 뺀다.
+--    방 권한을 글마다 묻지 않고 한 번만 보려고 security definer 로 둔다. 위 정책과 같은 조건을 여기서도 지킬 것
+create or replace function public.search_messages(p_q text, p_room uuid, p_before bigint default null, p_limit int default 50)
 returns setof public.messages
 language plpgsql stable security definer set search_path = public as $$
 declare
   k text := lower(btrim(coalesce(p_q, '')));
   v_from timestamptz := public.my_history_from();
-  v_rooms uuid[];
-  v_notice uuid[];
 begin
   if not public.is_approved() then raise exception '관리자가 가입을 승인하면 쓸 수 있어요' using errcode = '42501'; end if;
-  if k = '' or char_length(k) > 100 then return; end if;
-  select coalesce(array_agg(r.id), '{}'), coalesce(array_agg(r.id) filter (where r.type = 'notice'), '{}') into v_rooms, v_notice
-    from rooms r where (p_room is null or r.id = p_room) and public.can_see_room(r.id);
+  if k = '' or char_length(k) > 100 or not public.can_see_room(p_room) then return; end if;
+  if exists (select 1 from rooms r where r.id = p_room and r.type = 'notice') then v_from := '-infinity'; end if;
   return query
     select m.* from messages m
-    where m.room_id = any (v_rooms)
-      and (m.created_at >= v_from or m.room_id = any (v_notice))
+    where m.room_id = p_room and m.created_at >= v_from
       and (p_before is null or m.id < p_before)
       and (position(k in lower(m.body)) > 0 or position(k in lower(m.file_name)) > 0
-        or (p_room is not null and m.user_id in (select p.id from profiles p where position(k in lower(p.name)) > 0)))
+        or m.user_id in (select p.id from profiles p where position(k in lower(p.name)) > 0))
       and not exists (select 1 from message_reactions x where x.message_id = m.id and x.user_id = auth.uid() and x.emoji = '⌫')
     order by m.id desc
     limit least(greatest(coalesce(p_limit, 50), 1), 100);

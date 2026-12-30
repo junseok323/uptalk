@@ -46,7 +46,6 @@ import { useEventReminders } from './reminders.js'
 import { useDuties, useDutyAlarms } from './duty.js'
 import DutyDialog from './DutyDialog.jsx'
 import { useHistory, FIRST } from './history.js'
-import SearchAll from './SearchAll.jsx'
 import ForwardDialog from './Forward.jsx'
 import { useBiz } from './biz.js'
 import { usePhotoReceiver } from './photos.js'
@@ -937,9 +936,6 @@ function Workspace({ me }) {
   const camOpen = useCamOpen()
   const openRoom = (rid) => { setView('chat'); setRoomId(rid); calls.dropNudge(rid) }
 
-  // 찾은 글이 있는 방을 열고 그 글로 간다
-  const openMsg = (m) => { openRoom(m.room_id); hist.jumpTo(m) }
-
   // 방 정보 패널 (PC 오른쪽 / 휴대폰 전체 화면 공용)
   const panelProps = room && {
     me, room, title: roomName(room), profiles, members: roomMembers, msgs: msgs[roomId] || [], online,
@@ -974,7 +970,6 @@ function Workspace({ me }) {
         onSave={(c) => saveCat(dialog.cat?.id, c)}
         onDelete={dialog.cat ? () => { delCat(dialog.cat.id); setDialog(null) } : null} />}
       {forwardBox}
-      {dialog?.type === 'search' && <SearchAll rooms={rooms} roomName={roomName} profiles={profiles} onOpen={openMsg} onClose={close} />}
       {dialog?.type === 'order' && <OrderDialog me={me} profiles={profiles} onClose={close} onSave={addTask} />}
       {dialog?.type === 'task' && <TaskDialog me={me} profiles={profiles} assignee={dialog.assignee} task={dialog.task} onClose={close} onSave={dialog.task ? (f) => updateTask(dialog.task.id, f) : addTask} />}
       {dialog?.type === 'room' && <NewRoomDialog me={me} profiles={profiles} isManager={isManager} initialType={dialog.roomType} onClose={close} onSave={createRoom} />}
@@ -1094,7 +1089,7 @@ function Workspace({ me }) {
         view={view} roomId={roomId} unread={unread} go={go} roomName={roomName} isManager={isManager} isAdmin={isAdmin}
         pwReqs={pwReqs.length} signups={signups.length} onAdmin={() => setDialog({ type: 'admin' })} commute={commute} onCommute={() => setDialog({ type: 'commute' })}
         onNewRoom={(type) => setDialog({ type: 'room', roomType: type })}
-        onNewDm={() => setDialog({ type: 'dm' })} onSearch={() => setDialog({ type: 'search' })}
+        onNewDm={() => setDialog({ type: 'dm' })}
         onAddTask={() => setDialog({ type: 'task' })}
         onTask={taskAction} onDelTask={delTask} onEditTask={(t) => setDialog({ type: 'task', task: t })} lastFrom={lastFrom} onOrder={() => setDialog({ type: biz.ready ? 'order2' : 'order' })} bizReady={biz.ready} myOrders={biz.orders.filter((o) => !o.done_at && o.assignee === me.id).length}
         online={online} onlineDev={onlineDev} onDmWith={openDm} onProfile={() => setDialog({ type: 'profile' })}

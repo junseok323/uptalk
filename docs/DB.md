@@ -34,7 +34,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 - `approvals.history_from`: 이 시각 뒤의 대화만 보인다. 비어 있으면 모두(030 을 실행할 때 있던 직원). 승인되면 트리거가 승인 시각을 넣고, 승인 전에는 infinity 다.
 - 서버가 막는다: `messages` 의 restrictive 정책 "since approval" (실시간, 반응, 안 읽은 수도 따른다). 공지방(`type = 'notice'`) 글은 승인 전 것도 보인다.
 - `messages` 를 security definer 함수로 읽을 때는 이 정책이 걸리지 않는다. 직원에게 글을 돌려주는 함수라면 `my_history_from()` 을 직접 지킬 것.
-- `search_messages(p_q, p_room, p_before, p_limit)`: 글·파일 이름 찾기. `p_room` 이 없으면 볼 수 있는 모든 방.
+- `search_messages(p_q, p_room, p_before, p_limit)`: 한 방에서 글·파일 이름·보낸 사람 찾기. 모든 방을 한 번에 찾는 기능은 준석의 요청으로 넣지 않았다.
 - 앱: `src/history.js`. 방을 열면 300개, 위로 올리면 100개씩. 한 번에 그리는 글은 600개까지.
 
 ## 채팅방

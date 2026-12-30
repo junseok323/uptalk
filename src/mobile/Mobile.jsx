@@ -82,7 +82,7 @@ const when = (iso) => {
 }
 
 export default function Mobile(p) {
-  const { me, rooms, msgs, hist, roomId, setRoomId, setView, unread, dialog, setDialog, error, setError, panel, setPanel, panelProps } = p
+  const { me, rooms, msgs, roomId, setRoomId, setView, unread, dialog, setDialog, error, setError, panel, setPanel, panelProps } = p
   const [tab, setTab] = useState('chat') // chat | cal | tasks | more
   const [photoReq, setPhotoReq] = useState(null) // 바탕화면 바로가기로 연 사진 종류 {kind}
   const [inRoom, setInRoom] = useState(false)
@@ -188,9 +188,6 @@ export default function Mobile(p) {
     setPanel(false)
     if (x.roomId) { setRoomId(x.roomId); setTab('chat'); setInRoom(true) } else if (x.view) { setTab(x.view); setInRoom(false) }
   }), [setRoomId, setPanel])
-
-  // 찾은 글로 건너뛸 때: 그 방을 연다
-  useEffect(() => { if (hist.target) { setPanel(false); setRoomId(hist.target.rid); setTab('chat'); setInRoom(true) } }, [hist.target?.n]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // 홈 화면 위젯: 앞으로 2주 일정과 내 업무를 넘겨 준다
   const widgetData = isAndroid && JSON.stringify({
@@ -403,7 +400,6 @@ function RoomList({ me, msgs, rooms: allRooms, members, unread, profiles, last, 
   return (
     <>
       <Top title="채팅">
-        <button className="ib" aria-label="모든 대화에서 찾기" onClick={() => setDialog({ type: 'search' })}><SearchIcon /></button>
         <button className="ib" aria-label="1:1 대화 시작" onClick={() => setDialog({ type: 'dm' })}><UserIcon /></button>
         <button className="ib" aria-label="채팅방 만들기" onClick={() => setDialog({ type: 'room', roomType: 'project' })}><PlusIcon /></button>
       </Top>
