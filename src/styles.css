@@ -42,7 +42,7 @@ button:disabled{opacity:.6;cursor:default}
 .dept.on{border-color:var(--acc);background:var(--accs);font-weight:600}
 
 .shell{display:flex;flex-direction:column;height:100%}
-.app{display:grid;grid-template-columns:272px minmax(0,1fr);flex:1;min-height:0}
+.app{position:relative;display:grid;grid-template-columns:272px minmax(0,1fr);flex:1;min-height:0}
 aside{background:var(--side);color:var(--side-ink);display:flex;flex-direction:column;overflow:auto;padding:12px 8px}
 .brand{display:flex;align-items:center;gap:10px;padding:4px 8px 14px;font-weight:600;font-size:18px;line-height:1.2}
 .brand small{display:block;font-size:11.5px;font-weight:400;color:var(--side-mute)}
@@ -129,7 +129,8 @@ header .ttl{flex:1}
 .box textarea{flex:1;border:0;background:none;resize:none;outline:none;padding:8px 4px;max-height:160px}
 .locked{max-width:900px;margin:0 auto;padding:12px;background:var(--card);border:1px dashed var(--line);color:var(--mute);font-size:14px;text-align:center}
 
-.panel{position:fixed;top:0;right:0;bottom:0;width:320px;background:var(--bg);color:var(--ink);border-left:1px solid var(--line);box-shadow:var(--shadow);z-index:15;padding:14px 16px;gap:10px}
+/* 방 정보: 제목 표시줄(창 닫기 버튼)과 안내 줄을 덮지 않게 .app 안에서만 뜬다 */
+.panel{position:absolute;top:0;right:0;bottom:0;width:320px;background:var(--bg);color:var(--ink);border-left:1px solid var(--line);box-shadow:var(--shadow);z-index:15;padding:14px 16px;gap:10px}
 .ph{display:flex;align-items:center;justify-content:space-between}
 .ph h3{margin:0;font-size:17px}
 .pacts{display:flex;gap:6px;flex-wrap:wrap}
