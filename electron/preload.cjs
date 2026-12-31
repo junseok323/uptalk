@@ -26,6 +26,8 @@ contextBridge.exposeInMainWorld('desktop', {
   getNoSleep: () => ipcRenderer.invoke('power:get'), // PC 절전 막기 켜짐 여부
   setNoSleep: (v) => ipcRenderer.invoke('power:set', v),
   saveFile: (o) => ipcRenderer.invoke('file:save', o), // { dir, name, url } → { ok, path } | { ok:false, error }
+  copyFiles: (o) => ipcRenderer.invoke('kakao:files', o), // { files:[{url,name}] } 클립보드에 파일로 넣고 카톡을 연다 → { ok, kakao } | { ok:false, error }
+  openKakao: () => ipcRenderer.invoke('kakao:open'), // → { kakao: 열렸는지 }
   pickFolder: (defaultPath) => ipcRenderer.invoke('folder:pick', defaultPath), // 고른 폴더 경로 또는 null
   openPhotos: (o) => ipcRenderer.invoke('photo:open', o), // 사진 보기 창 { items:[{url,name,who,at}], index }
   // 공지 확인 창: showNotice({id, roomId, title, body, author, at, important}), 창에서 [읽음]을 누르면 onNoticeAck(id)

@@ -834,7 +834,7 @@ function Workspace({ me }) {
   const close = () => setDialog(null)
   // 메시지 전달하기: 서버가 저장한 글을 바로 화면에 넣는다 (실시간 연결이 잠깐 멈춰 있어도 보이게)
   const forwardBox = dialog?.type === 'forward' && (
-    <ForwardDialog me={me} items={dialog.items} rooms={rooms} roomName={roomName} lastAt={lastAt} onClose={close}
+    <ForwardDialog me={me} items={dialog.items} rooms={rooms} roomName={roomName} lastAt={lastAt} onNote={dialog.flash} onClose={close}
       onSent={(rows, note) => { setMsgs((all) => rows.reduce((a, m) => (a[m.room_id] ? { ...a, [m.room_id]: withReal(a[m.room_id], m) } : a), all)); dialog.flash?.(note) }} />
   )
 

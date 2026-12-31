@@ -156,7 +156,7 @@ function createTrayMenu() {
 const SHELL_API = 2
 // 프로그램(electron/ 폴더) 자체를 바꿀 때만 올린다. 이 숫자가 올라간 릴리스만 설치 파일로 업데이트하고,
 // 나머지는 화면만 바꿔서 창이 닫히지 않는다.
-const SHELL_BUILD = 21
+const SHELL_BUILD = 22
 const UI_BASE = 'https://github.com/junseok323/uptalk/releases/latest/download/'
 const uiDir = () => path.join(app.getPath('userData'), 'ui')
 const newer = (a, b) => {
@@ -642,6 +642,21 @@ ipcMain.handle('file:save', async (_e, o) => {
     if (!buf || !buf.length) return { ok: false, error: '파일을 받지 못했어요' }
     fs.writeFileSync(target, buf, { flag: 'wx' })
     return { ok: true, path: target }
+  } catch (err) { return { ok: false, error: String(err?.message || err) } }
+})
+// 카톡으로 보내기: 채팅 파일을 받아 클립보드에 파일로 넣고 PC 카톡을 연다 (clipfiles.cjs). 화면은 desktop.copyFiles 가 있을 때만 쓴다
+const { copyFiles, kakaoExe } = require('./clipfiles.cjs')
+async function openKakao() {
+  const exe = kakaoExe()
+  return !!exe && !(await shell.openPath(exe))
+}
+ipcMain.handle('kakao:open', async () => ({ kakao: await openKakao() }))
+ipcMain.handle('kakao:files', async (_e, o) => {
+  try {
+    const files = (Array.isArray(o?.files) ? o.files : []).slice(0, 50)
+    if (!files.length || files.some((f) => !String(f?.url || '').startsWith(FILE_HOST))) return { ok: false, error: '회사 저장소 파일만 보낼 수 있어요' }
+    await copyFiles({ root: path.join(app.getPath('temp'), 'qmtalk-kakao'), files, getBuf })
+    return { ok: true, kakao: await openKakao() }
   } catch (err) { return { ok: false, error: String(err?.message || err) } }
 })
 ipcMain.handle('folder:pick', async (_e, defaultPath) => {
