@@ -1,7 +1,8 @@
-import { useState } from 'react'
-import { supabase } from './supabase.js'
+import { useEffect, useState } from 'react'
+import { supabase, wasKicked, clearKicked } from './supabase.js'
 import { DEPTS, nameToEmail } from './config.js'
 import { requestReset } from './pwreq.js'
+import { unregisterPush } from './platform.js'
 import { rememberLogin } from './NewPassword.jsx'
 import logo from './qm-logo-white.png'
 
@@ -22,7 +23,8 @@ export default function Login() {
   const [pw, setPw] = useState('')
   const [pw2, setPw2] = useState('')
   const [phone, setPhone] = useState('')
-  const [msg, setMsg] = useState('')
+  const [msg, setMsg] = useState(() => (wasKicked() ? '비밀번호가 초기화돼서 로그아웃됐어요. 새 비밀번호로 로그인해 주세요.' : ''))
+  useEffect(() => { clearKicked(); unregisterPush(supabase) }, []) // 로그아웃된 기기는 푸시 주소를 다시 올리지 않는다
   const [busy, setBusy] = useState(false)
 
   const submit = async (e) => {

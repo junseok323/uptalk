@@ -18,6 +18,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 | 30 | `supabase/migrations/030_signup_approval.sql` | 가입 승인: `approvals`, 모든 표의 "approved only" 정책, 요청 검사 `check_request` |
 | 31 | `supabase/migrations/031_history.sql` | 승인 뒤 대화만 보기(`approvals.history_from`), 대화 찾기 `search_messages` |
 | 33 | `supabase/migrations/033_room_rules.sql` | 방 권한 규칙: 방장, 초대, 글·방 지우기. 고칠 수 있는 열 제한 |
+| 34 | `supabase/migrations/034_reset_logout.sql` | 비밀번호를 초기화하면 그 사람의 모든 기기 로그아웃: `session_alive()` |
 | 7 | `supabase/migrations/007_admin.sql` | 관리자(`admins`), 가입자 관리 함수 `admin_*` |
 
 ## 로그인
@@ -92,6 +93,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 - 화면: `src/AdminDialog.jsx` (PC 왼쪽 아래 '가입자 관리', 휴대폰 더보기 > 가입자 관리).
 - 비밀번호 찾기(025): 로그인 화면이 `request_password_reset(p_name)` 을 로그인 없이 부른다. 가입된 이름인지 알려 주지 않고, 한 사람에 열린 요청 하나·회사 전체 1시간 20개까지. `password_requests` 는 관리자만 읽는다. `admin_reset_password` 가 요청을 처리됨으로 바꾸고, `admin_dismiss_password_request(rid)` 는 지우기만 한다.
 - 비밀번호 바꾸기(026): `change_my_password(p_current, p_new)` 가 지금 비밀번호를 확인하고 바꾼다 (결과 글자: ok, wrong, many, short, long, same. 10분에 5번 틀리면 many). `admin_reset_password` 는 `password_state.temp_set_at` 을 남기고, 그 뒤에 새로 로그인한 기기에서 `my_password_is_temp()` 가 참이면 앱이 새 비밀번호 화면(`src/NewPassword.jsx`)을 띄운다.
+- 초기화하면 로그아웃(034): `admin_reset_password` 가 `auth.sessions` 와 `push_tokens` 를 지운다(관리자가 자기 것을 바꾸면 지금 기기는 남긴다). 로그인 기록이 없는 요청은 `check_request` 가 401 `PT401` 로 막고 `is_approved()` 도 거짓이 된다. 앱은 `src/supabase.js` 가 PT401 을 보고 로그인 화면으로 간다. `is_approved`·`check_request` 를 고칠 때 `session_alive()` 를 빼지 말 것.
 - 전화번호(008, `profiles.phone`)가 있으면 가입자 관리에서 `admin_set_phone(uid, new_phone)` 으로 바꾼다. 008 이 없으면 번호 칸을 숨긴다.
 
 ## 당번 (009)
