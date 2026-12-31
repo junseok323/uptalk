@@ -2,7 +2,7 @@
 import { supabase } from './supabase.js'
 import { isAndroid } from './platform.js'
 
-// 0.9.29 까지의 앱이 쓰는 예전 채널도 같이 쓸지. 모두 업데이트하면 서버 설정(app_settings) old_channels 를 off 로 바꾼다
+// 0.9.30 까지의 앱이 쓰는 예전 채널도 같이 쓸지. 모두 업데이트하면 서버 설정(app_settings) old_channels 를 off 로 바꾼다
 let old = null
 export const oldChannels = () => (old ||= Promise.resolve(supabase.from('app_settings').select('value').eq('key', 'old_channels').maybeSingle())
   .then((r) => r.data?.value !== 'off', () => true))

@@ -18,6 +18,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 | 30 | `supabase/migrations/030_signup_approval.sql` | 가입 승인: `approvals`, 모든 표의 "approved only" 정책, 요청 검사 `check_request` |
 | 31 | `supabase/migrations/031_history.sql` | 승인 뒤 대화만 보기(`approvals.history_from`), 대화 찾기 `search_messages` |
 | 33 | `supabase/migrations/033_room_rules.sql` | 방 권한 규칙: 방장, 초대, 글·방 지우기. 고칠 수 있는 열 제한 |
+| 34 | `supabase/migrations/034_reset_logout.sql` | 비밀번호를 초기화하면 그 사람의 모든 기기 로그아웃: `session_alive()` |
 | 35 | `supabase/migrations/035_staff_channels_files.sql` | 직원 전용 실시간 채널, 채팅 파일 여는 권한 |
 | 7 | `supabase/migrations/007_admin.sql` | 관리자(`admins`), 가입자 관리 함수 `admin_*` |
 
@@ -45,7 +46,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 - 앱이 고칠 수 있는 열: `rooms(name, description, pinned_message_id)`, `room_members(last_read_at)`, `messages(body, edited_at)`. 새로 고칠 열이 생기면 `grant update (열)` 을 더할 것. 안 하면 403 이 난다.
 - `room_members.role` 은 트리거 `room_member_guard` 가 정한다. 이미 쓰는 1:1 방에는 아무도 더 못 넣는다.
 
-## 파일 열기와 직원 전용 채널 (035, 0.9.30)
+## 파일 열기와 직원 전용 채널 (035, 0.9.31)
 - DB 의 파일 주소(`file_url`, `tasks.files`, `task_logs.meta.files`, `site_photos.url`)는 전처럼 원래 주소를 저장한다. 화면에 보이거나 받을 때는 `src/fileurl.js` 의 `openable(url)`·`useFile(url)`(사진 `Thumb`, 링크 `FileLink`)로 6시간짜리 임시 주소를 받아서 연다. 원래 주소를 `img`·`a`·`fetch` 에 바로 넣지 말 것.
 - 임시 주소는 `storage.objects` 의 select 정책을 통과해야 나온다. 새 직원은 승인 뒤에 올라온 파일과, 지금 볼 수 있는 글·업무에 붙은 파일(`file_shown_to_me`)을 연다. 파일 주소를 저장하는 곳을 새로 만들면 이 함수에도 넣는다.
 - 부르기는 `staff-calls`, 접속 중 표시는 `staff-online` 채널(private, 승인된 직원만. `src/staffch.js`). 예전 앱과 이어지게 예전 채널 `qm-calls`·`online` 도 같이 쓰되 내용은 싣지 않는다. `app_settings` 의 `old_channels` 가 `off` 면 예전 채널을 쓰지 않는다.
@@ -63,7 +64,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 
 ## 프로필 사진과 접속 중 표시
 - `profiles.avatar_url` (공개 주소). 파일은 Storage 버킷 `avatars` 의 `<user id>/<시각>.jpg` 에 올린다 (256px 정사각형 JPEG 로 줄여서).
-- 접속 중 목록은 DB 가 아니라 Supabase Realtime Presence: 채널 `staff-online`(0.9.29 까지는 `online`), `track({ user_id, at })`. 같은 채널을 쓰면 PC와 휴대폰이 서로 보인다.
+- 접속 중 목록은 DB 가 아니라 Supabase Realtime Presence: 채널 `staff-online`(0.9.30 까지는 `online`), `track({ user_id, at })`. 같은 채널을 쓰면 PC와 휴대폰이 서로 보인다.
 
 ## 캘린더
 - `event_categories(id, name, color, created_by)`: 직원 누구나 분류를 추가. 만든 사람·경영지원부가 수정/삭제.
@@ -98,6 +99,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 - 화면: `src/AdminDialog.jsx` (PC 왼쪽 아래 '가입자 관리', 휴대폰 더보기 > 가입자 관리).
 - 비밀번호 찾기(025): 로그인 화면이 `request_password_reset(p_name)` 을 로그인 없이 부른다. 가입된 이름인지 알려 주지 않고, 한 사람에 열린 요청 하나·회사 전체 1시간 20개까지. `password_requests` 는 관리자만 읽는다. `admin_reset_password` 가 요청을 처리됨으로 바꾸고, `admin_dismiss_password_request(rid)` 는 지우기만 한다.
 - 비밀번호 바꾸기(026): `change_my_password(p_current, p_new)` 가 지금 비밀번호를 확인하고 바꾼다 (결과 글자: ok, wrong, many, short, long, same. 10분에 5번 틀리면 many). `admin_reset_password` 는 `password_state.temp_set_at` 을 남기고, 그 뒤에 새로 로그인한 기기에서 `my_password_is_temp()` 가 참이면 앱이 새 비밀번호 화면(`src/NewPassword.jsx`)을 띄운다.
+- 초기화하면 로그아웃(034): `admin_reset_password` 가 `auth.sessions` 와 `push_tokens` 를 지운다(관리자가 자기 것을 바꾸면 지금 기기는 남긴다). 로그인 기록이 없는 요청은 `check_request` 가 401 `PT401` 로 막고 `is_approved()` 도 거짓이 된다. 앱은 `src/supabase.js` 가 PT401 을 보고 로그인 화면으로 간다. `is_approved`·`check_request` 를 고칠 때 `session_alive()` 를 빼지 말 것.
 - 전화번호(008, `profiles.phone`)가 있으면 가입자 관리에서 `admin_set_phone(uid, new_phone)` 으로 바꾼다. 008 이 없으면 번호 칸을 숨긴다.
 
 ## 당번 (009)
