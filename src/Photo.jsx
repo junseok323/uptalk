@@ -1,22 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
 import { sizeText, thumbUrl } from './files.js'
 import { isNative, openUrl, saveToGallery } from './platform.js'
+import { openable, useFile, withDownload } from './fileurl.js'
 
 // 채팅·사진 모음에 보이는 작은 사진: 저용량 미리보기를 먼저, 미리보기가 없으면 원본
 export function Thumb({ url, alt, ...rest }) {
-  const t = thumbUrl(url)
-  const [src, setSrc] = useState(t)
-  useEffect(() => setSrc(thumbUrl(url)), [url])
-  return <img src={src} alt={alt} loading="lazy" decoding="async" onError={() => { if (src !== url) setSrc(url) }} {...rest} />
+  const [bad, setBad] = useState(null) // 미리보기가 없는 사진의 주소
+  const small = thumbUrl(url) !== url && bad !== url
+  const [src, again] = useFile(small ? thumbUrl(url) : url)
+  // 주소를 받는 동안에는 alt(파일 이름)가 글로 보이지 않게 비운다
+  return <img src={src || undefined} alt={src ? alt : ''} loading="lazy" decoding="async" onError={() => { if (src && !again() && small) setBad(url) }} {...rest} />
 }
 
 // 크게 보기: 미리보기를 바로 띄우고, 원본을 다 받으면 바꿔 끼운다
-export function FullPhoto({ url, alt, ...rest }) {
-  const t = thumbUrl(url)
-  const [ready, setReady] = useState(t === url)
+export function FullPhoto({ url: orig, alt, ...rest }) {
+  const [url, again] = useFile(orig)
+  const [t0] = useFile(thumbUrl(orig))
+  const t = thumbUrl(orig) === orig ? url : t0
+  const [ready, setReady] = useState(thumbUrl(orig) === orig)
   const [thumbOk, setThumbOk] = useState(true)
   useEffect(() => {
-    if (t === url) { setReady(true); return }
+    if (thumbUrl(orig) === orig) { setReady(true); return }
+    if (!url) return
     setReady(false); setThumbOk(true)
     let live = true
     const im = new Image()
@@ -24,11 +29,11 @@ export function FullPhoto({ url, alt, ...rest }) {
     im.onerror = () => live && setReady(true)
     im.src = url
     return () => { live = false; im.onload = im.onerror = null }
-  }, [url, t])
+  }, [url, orig])
   const showThumb = !ready && thumbOk
   return (
     <>
-      <img src={showThumb ? t : url} alt={alt} onError={() => showThumb && setThumbOk(false)} {...rest} />
+      <img src={(showThumb ? t : url) || undefined} alt={(showThumb ? t : url) ? alt : ''} onError={() => (showThumb ? setThumbOk(false) : again())} {...rest} />
       {!ready && <span className="hires-wait">원본 불러오는 중…</span>}
     </>
   )
@@ -117,20 +122,21 @@ export function ZoomPhoto({ url, alt, onStep }) {
 export function SaveOriginal({ m, className }) {
   const [st, setSt] = useState('') // '' | busy | done | 오류 글
   const name = m.file_name || 'photo.jpg'
-  const dl = m.file_url + (m.file_url.includes('?') ? '&' : '?') + 'download=' + encodeURIComponent(name)
+  useFile(m.file_url) // 누르기 전에 주소를 받아 둔다 (늦으면 브라우저가 새 창을 막는다)
+  const dl = async () => openUrl(withDownload(await openable(m.file_url), name))
   const save = async () => {
-    if (!isNative) return openUrl(dl)
+    if (!isNative) return dl()
     if (st === 'busy') return
     setSt('busy')
     try {
-      const res = await fetch(m.file_url)
+      const res = await fetch(await openable(m.file_url))
       if (!res.ok) throw new Error('사진을 받지 못했어요')
       const r = await saveToGallery(await res.blob(), undefined, name)
       if (!r?.ok) throw new Error(r?.error || '저장하지 못했어요')
       setSt('done')
     } catch (e) {
       setSt(e.message || '저장하지 못했어요')
-      openUrl(dl) // 갤러리에 못 넣으면(예전 안드로이드 등) 브라우저로 받게
+      dl() // 갤러리에 못 넣으면(예전 안드로이드 등) 브라우저로 받게
     }
   }
   const bad = st && st !== 'busy' && st !== 'done'

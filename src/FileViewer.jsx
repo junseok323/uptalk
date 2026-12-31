@@ -10,6 +10,7 @@ import { readCad, drawCad, fitView } from './cad.js'
 import { readArchive } from './archive.js'
 import { isNative, openUrl } from './platform.js'
 import { sizeText } from './files.js'
+import { openable, peekFile, withDownload } from './fileurl.js'
 import { desktop } from './util.js'
 
 // 압축파일 안의 사진과 글
@@ -103,7 +104,12 @@ function Viewer({ url, name, inner, any, local }) {
     const i = [...b.querySelectorAll('.hwpp')].findIndex((x) => x.getBoundingClientRect().bottom > mid)
     if (i >= 0) setPage(i + 1)
   }
-  const dl = inner || local ? null : url + (url.includes('?') ? '&' : '?') + 'download=' + encodeURIComponent(name)
+  const dl = async (e) => {
+    const now = peekFile(url)
+    if (now && !isNative) { e.currentTarget.href = withDownload(now, name); return }
+    e.preventDefault()
+    openUrl(withDownload(await openable(url), name))
+  }
   const save = (load, n) => { setSay('받는 중…'); saveInner(load, n).then(() => setSay(''), (e) => setSay(e.shown ? e.message : '받지 못했어요.')) }
   const tabs = doc?.kind === 'sheet' || doc?.kind === 'cad' ? doc.sheets : []
 
@@ -118,7 +124,7 @@ function Viewer({ url, name, inner, any, local }) {
           <button type="button" aria-label="크게" onClick={() => zoomTo((z) => z * 1.25)}>+</button>
         </span>}
         {local ? null : inner ? !isNative && <button type="button" onClick={() => save(url, name)}>받기</button>
-          : <a href={dl} target="_blank" rel="noreferrer" onClick={(e) => { if (isNative) { e.preventDefault(); openUrl(dl) } }}>받기</a>}
+          : <a href="#" target="_blank" rel="noreferrer" onClick={dl}>받기</a>}
         <button type="button" className="hwpx" autoFocus onClick={closeViewer}>{inner ? '목록으로' : '닫기'}</button>
       </div>
       <div className={`hwpbox ${{ sheet: 'xlbox', cad: 'cadbox', archive: 'zipbox', text: 'xlbox' }[doc?.kind] || ''}`} ref={box} onScroll={onScroll}>

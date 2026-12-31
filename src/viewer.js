@@ -1,6 +1,7 @@
 // 파일 바로 보기: 한글(hwp, hwpx)·엑셀(xlsx, xlsm, xls)·워드(docx)·PDF·캐드(dwg, dxf)·압축파일(zip, 7z, rar, tar)을 다른 앱 없이 큐엠톡 안에서 연다.
 // 파일은 이 기기 안에서만 읽는다. 창은 FileViewer.jsx, 읽는 방법은 hwp.js · sheet.js · docx.js · pdf.js · cad.js · archive.js
 import { WEB_URL } from './platform.js'
+import { openable } from './fileurl.js'
 
 const KINDS = [['hwp', /\.hwpx?$/i], ['sheet', /\.(xlsx|xlsm|xls)$/i], ['docx', /\.docx$/i], ['pdf', /\.pdf$/i], ['cad', /\.(dwg|dxf)$/i], ['archive', /\.(zip|7z|rar|tar|tgz)$|\.tar\.gz$/i]]
 // 압축파일 안에서만: 사진과 글 (채팅의 사진은 원래 보던 창으로 본다)
@@ -38,7 +39,7 @@ export const BROKEN = '이 파일은 여기서 열지 못했어요. 파일을 �
 export async function getFile(url) {
   if (typeof url === 'function') return url()
   try {
-    const r = await fetch(url)
+    const r = await fetch(await openable(url))
     if (!r.ok) throw r
     return await r.arrayBuffer()
   } catch { throw fail('파일을 받지 못했어요. 인터넷을 확인하고 다시 열어 주세요.', true) }

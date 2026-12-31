@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react'
 import { Lightbox } from './Media.jsx'
 import { sizeText } from './files.js'
 import { Thumb } from './Photo.jsx'
+import FileLink from './FileLink.jsx'
 
 // 오른쪽 방 정보: 멤버 목록, 초대, 내보내기, 이름 변경, 나가기, 삭제
 // 탭: 멤버 / 사진 / 파일 / 링크 (폰도 같은 화면을 쓴다). 고정·알림 끄기 버튼은 pinned/muted 와 onTogglePin/onToggleMute 가 있을 때만
@@ -50,9 +51,9 @@ export default function RoomPanel({ online, me, room, title, profiles, members, 
       ) : <p className="empty">이 방에서 주고받은 사진이 아직 없어요.</p>)}
       {tab === 'files' && (media.files.length ? (
         <div className="mlist">{media.files.map((m) => (
-          <a key={m.id} className="frow" href={m.file_url} target="_blank" rel="noreferrer" onClick={viewClick(m.file_url, m.file_name)}>
+          <FileLink key={m.id} className="frow" url={m.file_url} onView={viewClick(m.file_url, m.file_name)}>
             <b>{m.file_name}</b><small>{sizeText(m.file_size)} · {profiles[m.user_id]?.name} · {day(m.created_at)}</small>
-          </a>))}</div>
+          </FileLink>))}</div>
       ) : <p className="empty">이 방에서 주고받은 파일이 아직 없어요.</p>)}
       {tab === 'links' && (media.links.length ? (
         <div className="mlist">{media.links.map((l) => (

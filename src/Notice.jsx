@@ -10,6 +10,7 @@ import { fmt, hm, ds, desktop } from './util.js'
 import { deptOf } from './config.js'
 import { uploadFile, sizeText } from './files.js'
 import { Thumb } from './Photo.jsx'
+import FileLink from './FileLink.jsx'
 import { CaptureDialog } from './Media.jsx'
 
 export const ACK = '✔'
@@ -209,8 +210,8 @@ export default function NoticeBoard({ hist, me, room, title, msgs, profiles, mem
               <div className="nmeta"><Avatar p={p} small /><b>{p?.name ?? '알 수 없음'}</b>{deptOf(p) && <span>{deptOf(p).name}</span>}<span>{noticeTime(m.created_at)}</span></div>
               {n.body && <p className="nbody">{n.body}</p>}
               {m.file_url && (isImg
-                ? <a href={m.file_url} target="_blank" rel="noreferrer"><Thumb className="nimg" url={m.file_url} alt={m.file_name} /></a>
-                : <a className="file" href={m.file_url} target="_blank" rel="noreferrer" onClick={viewClick(m.file_url, m.file_name)}><ClipIcon />{m.file_name} <small>{sizeText(m.file_size)}</small></a>)}
+                ? <FileLink url={m.file_url}><Thumb className="nimg" url={m.file_url} alt={m.file_name} /></FileLink>
+                : <FileLink className="file" url={m.file_url} onView={viewClick(m.file_url, m.file_name)}><ClipIcon />{m.file_name} <small>{sizeText(m.file_size)}</small></FileLink>)}
               <div className="nfoot" onClick={(e) => e.stopPropagation()}>
                 {!legacy && <button className="rd" onClick={() => setOpen(open === m.id ? null : m.id)}>{n.repeat && currentOcc(m) ? `${currentOcc(m).slice(5).replace('-', '/')} 회차 ` : ''}확인 {ok.filter((u) => targets.includes(u)).length}/{targets.length}명</button>}
                 <span style={{ flex: 1 }} />
