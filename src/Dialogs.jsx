@@ -221,7 +221,7 @@ const TYPES = [
   ['project', '프로젝트·현장방', '초대한 사람만 보고 대화해요'],
   ['team', '팀 채팅방', '부서원이 모두 자동으로 들어와요 (나중에 들어온 사람도)'],
   ['open', '전체 대화방', '모든 직원이 보고 대화해요'],
-  ['notice', '공지방', '모두 보지만 경영지원부와 만든 사람만 글을 써요']
+  ['notice', '공지방', '모두 보지만 관리자와 경영지원부만 글을 써요']
 ]
 
 export function NewRoomDialog({ me, profiles, isManager, initialType = 'project', onClose, onSave }) {

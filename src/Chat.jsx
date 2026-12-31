@@ -377,7 +377,7 @@ export default function Chat({ hist, me, room, title, msgs, profiles, events, me
                         {m.body && !poll && <button className="ib xs" aria-label="일정으로 등록" title="이 메시지로 일정 등록" onClick={() => onEvent(draftFromText(m.body, new Date(m.created_at)))}><CalIcon /></button>}
                         {mine && m.body && !poll && <button className="ib xs" aria-label="수정" title="수정" onClick={() => setEditing({ id: m.id, text: m.body })}><EditIcon /></button>}
                         {canManage && <button className="ib xs" aria-label="상단 고정" title="상단 고정" onClick={() => onPin(m.id)}><PinIcon /></button>}
-                        <button className="ib xs" aria-label="삭제" title="삭제" onClick={() => setDel({ m, all: mine || canManage || isManager })}><TrashIcon /></button>
+                        <button className="ib xs" aria-label="삭제" title="삭제" onClick={() => setDel({ m, all: mine || isManager })}><TrashIcon /></button>
                         {picker === m.id && (
                           <span className="rpick">{REACTS.map((e) => <button key={e} onClick={() => { onReact(m.id, e); setPicker(null) }}>{e}</button>)}</span>
                         )}

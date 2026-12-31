@@ -9,7 +9,7 @@ import { Thumb } from './Photo.jsx'
 
 // 오른쪽 방 정보: 멤버 목록, 초대, 내보내기, 이름 변경, 나가기, 삭제
 // 탭: 멤버 / 사진 / 파일 / 링크 (폰도 같은 화면을 쓴다). 고정·알림 끄기 버튼은 pinned/muted 와 onTogglePin/onToggleMute 가 있을 때만
-export default function RoomPanel({ online, me, room, title, profiles, members, msgs = [], isOwner, canManage, memberCount, onClose, onInvite, onKick, onEdit, onLeave, onDeleteRoom, pinned, muted, onTogglePin, onToggleMute }) {
+export default function RoomPanel({ online, me, room, title, profiles, members, msgs = [], isOwner, canManage, canDelete, memberCount, onClose, onInvite, onKick, onEdit, onLeave, onDeleteRoom, pinned, muted, onTogglePin, onToggleMute }) {
   const [tab, setTab] = useState('people')
   const [lb, setLb] = useState(null)
   const media = useMemo(() => {
@@ -23,7 +23,7 @@ export default function RoomPanel({ online, me, room, title, profiles, members, 
   const day = (iso) => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()}` }
   const everyone = room.type === 'notice' || room.type === 'open'
   const list = everyone
-    ? Object.values(profiles).filter(deptOf).map((p) => ({ user_id: p.id, role: p.id === room.created_by ? 'owner' : 'member' }))
+    ? Object.values(profiles).filter(deptOf).map((p) => ({ user_id: p.id, role: 'member' }))
     : members
   const sorted = [...list].sort((a, b) => (b.role === 'owner') - (a.role === 'owner') || (profiles[a.user_id]?.name || '').localeCompare(profiles[b.user_id]?.name || '', 'ko'))
 
@@ -79,7 +79,7 @@ export default function RoomPanel({ online, me, room, title, profiles, members, 
       </>}
       <div className="pfoot">
         {!everyone && <button className="btn ghost" onClick={onLeave}>{room.type === 'dm' ? '대화 나가기' : '방 나가기'}</button>}
-        {canManage && room.type !== 'dm' && <button className="btn danger" onClick={onDeleteRoom}>방 삭제</button>}
+        {canDelete && <button className="btn danger" onClick={onDeleteRoom}>방 삭제</button>}
       </div>
     </aside>
   )

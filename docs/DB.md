@@ -17,6 +17,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 | 29 | `supabase/migrations/029_commute_kind.sql` | 출퇴근 장소를 회사·현장으로 구분 |
 | 30 | `supabase/migrations/030_signup_approval.sql` | 가입 승인: `approvals`, 모든 표의 "approved only" 정책, 요청 검사 `check_request` |
 | 31 | `supabase/migrations/031_history.sql` | 승인 뒤 대화만 보기(`approvals.history_from`), 대화 찾기 `search_messages` |
+| 33 | `supabase/migrations/033_room_rules.sql` | 방 권한 규칙: 방장, 초대, 글·방 지우기. 고칠 수 있는 열 제한 |
 | 7 | `supabase/migrations/007_admin.sql` | 관리자(`admins`), 가입자 관리 함수 `admin_*` |
 
 ## 로그인
@@ -37,8 +38,14 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 - `search_messages(p_q, p_room, p_before, p_limit)`: 한 방에서 글·파일 이름·보낸 사람 찾기. 모든 방을 한 번에 찾는 기능은 준석의 요청으로 넣지 않았다.
 - 앱: `src/history.js`. 방을 열면 300개, 위로 올리면 100개씩. 한 번에 그리는 글은 600개까지.
 
+## 방 권한 (033)
+- 일반 직원은 현장방·팀방의 방장(만든 사람)만 될 수 있다. 공지방·전체방은 관리자(`is_manager()`)가 관리한다.
+- 남의 글 지우기는 `is_manager()` 만. 방 지우기는 현장방·팀방의 방장과 `is_manager()`, 공지방·전체방은 `is_manager()` 만. 1:1 방은 아무도 못 지운다.
+- 앱이 고칠 수 있는 열: `rooms(name, description, pinned_message_id)`, `room_members(last_read_at)`, `messages(body, edited_at)`. 새로 고칠 열이 생기면 `grant update (열)` 을 더할 것. 안 하면 403 이 난다.
+- `room_members.role` 은 트리거 `room_member_guard` 가 정한다. 이미 쓰는 1:1 방에는 아무도 더 못 넣는다.
+
 ## 채팅방
-- `rooms.type`: `notice` 공지(모두 읽기, 경영지원부·만든 사람만 쓰기) / `open` 전체방 / `project` 프로젝트·현장(멤버만) / `dm` 1:1(두 명)
+- `rooms.type`: `notice` 공지(모두 읽기, 관리자·경영지원부만 쓰기) / `open` 전체방 / `project` 프로젝트·현장(멤버만) / `dm` 1:1(두 명)
 - `rooms.description`, `rooms.pinned_message_id` (상단 고정 메시지)
 - `room_members(room_id, user_id, role 'owner'|'member', last_read_at)`
   - 방을 볼 때 내 `last_read_at` 을 now() 로 갱신

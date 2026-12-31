@@ -648,7 +648,7 @@ function Workspace({ me }) {
   const delMsg = async (id) => {
     const { data, error } = await supabase.from('messages').delete().eq('id', id).select('id')
     if (error) return fail(error)
-    if (!data?.length) return setError('이 글을 지울 권한이 없어요. (서버 설정 004 적용 후 경영지원부·방장은 지울 수 있어요)')
+    if (!data?.length) return setError('남의 글은 관리자만 지울 수 있어요.')
     setMsgs((all) => Object.fromEntries(Object.entries(all).map(([k, v]) => [k, v.filter((x) => x.id !== id)])))
     hist.patch((l) => l.filter((x) => x.id !== id))
     desktop?.closeNotice?.(id)
@@ -834,9 +834,11 @@ function Workspace({ me }) {
 
   const room = rooms.find((r) => r.id === roomId)
   const roomMembers = members[roomId] || []
-  const isOwner = !!room && (room.created_by === me.id || roomMembers.some((m) => m.user_id === me.id && m.role === 'owner'))
-  const canPost = !!room && (room.type === 'open' || (room.type === 'notice' ? isManager || room.created_by === me.id : true))
-  const canManage = isOwner || (!!room && ['notice', 'open'].includes(room.type) && isManager)
+  // 방 권한은 서버 규칙(033)과 같게: 공지방·전체방의 방장은 관리자뿐, 남의 글을 지우는 것도 관리자만. 현장방·팀방은 방장도 지운다
+  const everyRoom = !!room && ['notice', 'open'].includes(room.type)
+  const isOwner = !!room && (everyRoom ? isManager : room.created_by === me.id || roomMembers.some((m) => m.user_id === me.id && m.role === 'owner'))
+  const canPost = !!room && (room.type === 'open' || (room.type === 'notice' ? isManager : true))
+  const canManage = isOwner
   const go = (v, rid) => { setView(v); if (rid) setRoomId(rid); setMenuOpen(false) }
   const memberCount = room && ['notice', 'open'].includes(room.type)
     ? Object.values(profiles).filter(deptOf).length
@@ -941,7 +943,7 @@ function Workspace({ me }) {
   // 방 정보 패널 (PC 오른쪽 / 휴대폰 전체 화면 공용)
   const panelProps = room && {
     me, room, title: roomName(room), profiles, members: roomMembers, msgs: msgs[roomId] || [], online,
-    isOwner, canManage, memberCount,
+    isOwner, canManage, canDelete: (isOwner || isManager) && room.type !== 'dm', memberCount,
     onClose: () => setPanel(false),
     onInvite: () => setDialog({ type: 'invite' }),
     onKick: (uid) => setDialog({ type: 'confirm', title: '내보내기', text: `${profiles[uid]?.name}님을 이 방에서 내보낼까요?`, ok: '내보내기', run: () => kick(uid) }),
