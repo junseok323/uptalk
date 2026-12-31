@@ -22,7 +22,7 @@ public class QmWidgetPlugin extends Plugin {
         e.apply();
         CalendarWidget.refreshAll(getContext());
         android.content.Context ctx = getContext();
-        if (lat != null) new Thread(() -> { if (CalendarWidget.fetchWeather(ctx)) CalendarWidget.refreshAll(ctx); }).start();
+        if (lat != null) new Thread(() -> { if (CalendarWidget.fetchAll(ctx)) CalendarWidget.refreshAll(ctx); }).start();
         call.resolve();
     }
 

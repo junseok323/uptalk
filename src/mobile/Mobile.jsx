@@ -203,12 +203,20 @@ export default function Mobile(p) {
       title: parseTask(t).title, due: dueLabel(t).replace(/ 남음$/, ''), u: ['over', 'fire', 'hot'].includes(urgency(t))
     }))
   })
-  // 위젯 날씨용 위치: 위젯을 놓은 사람만, 켤 때 한 번 (대략적인 위치면 충분)
+  // 위젯 날씨·동네 이름용 위치: 위젯을 놓은 사람만, 앱을 켜거나 다시 열 때 (10분에 한 번까지, 대략적인 위치면 충분)
   const [here, setHere] = useState(null)
   useEffect(() => {
     if (!isAndroid) return
-    widget.status().then((s) => s?.placed && navigator.geolocation?.getCurrentPosition(
-      (x) => setHere({ lat: x.coords.latitude, lng: x.coords.longitude }), () => {}, { enableHighAccuracy: false, timeout: 20000, maximumAge: 30 * 60e3 }))
+    let last = 0
+    const look = () => {
+      if (Date.now() - last < 10 * 60e3) return
+      last = Date.now()
+      widget.status().then((s) => s?.placed && navigator.geolocation?.getCurrentPosition(
+        (x) => setHere({ lat: x.coords.latitude, lng: x.coords.longitude }), () => {}, { enableHighAccuracy: false, timeout: 20000, maximumAge: 10 * 60e3 }))
+    }
+    look()
+    window.addEventListener('qm-active', look)
+    return () => window.removeEventListener('qm-active', look)
   }, [])
   useEffect(() => { if (widgetData) widget.update(JSON.parse(widgetData), here) }, [widgetData, here])
   // 위젯을 누르면 그 날짜의 캘린더나 업무 화면으로
