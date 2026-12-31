@@ -543,7 +543,7 @@ function placesOf(m, pressed) {
   return (pressed ? [pressed] : [...new Set(findAddrs(m.body).map((a) => a.text))].slice(0, 3)).map((name) => ({ name }))
 }
 
-function Room({ hist, online, me, room, msgs, profiles, events, reactions = {}, roomMembers, memberCount, canPost, canManage, roomName, actions, setDialog, setPanel, onBack, onOpenEvent }) {
+function Room({ hist, online, me, room, msgs, profiles, events, reactions = {}, roomMembers, memberCount, canPost, canManage, isManager, roomName, actions, setDialog, setPanel, onBack, onOpenEvent }) {
   // '나에게서만 삭제'한 메시지(내가 단 HIDE 반응)는 빼고 본다 (PC 와 같음)
   const shown = (l) => l?.filter((m) => !(reactions[m.id] || []).some((r) => r.emoji === HIDE && r.user_id === me.id))
   const src = hist.list(room.id)
@@ -950,7 +950,7 @@ function Room({ hist, online, me, room, msgs, profiles, events, reactions = {}, 
             )}
             {canManage && <button onClick={() => { actions.pin(menu.id); setMenu(null) }}>상단에 고정</button>}
             <button onClick={() => { actions.react(menu.id, HIDE); setMenu(null) }}>나에게서만 삭제<small>내 화면(휴대폰·PC)에서만 안 보여요</small></button>
-            {(menu.user_id === me.id || canManage) && <button className="danger" onClick={() => { if (confirm('모두의 화면에서 지울까요?')) { actions.delMsg(menu.id); setMenu(null) } }}>모두에게서 삭제</button>}
+            {(menu.user_id === me.id || isManager) && <button className="danger" onClick={() => { if (confirm('모두의 화면에서 지울까요?')) { actions.delMsg(menu.id); setMenu(null) } }}>모두에게서 삭제</button>}
             <button onClick={() => setMenu(null)}>닫기</button>
           </div>
         </GuardSheet>
