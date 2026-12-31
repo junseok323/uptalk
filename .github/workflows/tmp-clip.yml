@@ -1,0 +1,30 @@
+name: 임시 시험 (클립보드)
+on:
+  push:
+    branches: [claude/project-thread-vjracv]
+    paths: ['.github/workflows/tmp-clip.yml']
+permissions:
+  contents: read
+jobs:
+  t:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          @'
+          const { copyFiles } = require('./electron/clipfiles.cjs');
+          const { execFileSync } = require('child_process'); const os = require('os'), path = require('path'), assert = require('assert');
+          const read = () => JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-STA', '-Command', "[Console]::OutputEncoding=[Text.Encoding]::UTF8; ConvertTo-Json -Compress @(Get-Clipboard -Format FileDropList | % { $_.FullName })"], { encoding: 'utf8' }).replace(/^\uFEFF/, ''));
+          (async () => {
+            const root = path.join(os.tmpdir(), 'qm t');
+            const run = (names) => copyFiles({ root, files: names.map((name) => ({ url: name, name })), getBuf: async (u) => Buffer.from(u) });
+            let p = await run(['현장 사진.jpg', "it's [1] $x & y.pdf", '현장 사진.jpg', '도면.dwg']);
+            assert.deepEqual(read().map((x) => path.basename(x)), p.map((x) => path.basename(x))); console.log(read());
+            p = await run(['하나.png']); assert.deepEqual(read().map((x) => path.basename(x)), ['하나.png']);
+            await assert.rejects(copyFiles({ root, files: [{ url: 'x', name: 'x' }], getBuf: async () => null }));
+            assert.equal(path.basename(read()[0]), '하나.png'); console.log('ALL OK');
+          })().catch((e) => { console.error(e); process.exit(1) });
+          '@ | Set-Content -Encoding utf8 t.cjs
+          node t.cjs

@@ -1319,6 +1319,13 @@ dialog.fwd[open]{display:flex;flex-direction:column;max-height:min(620px,84vh)}
 .fw-h{padding:18px 18px 12px;border-bottom:1px solid var(--line);outline:none}
 .fw-h p{margin:4px 0 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fw-h .f{width:100%}
+.fw-k{border-bottom:1px solid var(--line);padding:6px 8px}
+.fw-k button{display:flex;align-items:center;gap:12px;width:100%;padding:10px;border-radius:var(--r);text-align:left;font-size:15px;color:var(--ink)}
+.fw-k button:hover:not(:disabled){background:var(--hov)}
+.fw-k svg{flex:none}
+.fw-k small{display:block;margin-top:2px;font-size:12.5px;color:var(--mute)}
+.fw-k p{margin:2px 10px 8px 40px;font-size:13.5px;line-height:1.5}
+.fw-k p.bad{color:var(--danger)}
 .fw-l{flex:1;min-height:120px;overflow:auto;padding:6px 8px}
 .fw-l .empty{text-align:center;padding:24px 16px}
 .fw-r{color:var(--ink);display:flex;align-items:center;gap:12px;padding:12px 10px;border-radius:var(--r);cursor:pointer;font-size:15px}

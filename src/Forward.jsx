@@ -1,10 +1,13 @@
-// 메시지 전달하기: 글·사진·파일·일정을 큐엠톡의 다른 방으로 보낸다 (PC·휴대폰 공용)
+// 메시지 전달하기: 글·사진·파일·일정을 큐엠톡의 다른 방이나 카톡으로 보낸다 (PC·휴대폰 공용)
 import { isPhoto } from './filetype.js'
 import { openModal } from './keypad.js'
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase.js'
 import { parsePoll } from './Chat.jsx'
 import { REQUEST_ROOM } from './TopBar.jsx'
+import { ChatIcon } from './Icons.jsx'
+import { canKakao, toKakao } from './kakao.js'
+import { desktop } from './util.js'
 
 // 투표는 표가 방마다 따로라 전달하지 않는다
 export const canForward = (m) => !m._pending && !m._failed && !parsePoll(m.body) && !!(m.body || m.file_url || m.event_id)
@@ -17,7 +20,7 @@ const what = (ms) => {
 }
 const KIND = { dm: '1:1', open: '전체', project: '채팅방' }
 
-export default function ForwardDialog({ me, items, rooms, roomName, lastAt, onSent, onClose }) {
+export default function ForwardDialog({ me, items, rooms, roomName, lastAt, onSent, onNote, onClose }) {
   const ref = useRef(null)
   const [q, setQ] = useState('')
   const [pick, setPick] = useState([])
@@ -46,6 +49,17 @@ export default function ForwardDialog({ me, items, rooms, roomName, lastAt, onSe
     setPick(bad); setBusy(false)
     setErr(`${bad.map(name).join(', ')}에는 보내지 못했어요. 다시 눌러 주세요.`)
   }
+  const [kk, setKk] = useState(null) // 카톡으로 보내기: 'busy' | { ok, note }
+  const kakao = async () => {
+    if (busy || kk === 'busy') return
+    setKk('busy')
+    const r = await toKakao(items)
+    if (!ref.current?.open) return // 기다리는 사이에 창을 닫았다
+    // PC 는 붙여넣는 법을 읽을 수 있게 창을 그대로 둔다. 휴대폰은 카톡이 열렸으니 창을 닫는다
+    if (desktop || !r.ok) return setKk(r.note ? r : null)
+    if (r.note) onNote?.(r.note)
+    ref.current.close()
+  }
   const shown = list.filter((r) => !k || roomName(r).toLowerCase().includes(k))
   return (
     <dialog ref={ref} className="fwd" aria-label="전달하기" onClose={onClose}>
@@ -54,6 +68,14 @@ export default function ForwardDialog({ me, items, rooms, roomName, lastAt, onSe
         <p className="muted small" data-notr>{what(items)}</p>
         <input id="fwd-q" className="f" value={q} onChange={(e) => setQ(e.target.value)} placeholder="방 이름 찾기" />
       </div>
+      {canKakao(items) && (
+        <div className="fw-k">
+          <button type="button" disabled={busy || kk === 'busy'} onClick={kakao}>
+            <ChatIcon /><span>카톡으로 보내기<small>{kk === 'busy' ? '준비 중…' : desktop ? '복사하고 카톡을 열어요. 대화방에서 Ctrl+V를 누르면 돼요' : '카톡에서 보낼 사람이나 방을 골라요'}</small></span>
+          </button>
+          {kk?.note && <p role="status" className={kk.ok ? '' : 'bad'}>{kk.note}</p>}
+        </div>
+      )}
       <div className="fw-l">
         {shown.map((r) => (
           <label key={r.id} className="fw-r">

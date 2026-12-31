@@ -28,7 +28,7 @@ import { AdminTag } from '../AdminDialog.jsx'
 import { HOLIDAYS, holidayOf, dayKind } from '../holidays.js'
 import { IcAlbum, IcCamera, IcFile, IcPlace, IcMic, IcCal, IcPoll, IcClock } from './icons.jsx'
 import { MEAS_URL } from '../TopBar.jsx'
-import { APK_URL, WEB_URL, IOS_URL, isNative, isIOSApp, isIOS, isStandalone, isWebApp, webNotifyState, askWebNotify, setNotifyOff, checkWebUpdate, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl, widget, onAppLink, canAutoUpdate, autoUpdate, applyUi, uiReady, installApk, onShare, nativeLevel, readClip, unregisterPush, shareOut, setAppBackground } from '../platform.js'
+import { APK_URL, WEB_URL, IOS_URL, isNative, isIOSApp, isIOS, isStandalone, isWebApp, webNotifyState, askWebNotify, setNotifyOff, checkWebUpdate, CapApp, appVersion, askNotifyPermission, isAndroid, latestVersion, newer, onNotifyTap, openUrl, widget, onAppLink, canAutoUpdate, autoUpdate, applyUi, uiReady, installApk, onShare, nativeLevel, readClip, unregisterPush, setAppBackground } from '../platform.js'
 import { SystemBars, SystemBarsStyle } from '@capacitor/core'
 import mark from '../qm-mark.png'
 import { useNotifyOff, usePushLeft } from '../useNotifyOff.js'
@@ -47,6 +47,7 @@ import { HIDE } from '../Chat.jsx'
 import { QuickBar, NavSheet, NAV_APPS, navAppName, TripLog, guideTo, locate, openNav } from './nav.jsx'
 import { findAddrs } from '../address.js'
 import { canForward } from '../Forward.jsx'
+import { toKakao as sendKakao } from '../kakao.js'
 import { PersonSheet, PhoneSheet, personPress, phoneOf, openPerson, GuardSheet } from './person.jsx'
 import { parsePoll, PollCard, PollSheet, ReadersSheet, SchedSheet, addSched, delSched, useSchedList, useScheduler, schedLabel, useRoomPrefs } from './extras.jsx'
 import { parseWhen } from './parsewhen.js'
@@ -712,15 +713,10 @@ function Room({ hist, online, me, room, msgs, profiles, events, reactions = {}, 
     onContextMenu: (e) => { e.preventDefault(); clearTimeout(press.current); openMenu(m, e.target) }
   })
 
-  // 큐엠톡 메시지(글·사진·파일, 사진 묶음은 모두)를 카톡으로 내보내기
   const toKakao = async (ms) => {
-    const text = ms.map((x) => x.body).filter(Boolean).join('\n')
-    const files = ms.filter((x) => x.file_url).map((x) => ({ url: x.file_url, name: x.file_name, type: x.file_type }))
-    if (files.length) flash('카톡으로 보낼 준비 중…')
-    const r = await shareOut({ text, files })
-    if (r.how === 'chooser') flash('카톡이 없어서 공유 목록을 띄웠어요.')
-    else if (r.how === 'copied') flash(isAndroid ? '복사했어요. 카톡에 붙여넣어 주세요. (앱을 업데이트하면 카톡으로 바로 보내져요)' : '복사했어요. 카톡에 붙여넣어 주세요.')
-    else if (!r.ok && r.error) flash('카톡으로 보내지 못했어요: ' + r.error)
+    if (ms.some((x) => x.file_url)) flash('카톡으로 보낼 준비 중…')
+    const r = await sendKakao(ms)
+    if (r.note) flash(r.note)
   }
   // 안 읽은 사람 수: PC처럼 전체채팅방·팀방에서도, 다른 사람 글에도 보인다 (공지는 [확인 n명]이 따로 있다)
   const showReads = room.type !== 'notice'
