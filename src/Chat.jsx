@@ -9,7 +9,8 @@ import { ds, fmt, hm, pd, today } from './util.js'
 import { deptOf } from './config.js'
 import { uploadMany, sizeText } from './files.js'
 import { Thumb } from './Photo.jsx'
-import { LinkCard, VideoMsg, firstUrl } from './LinkPreview.jsx'
+import FileLink from './FileLink.jsx'
+import { AudioMsg, LinkCard, VideoMsg, firstUrl } from './LinkPreview.jsx'
 import { canForward } from './Forward.jsx'
 import { useTalkScroll, useFind, useRefs } from './history.js'
 import { galleries } from './gallery.js'
@@ -402,12 +403,12 @@ export default function Chat({ hist, me, room, title, msgs, profiles, events, me
                       : m.body && <><p data-notr><Body text={m.body} names={names} myName={myName} /></p><MsgTr text={m.body} />{!m.file_url && firstUrl(m.body) && <LinkCard url={firstUrl(m.body)} />}</>}
                     {group ? <Gallery items={group} onOpen={(x) => setLb(photos.findIndex((y) => y.id === x.id))} />
                       : isImg && <button type="button" className="img" onClick={() => setLb(photos.findIndex((x) => x.id === m.id))} title="크게 보기"><Thumb url={m.file_url} alt={m.file_name} /></button>}
-                    {m.file_url && m.file_type?.startsWith('audio/') && <div className="voice"><span>음성 메시지</span><audio controls preload="metadata" src={m.file_url} /></div>}
+                    {m.file_url && m.file_type?.startsWith('audio/') && <div className="voice"><span>음성 메시지</span><AudioMsg preload="metadata" url={m.file_url} /></div>}
                     {m.file_url && m.file_type?.startsWith('video/') && <VideoMsg url={m.file_url} name={m.file_name} />}
                     {m.file_url && !isImg && !m.file_type?.startsWith('audio/') && !m.file_type?.startsWith('video/') && (
-                      <a className="file" href={m.file_url} target="_blank" rel="noreferrer" onClick={viewClick(m.file_url, m.file_name)}>
+                      <FileLink className="file" url={m.file_url} onView={viewClick(m.file_url, m.file_name)}>
                         <ClipIcon /><span><b>{m.file_name}</b><small>{sizeText(m.file_size)} · {canView(m.file_name) ? '눌러서 바로 보기' : '열기·받기'}</small></span>
-                      </a>
+                      </FileLink>
                     )}
                     {m.event_id && (ev ? (
                       <div className="ev">

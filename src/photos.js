@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase.js'
 import { desktop } from './util.js'
+import { openable } from './fileurl.js'
 
 export const PHOTO_KINDS = {
   load: { label: '재하시험 사진', short: '재하시험', album: '재하시험', dir: 'C:\\Users\\jun\\SynologyDrive\\5. 현장\\7.재하시험\\2.사진\\정리전' },
@@ -89,7 +90,7 @@ export function usePhotoReceiver(me, notify) {
           const base = conf.dirs?.[p.kind] || PHOTO_KINDS[p.kind]?.dir
           if (!base) continue
           const dir = `${base.replace(/[\\/]+$/, '')}\\${dayFolder(new Date(p.shot_at))}`
-          const res = await desktop.saveFile({ dir, name: p.file_name, url: p.url }).catch((e) => ({ ok: false, error: e?.message || String(e) }))
+          const res = await desktop.saveFile({ dir, name: p.file_name, url: await openable(p.url) }).catch((e) => ({ ok: false, error: e?.message || String(e) }))
           if (res?.ok) await supabase.from('site_photos').update({ saved_at: new Date().toISOString(), saved_path: res.path || dir + '\\' + p.file_name, error: null }).eq('id', p.id)
           else {
             const err = String(res?.error || '저장 실패').slice(0, 200)

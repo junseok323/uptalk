@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { PHOTO_KINDS, sendSitePhoto, photoName, useMyPhotos, OWN, photoOwn } from '../photos.js'
 import { saveToGallery } from '../platform.js'
+import { Thumb } from '../Photo.jsx'
 import { CameraIcon } from '../Icons.jsx'
 import SiteCam from './sitecam.jsx'
 import PhotoShortcuts from './photoshortcuts.jsx'
@@ -111,7 +112,7 @@ export default function SitePhotos({ me, profiles, req, onReq }) {
           })}
           {older.map((r) => (
             <div key={'r' + r.id} className="sp-item">
-              <img src={r.url} alt="" loading="lazy" />
+              <Thumb url={r.url} alt="" />
               <span><b>{PHOTO_KINDS[r.kind]?.short}</b> {new Date(r.shot_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}{st(r)}</span>
             </div>
           ))}

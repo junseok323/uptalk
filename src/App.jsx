@@ -38,6 +38,7 @@ import { useOrderAlarms } from './orderalarm.js'
 import { useLang, startUiTranslation, stopUiTranslation } from './translate.js'
 import { WeeklyDialog, useWeeklyPrompt } from './Weekly.jsx'
 import NoticeBoard, { ACK, pendingNotices, rememberAck, ackedHere, parseNotice, noticeTime, NoticePopup, repeatText } from './Notice.jsx'
+import { keepPresence, oldChannels } from './staffch.js'
 import { useTaskAlarms, AlarmBar, AcceptBar, TaskAsk, FailAck, useCalls, CallDialog, CallOverlay, CallStatus, NudgeBar, PwReqBar, SignupBar } from './Alerts.jsx'
 import { usePwRequests } from './pwreq.js'
 import { useApproval, useSignups, Waiting } from './approval.jsx'
@@ -483,36 +484,23 @@ function Workspace({ me }) {
 
   // 접속 중인 사람 (Realtime Presence, 휴대폰 앱과 같은 채널)
   useEffect(() => {
-    // 접속 중 표시. 연결이 끊기면(절전·네트워크) 다시 들어간다. 나는 항상 접속 중으로 보인다
-    let ch, dead = false, retry
-    const join = () => {
-      if (dead) return
-      const old = ch
-      ch = null
-      if (old) supabase.removeChannel(old)
-      const c = ch = supabase.channel('online', { config: { presence: { key: me.id } } })
-      const sync = () => {
-        const all = Object.values(c.presenceState()).flat()
-        setOnline(new Set([me.id, ...all.map((x) => x.user_id)]))
-        // 사람별 접속 기기: 'pc' | 'm' (둘 다면 둘 다)
-        const dev = {}
-        for (const x of all) (dev[x.user_id] ||= new Set()).add(x.dev || 'pc')
-        setOnlineDev(dev)
-      }
-      c.on('presence', { event: 'sync' }, sync)
-        .subscribe((s) => {
-          if (c !== ch) return // 예전 연결의 알림은 무시
-          if (s === 'SUBSCRIBED') c.track({ user_id: me.id, at: new Date().toISOString(), dev: isAndroid || isIOS ? 'm' : 'pc' })
-          if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED') { clearTimeout(retry); retry = setTimeout(join, 5000) }
-        })
+    // 접속 중 표시. 나는 항상 접속 중으로 보인다. 예전 앱은 예전 채널에만 있어서 다 바뀔 때까지 둘을 합쳐 본다
+    const seen = {}
+    const show = (name) => (list) => {
+      seen[name] = list
+      const all = Object.values(seen).flat()
+      setOnline(new Set([me.id, ...all.map((x) => x.user_id)]))
+      // 사람별 접속 기기: 'pc' | 'm' (둘 다면 둘 다)
+      const dev = {}
+      for (const x of all) (dev[x.user_id] ||= new Set()).add(x.dev || 'pc')
+      setOnlineDev(dev)
     }
     setOnline((o) => new Set([...o, me.id]))
-    join()
-    const wake = () => { if (ch?.state !== 'joined') join() }
-    const vis = () => { if (document.visibilityState === 'visible') wake() }
-    window.addEventListener('focus', wake); window.addEventListener('online', wake); document.addEventListener('visibilitychange', vis)
-    const i = setInterval(wake, isAndroid ? 20000 : 60000)
-    return () => { dead = true; clearTimeout(retry); clearInterval(i); window.removeEventListener('focus', wake); window.removeEventListener('online', wake); document.removeEventListener('visibilitychange', vis); if (ch) supabase.removeChannel(ch) }
+    const mine = { user_id: me.id, dev: isAndroid || isIOS ? 'm' : 'pc' }
+    let dead = false
+    const stops = [keepPresence('staff-online', true, mine, show('staff'))]
+    oldChannels().then((yes) => { if (yes && !dead) stops.push(keepPresence('online', false, mine, show('old'))) })
+    return () => { dead = true; stops.forEach((k) => k.stop()) }
   }, [me.id])
 
   // 휴대폰 알림의 답장/읽음 버튼

@@ -1,5 +1,6 @@
 import { autoType, openModal } from './keypad.js'
 import { TaskFiles } from './Attach.jsx'
+import { keepChannel, oldChannels } from './staffch.js'
 // 마감 알림(긴급 업무)과 부르기(○○님이 사장실로 부릅니다)
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase.js'
@@ -121,29 +122,37 @@ export function useCalls(me, profiles) {
   const live = useRef({ profiles })
   live.current = { profiles }
   useEffect(() => {
-    const c = supabase.channel('qm-calls', { config: { broadcast: { self: false, ack: true } } })
-    c.on('broadcast', { event: 'call' }, ({ payload: p }) => {
+    let staff = null, old = null, dead = false
+    // 예전 앱이 보낸 것도 받는다. 새 앱은 같은 것을 staff-calls 로도 보내므로(old 표시) 그쪽에 들어가 있으면 건너뛴다
+    const on = (event, fn) => [event, ({ payload: p }) => { if (!(p.old && staff?.now())) fn(p) }]
+    const hs = [on('call', (p) => {
       if (!(Array.isArray(p.to) ? p.to.includes(me.id) : p.to === me.id) || SOLO) return
       setIncoming((x) => [p, ...x.filter((y) => y.from !== p.from)])
       chime(4)
-    })
-    c.on('broadcast', { event: 'answer' }, ({ payload: p }) => {
+    }), on('answer', (p) => {
       if (p.to !== me.id) return
       setOutgoing((o) => (o && o.id === p.id ? (Array.isArray(o.to) ? { ...o, answers: { ...o.answers, [p.from]: p.status } } : { ...o, status: p.status }) : o))
       const who = live.current.profiles[p.from]?.name ?? ''
       notify({ title: `${who}님: ${p.status}`, body: '부르기에 답했어요', initial: (who || 'Q')[0] })
       chime(1)
-    })
-    c.on('broadcast', { event: 'nudge' }, ({ payload: p }) => {
+    }), on('nudge', (p) => {
       if (!p.to?.includes(me.id) || SOLO) return
       const who = live.current.profiles[p.from]?.name ?? '동료'
       notify({ title: `${who}님이 메시지를 확인해 달래요`, body: `${p.room_name}: ${p.preview}`, roomId: p.room_id, initial: '!', color: '#d93025', ink: '#fff' })
       setNudges((x) => [{ ...p, who }, ...x.filter((y) => y.room_id !== p.room_id)].slice(0, 3))
       chime(2)
-    })
-    c.subscribe()
-    ch.current = c
-    return () => { supabase.removeChannel(c) }
+    })]
+    const conf = { broadcast: { self: false, ack: true } }
+    const setup = (c) => { for (const [event, f] of hs) c.on('broadcast', { event }, f) }
+    staff = keepChannel('staff-calls', true, conf, setup)
+    oldChannels().then((yes) => { if (yes && !dead) old = keepChannel('qm-calls', false, conf, setup) })
+    // 예전 앱에는 내용(한마디, 방 이름, 메시지 미리보기) 없이 신호만 보낸다
+    ch.current = async (event, payload) => {
+      const plain = { ...payload, old: 1, ...(event === 'call' ? { memo: '', group: '' } : event === 'nudge' ? { room_name: '큐엠톡', preview: '큐엠톡을 열어 확인해 주세요' } : {}) }
+      const [a, b] = await Promise.all([staff, old].map((x, i) => x?.now()?.send({ type: 'broadcast', event, payload: i ? plain : payload }).catch(() => 'error')))
+      return a === 'ok' || b === 'ok' ? 'ok' : 'error'
+    }
+    return () => { dead = true; ch.current = null; staff.stop(); old?.stop() }
   }, [me.id])
 
   // 답하기 전까지 창이 안 보이면 20초마다 다시 알림 (최대 6번)
@@ -163,16 +172,16 @@ export function useCalls(me, profiles) {
   const call = async (to, place, memo, group) => {
     const p = { id: crypto.randomUUID(), from: me.id, to, place, memo, group, at: new Date().toISOString() }
     setOutgoing({ ...p, status: '', answers: {} })
-    const r = await ch.current?.send({ type: 'broadcast', event: 'call', payload: p })
+    const r = await ch.current?.('call', p)
     if (r !== 'ok') setOutgoing({ ...p, status: '보내지 못했어요. 잠시 후 다시 해 주세요.' })
     setTimeout(() => setOutgoing((o) => (o && o.id === p.id && !o.status ? { ...o, status: '아직 답이 없어요' } : o)), 60000)
   }
   const answer = (p, status) => {
-    ch.current?.send({ type: 'broadcast', event: 'answer', payload: { id: p.id, from: me.id, to: p.from, status } })
+    ch.current?.('answer', { id: p.id, from: me.id, to: p.from, status })
     setIncoming((x) => x.filter((y) => y.id !== p.id))
   }
   const nudge = (to, room_id, room_name, preview) =>
-    ch.current?.send({ type: 'broadcast', event: 'nudge', payload: { id: crypto.randomUUID(), from: me.id, to, room_id, room_name, preview: (preview || '').slice(0, 80) } })
+    ch.current?.('nudge', { id: crypto.randomUUID(), from: me.id, to, room_id, room_name, preview: (preview || '').slice(0, 80) })
   const dropNudge = (rid) => setNudges((x) => x.filter((y) => y.room_id !== rid))
   return { incoming, outgoing, call, answer, clearOutgoing: () => setOutgoing(null), nudge, nudges, dropNudge }
 }

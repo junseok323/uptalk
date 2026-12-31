@@ -4,6 +4,7 @@ import { LocalNotifications } from '@capacitor/local-notifications'
 import { App as CapApp } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
 import { desktop } from './util.js'
+import { openableAll } from './fileurl.js'
 import qmSound from './qm_baby.ogg?inline'
 
 export const isAndroid = Capacitor.getPlatform() === 'android'
@@ -406,6 +407,9 @@ export function onShare(fn) {
 // 결과 { ok, how: 'kakao' | 'chooser' | 'share' | 'copied', error }
 export const KAKAO_PKG = 'com.kakao.talk'
 export async function shareOut({ text = '', files = [] }) {
+  const urls = await openableAll(files.map((f) => f.url))
+  files = files.map((f, i) => ({ ...f, url: urls[i] }))
+  const links = files.map((f) => `${f.url}\n(파일 주소는 6시간 동안 열려요)`)
   if (QmShare && (await nativeLevel()) >= 18) {
     try {
       const r = await QmShare.send({ text, files, pkg: KAKAO_PKG })
@@ -419,7 +423,7 @@ export async function shareOut({ text = '', files = [] }) {
         const blob = await (await fetch(f.url)).blob()
         fs.push(new File([blob], f.name || 'file', { type: f.type || blob.type }))
       }
-      const data = fs.length && navigator.canShare?.({ files: fs }) ? { files: fs, ...(text ? { text } : {}) } : { text: [text, ...files.map((f) => f.url)].filter(Boolean).join('\n') }
+      const data = fs.length && navigator.canShare?.({ files: fs }) ? { files: fs, ...(text ? { text } : {}) } : { text: [text, ...links].filter(Boolean).join('\n') }
       await navigator.share(data)
       return { ok: true, how: 'share' }
     } catch (e) {
@@ -427,7 +431,7 @@ export async function shareOut({ text = '', files = [] }) {
     }
   }
   // 공유를 못 하는 곳 (예전 안드로이드 앱, PC): 글(파일은 주소)을 복사해 두고 카톡에 붙여넣게
-  const t = [text, ...files.map((f) => f.url)].filter(Boolean).join('\n')
+  const t = [text, ...links].filter(Boolean).join('\n')
   try { await navigator.clipboard.writeText(t); return { ok: true, how: 'copied' } } catch { return { ok: false, error: '복사하지 못했어요' } }
 }
 

@@ -6,6 +6,7 @@ import { desktop } from './util.js'
 import { CaptureDialog } from './Media.jsx'
 import { ClipIcon } from './Icons.jsx'
 import { Thumb } from './Photo.jsx'
+import FileLink from './FileLink.jsx'
 import { sizeText } from './files.js'
 
 export const MAX_FILES = 5
@@ -63,7 +64,7 @@ export function AttachBox({ files, setFiles, kept = [], setKept, label = '사진
       {(kept.length > 0 || files.length > 0) && <div className="atts">
         {kept.map((k, i) => (
           <span key={k.url} className="att">
-            <a href={k.url} target="_blank" rel="noreferrer" title={k.name} onClick={openClick(k.url, k.name)}>{isPhoto(k.type, k.name) ? <Thumb url={k.url} alt={k.name} /> : <span className="attf">📎 {k.name}</span>}</a>
+            <FileLink url={k.url} title={k.name} onView={openClick(k.url, k.name)}>{isPhoto(k.type, k.name) ? <Thumb url={k.url} alt={k.name} /> : <span className="attf">📎 {k.name}</span>}</FileLink>
             {setKept && <button type="button" aria-label="빼기" onClick={() => setKept(kept.filter((_, j) => j !== i))}>×</button>}
           </span>
         ))}
@@ -81,9 +82,9 @@ export function TaskFiles({ files }) {
   return (
     <span className="tfiles" onClick={(e) => e.stopPropagation()}>
       {files.map((f) => (
-        <a key={f.url} href={f.url} target="_blank" rel="noreferrer" title={f.name} onClick={openClick(f.url, f.name)}>
+        <FileLink key={f.url} url={f.url} title={f.name} onView={openClick(f.url, f.name)}>
           {isPhoto(f.type, f.name) ? <Thumb url={f.url} alt={f.name} /> : <span className="attf">📎 {f.name}</span>}
-        </a>
+        </FileLink>
       ))}
     </span>
   )

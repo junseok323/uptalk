@@ -2,6 +2,7 @@ import { desktop } from './util.js'
 // 화면 캡처(자르기), 음성 메시지 녹음, 사진 크게 보기
 import { useEffect, useRef, useState } from 'react'
 import { thumbUrl } from './files.js'
+import { openableAll } from './fileurl.js'
 import { ZoomPhoto, SaveOriginal } from './Photo.jsx'
 
 const stamp = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}` }
@@ -91,7 +92,10 @@ export function Lightbox({ items, index, onClose, profiles }) {
   useEffect(() => {
     if (!ext) return
     const at = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
-    desktop.openPhotos({ index, items: items.map((m) => ({ url: m.file_url, thumb: thumbUrl(m.file_url), name: m.file_name || '사진', who: profiles?.[m.user_id]?.name || '', at: at(m.created_at) })) })
+    // 사진 창은 로그인 정보를 모르므로 여기서 열 수 있는 주소로 바꿔서 넘긴다. 사진 창은 500장까지 받는다
+    const from = Math.max(0, Math.min(index - 250, items.length - 500)), part = items.slice(from, from + 500)
+    Promise.all([openableAll(part.map((m) => m.file_url)), openableAll(part.map((m) => thumbUrl(m.file_url)))]).then(([full, small]) =>
+      desktop.openPhotos({ index: index - from, items: part.map((m, k) => ({ url: full[k], thumb: thumbUrl(m.file_url) === m.file_url ? full[k] : small[k], name: m.file_name || '사진', who: profiles?.[m.user_id]?.name || '', at: at(m.created_at) })) }))
     onClose()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {

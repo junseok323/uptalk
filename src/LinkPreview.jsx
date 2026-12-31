@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase.js'
 import { thumbUrl, hasThumb } from './files.js'
+import { useFile } from './fileurl.js'
 
 // 링크 미리보기 카드 (카톡처럼): 메시지에 링크가 있으면 아래에 제목·설명·대표 사진을 보여준다
 // 사이트 정보는 Supabase Edge Function 'og' 가 대신 읽어 온다. 한 번 읽은 건 이 기기에 저장해 둔다
@@ -73,18 +74,26 @@ export function LinkCard({ url, onOpen, className = 'lcard' }) {
 
 // 동영상 메시지: 첫 화면(미리보기 사진)을 보여주고 누르면 재생
 // 새로 보낸 동영상은 올릴 때 만든 첫 화면 사진(t/...jpg)을, 예전 동영상은 영상 앞부분을 바로 보여준다
-export function VideoMsg({ url, name, className = 'vid' }) {
-  const [poster, setPoster] = useState(hasThumb(url) ? thumbUrl(url) : undefined)
+export function VideoMsg({ url: orig, name, className = 'vid' }) {
+  const [url, again] = useFile(orig)
+  const [t] = useFile(hasThumb(orig) ? thumbUrl(orig) : null)
+  const [poster, setPoster] = useState(undefined)
   useEffect(() => {
     // 첫 화면 사진이 없으면(올릴 때 못 만든 경우) 영상 앞부분으로 대신한다
-    if (!hasThumb(url)) { setPoster(undefined); return }
-    const t = thumbUrl(url); setPoster(t)
+    setPoster(t || undefined)
+    if (!t) return
     const im = new Image(); im.onerror = () => setPoster(undefined); im.src = t
     return () => { im.onerror = null }
-  }, [url])
+  }, [t])
   return (
     <div className={className}>
-      <video controls playsInline preload={poster ? 'none' : 'metadata'} poster={poster} src={poster ? url : url + '#t=0.1'} title={name} />
+      <video controls playsInline preload={poster ? 'none' : 'metadata'} poster={poster} src={url ? (poster ? url : url + '#t=0.1') : undefined} onError={again} title={name} />
     </div>
   )
+}
+
+// 음성 메시지
+export function AudioMsg({ url, ...rest }) {
+  const [src, again] = useFile(url)
+  return <audio controls src={src || undefined} onError={again} {...rest} />
 }

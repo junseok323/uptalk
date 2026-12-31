@@ -18,6 +18,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 | 30 | `supabase/migrations/030_signup_approval.sql` | 가입 승인: `approvals`, 모든 표의 "approved only" 정책, 요청 검사 `check_request` |
 | 31 | `supabase/migrations/031_history.sql` | 승인 뒤 대화만 보기(`approvals.history_from`), 대화 찾기 `search_messages` |
 | 33 | `supabase/migrations/033_room_rules.sql` | 방 권한 규칙: 방장, 초대, 글·방 지우기. 고칠 수 있는 열 제한 |
+| 35 | `supabase/migrations/035_staff_channels_files.sql` | 직원 전용 실시간 채널, 채팅 파일 여는 권한 |
 | 7 | `supabase/migrations/007_admin.sql` | 관리자(`admins`), 가입자 관리 함수 `admin_*` |
 
 ## 로그인
@@ -44,6 +45,11 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 - 앱이 고칠 수 있는 열: `rooms(name, description, pinned_message_id)`, `room_members(last_read_at)`, `messages(body, edited_at)`. 새로 고칠 열이 생기면 `grant update (열)` 을 더할 것. 안 하면 403 이 난다.
 - `room_members.role` 은 트리거 `room_member_guard` 가 정한다. 이미 쓰는 1:1 방에는 아무도 더 못 넣는다.
 
+## 파일 열기와 직원 전용 채널 (035, 0.9.30)
+- DB 의 파일 주소(`file_url`, `tasks.files`, `task_logs.meta.files`, `site_photos.url`)는 전처럼 원래 주소를 저장한다. 화면에 보이거나 받을 때는 `src/fileurl.js` 의 `openable(url)`·`useFile(url)`(사진 `Thumb`, 링크 `FileLink`)로 6시간짜리 임시 주소를 받아서 연다. 원래 주소를 `img`·`a`·`fetch` 에 바로 넣지 말 것.
+- 임시 주소는 `storage.objects` 의 select 정책을 통과해야 나온다. 새 직원은 승인 뒤에 올라온 파일과, 지금 볼 수 있는 글·업무에 붙은 파일(`file_shown_to_me`)을 연다. 파일 주소를 저장하는 곳을 새로 만들면 이 함수에도 넣는다.
+- 부르기는 `staff-calls`, 접속 중 표시는 `staff-online` 채널(private, 승인된 직원만. `src/staffch.js`). 예전 앱과 이어지게 예전 채널 `qm-calls`·`online` 도 같이 쓰되 내용은 싣지 않는다. `app_settings` 의 `old_channels` 가 `off` 면 예전 채널을 쓰지 않는다.
+
 ## 채팅방
 - `rooms.type`: `notice` 공지(모두 읽기, 관리자·경영지원부만 쓰기) / `open` 전체방 / `project` 프로젝트·현장(멤버만) / `dm` 1:1(두 명)
 - `rooms.description`, `rooms.pinned_message_id` (상단 고정 메시지)
@@ -57,7 +63,7 @@ Supabase 프로젝트 하나를 같이 쓴다. 스키마를 바꿀 때는 `supab
 
 ## 프로필 사진과 접속 중 표시
 - `profiles.avatar_url` (공개 주소). 파일은 Storage 버킷 `avatars` 의 `<user id>/<시각>.jpg` 에 올린다 (256px 정사각형 JPEG 로 줄여서).
-- 접속 중 목록은 DB 가 아니라 Supabase Realtime Presence: 채널 `online`, `track({ user_id, at })`. 같은 채널을 쓰면 PC와 휴대폰이 서로 보인다.
+- 접속 중 목록은 DB 가 아니라 Supabase Realtime Presence: 채널 `staff-online`(0.9.29 까지는 `online`), `track({ user_id, at })`. 같은 채널을 쓰면 PC와 휴대폰이 서로 보인다.
 
 ## 캘린더
 - `event_categories(id, name, color, created_by)`: 직원 누구나 분류를 추가. 만든 사람·경영지원부가 수정/삭제.

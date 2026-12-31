@@ -2,6 +2,7 @@
 import { isPhoto } from '../filetype.js'
 import { autoType } from '../keypad.js'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { openable } from '../fileurl.js'
 import { closeViewer, canView, openViewer } from '../viewer.js'
 import { supabase } from '../supabase.js'
 import { SendState, MsgTr } from '../Chat.jsx'
@@ -13,7 +14,7 @@ import { useTalkScroll, useFind, useRefs } from '../history.js'
 import { galleries } from '../gallery.js'
 import Gallery from '../Gallery.jsx'
 import { Thumb, ZoomPhoto, SaveOriginal } from '../Photo.jsx'
-import { LinkCard, VideoMsg, firstUrl } from '../LinkPreview.jsx'
+import { AudioMsg, LinkCard, VideoMsg, firstUrl } from '../LinkPreview.jsx'
 import { TodayBoard } from '../Today.jsx'
 import { useAbsent } from '../attendance.js'
 import { teamOf } from '../Dialogs.jsx'
@@ -782,12 +783,12 @@ function Room({ hist, online, me, room, msgs, profiles, events, reactions = {}, 
                       ) : m.body && (parseLoc(m.body) ? (
                         <button className="mloc" onClick={() => openUrl(parseLoc(m.body).url)}><span className="pin"><IcPlace /></span><span><b>위치 공유</b><small>눌러서 지도 보기</small></span></button>
                       ) : <><p data-notr><Body text={m.body} names={names} myName={myName} /></p><MsgTr text={m.body} />{!m.file_url && firstUrl(m.body) && <LinkCard url={firstUrl(m.body)} onOpen={openUrl} className="lcard m" />}</>)}
-                      {m.file_url && m.file_type?.startsWith('audio/') && <audio className="maud" controls preload="none" src={m.file_url} />}
+                      {m.file_url && m.file_type?.startsWith('audio/') && <AudioMsg className="maud" preload="none" url={m.file_url} />}
                       {group ? <Gallery items={group} onOpen={setViewer} className="mgal" />
                         : isImg && <button className="mimg" onClick={() => setViewer(m)}><Thumb url={m.file_url} alt={m.file_name} /></button>}
                       {m.file_url && m.file_type?.startsWith('video/') && <VideoMsg url={m.file_url} name={m.file_name} className="vid m" />}
                       {m.file_url && !isImg && !m.file_type?.startsWith('audio/') && !m.file_type?.startsWith('video/') && (
-                        <button className="mfile" onClick={() => (canView(m.file_name) ? openViewer(m.file_url, m.file_name) : openUrl(m.file_url))}><ClipIcon /><span><b>{m.file_name}</b><small>{sizeText(m.file_size)} · {canView(m.file_name) ? '눌러서 바로 보기' : '열기'}</small></span></button>
+                        <button className="mfile" onClick={() => (canView(m.file_name) ? openViewer(m.file_url, m.file_name) : openable(m.file_url).then(openUrl))}><ClipIcon /><span><b>{m.file_name}</b><small>{sizeText(m.file_size)} · {canView(m.file_name) ? '눌러서 바로 보기' : '열기'}</small></span></button>
                       )}
                       {m.event_id && (ev ? (
                         <button className="evc" onClick={() => onOpenEvent(ev.date)}>
