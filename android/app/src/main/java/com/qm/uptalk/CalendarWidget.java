@@ -41,7 +41,7 @@ public class CalendarWidget extends AppWidgetProvider {
         for (int id : ids) draw(ctx, m, id);
         // 날씨는 30분마다 새로 받는다 (앱이 알려 준 마지막 위치 기준)
         PendingResult pr = goAsync();
-        new Thread(() -> { try { if (fetchWeather(ctx)) refreshAll(ctx); } finally { pr.finish(); } }).start();
+        new Thread(() -> { try { if (fetchAll(ctx)) refreshAll(ctx); } finally { pr.finish(); } }).start();
     }
 
     static final String WX_TOGGLE = "com.qm.uptalk.WX_TOGGLE";
@@ -63,7 +63,7 @@ public class CalendarWidget extends AppWidgetProvider {
             refreshAll(ctx);
             if (open) {
                 PendingResult pr = goAsync();
-                new Thread(() -> { try { if (fetchWeather(ctx)) refreshAll(ctx); } finally { pr.finish(); } }).start();
+                new Thread(() -> { try { if (fetchAll(ctx)) refreshAll(ctx); } finally { pr.finish(); } }).start();
             }
             return;
         }
@@ -89,13 +89,17 @@ public class CalendarWidget extends AppWidgetProvider {
         v.addView(R.id.w_rows, r);
     }
 
+    private static String mm(double v) {
+        return (v < 0.05 ? "0" : v < 9.95 ? String.format(Locale.US, "%.1f", v) : String.valueOf(Math.round(v))) + "mm";
+    }
+
     /** 하루의 시간대별 날씨. 오늘은 지금부터 24시간, 다른 날은 0시부터. 위젯이 낮으면 3시간·2시간 간격으로 줄인다 */
     private static void drawHours(Context ctx, RemoteViews v, String day, int height) {
         PendingIntent back = wxDay(ctx, "", 19);
         String pkg = ctx.getPackageName();
         Calendar now = Calendar.getInstance();
         boolean isToday = day.equals(ds(now));
-        int lines = height >= 395 ? 3 : height >= 295 ? 2 : 1;
+        int lines = height >= 396 ? 3 : height >= 290 ? 2 : 1;
         int step = 4 - lines, perLine = lines == 2 ? 6 : 8;
         String from = day + String.format(Locale.US, "T%02d:00", isToday ? now.get(Calendar.HOUR_OF_DAY) : 0);
         List<RemoteViews> cells = new ArrayList<>();
@@ -103,7 +107,7 @@ public class CalendarWidget extends AppWidgetProvider {
         try {
             JSONObject d = new JSONObject(ctx.getSharedPreferences(PREFS, 0).getString("wx_hourly", "{}"));
             JSONArray time = d.getJSONArray("time"), code = d.getJSONArray("weather_code"), temp = d.getJSONArray("temperature_2m");
-            JSONArray rain = d.optJSONArray("precipitation_probability"), light = d.optJSONArray("is_day");
+            JSONArray rain = d.optJSONArray("precipitation_probability"), mm = d.optJSONArray("precipitation"), light = d.optJSONArray("is_day");
             int start = 0;
             while (start < time.length() && time.getString(start).compareTo(from) < 0) start++;
             for (int i = start; i < time.length() && i < start + 24; i += step) {
@@ -114,15 +118,25 @@ public class CalendarWidget extends AppWidgetProvider {
                 RemoteViews c = new RemoteViews(pkg, R.layout.widget_wx_day);
                 c.setTextViewText(R.id.wd_day, isToday && i == start ? "지금" : Integer.parseInt(t.substring(11, 13)) + "시");
                 c.setTextColor(R.id.wd_day, isToday && i == start ? 0xFFFFC000 : later ? 0xFF7FA8D9 : 0xFFAAAAAA);
-                int wc = code.optInt(i, 3);
+                // 한 칸이 맡은 시간(step) 안의 가장 궂은 날씨, 가장 높은 확률, 강우량 합.
+                // Open-Meteo 의 확률·강우량은 '그 시각까지 1시간' 값이라 i 시부터의 비는 i+1 칸부터 있다
+                int wc = code.optInt(i, 3), pop = -1;
+                double sum = 0;
+                for (int k = i; k < i + step; k++) {
+                    wc = Math.max(wc, code.optInt(k, 0));
+                    if (rain != null) pop = Math.max(pop, rain.optInt(k + 1, -1));
+                    if (mm != null) sum += Math.max(0, mm.optDouble(k + 1, 0));
+                }
                 c.setTextViewText(R.id.wd_icon, wc <= 1 && light != null && light.optInt(i, 1) == 0 ? "🌙" : wxIcon(wc));
-                int pop = rain == null || rain.isNull(i) ? -1 : rain.optInt(i, -1);
                 c.setTextViewText(R.id.wd_rain, pop < 0 ? "" : pop + "%");
                 c.setTextColor(R.id.wd_rain, pop >= 50 ? 0xFF4A8FE7 : 0xFF777777);
                 c.setTextViewText(R.id.wd_max, Math.round(temp.optDouble(i, 0)) + "°");
                 c.setViewVisibility(R.id.wd_min, android.view.View.GONE);
-                // 낮은 위젯에서 온도가 잘리지 않게 그림, 강수확률 순서로 뺀다
-                if (height < 175) c.setViewVisibility(R.id.wd_icon, android.view.View.GONE);
+                c.setTextViewText(R.id.wd_mm, mm(sum));
+                c.setTextColor(R.id.wd_mm, sum >= 0.05 ? 0xFF4A8FE7 : 0xFF777777);
+                // 낮은 위젯에서 온도가 잘리지 않게 그림, 강우량, 강수확률 순서로 뺀다
+                c.setViewVisibility(R.id.wd_mm, mm == null || height < 155 ? android.view.View.GONE : android.view.View.VISIBLE);
+                if (height < 183) c.setViewVisibility(R.id.wd_icon, android.view.View.GONE);
                 if (height < 145) c.setViewVisibility(R.id.wd_rain, android.view.View.GONE);
                 cells.add(c);
             }
@@ -134,14 +148,12 @@ public class CalendarWidget extends AppWidgetProvider {
         for (int i = 0; i < cells.size(); i += perLine) {
             RemoteViews strip = new RemoteViews(pkg, R.layout.widget_wx_strip);
             for (int k = i; k < i + perLine && k < cells.size(); k++) strip.addView(R.id.w_strip, cells.get(k));
-            if (height < 145) {
-                int pad = Math.round(4 * ctx.getResources().getDisplayMetrics().density);
-                strip.setViewPadding(R.id.w_strip, 0, pad, 0, pad);
-            }
+            int pad = Math.round(4 * ctx.getResources().getDisplayMetrics().density);
+            strip.setViewPadding(R.id.w_strip, 0, pad, 0, pad);
             strip.setOnClickPendingIntent(R.id.w_strip, back);
             v.addView(R.id.w_rows, strip);
         }
-        if (height >= 185) wxLine(ctx, v, (next ? "파란 시각은 내일" : label(day, ds(now), "")) + " · 누르면 주간 날씨로", 0xFF777777, back);
+        if (height >= (lines == 3 ? 418 : lines == 2 ? 311 : 204)) wxLine(ctx, v, (next ? "파란 시각은 내일" : label(day, ds(now), "")) + " · 누르면 주간 날씨로", 0xFF777777, back);
     }
 
     /** 펼친 7일 예보 (가로 한 줄) 또는 하루의 시간대별 날씨. 접혀 있으면 false */
@@ -191,20 +203,45 @@ public class CalendarWidget extends AppWidgetProvider {
         return true;
     }
 
+    /** 날씨와 동네 이름을 새로 받는다. 바뀐 게 있으면 true (백그라운드 스레드에서) */
+    static boolean fetchAll(Context ctx) {
+        boolean w = fetchWeather(ctx), n = fetchPlace(ctx);
+        return w || n;
+    }
+
+    /** 지금 위치의 동네 이름 (안드로이드에 들어 있는 주소 찾기). 위치가 바뀌었을 때만 다시 찾는다 */
+    private static boolean fetchPlace(Context ctx) {
+        android.content.SharedPreferences p = ctx.getSharedPreferences(PREFS, 0);
+        float lat = p.getFloat("lat", 999), lng = p.getFloat("lng", 999);
+        if (lat == 999) return false;
+        String at = String.format(Locale.US, "%.3f,%.3f", lat, lng);
+        if (at.equals(p.getString("place_at", "")) && !p.getString("place", "").isEmpty()) return false;
+        String name = "";
+        try {
+            List<String> lines = new ArrayList<>();
+            for (android.location.Address a : new android.location.Geocoder(ctx, Locale.KOREA).getFromLocation(lat, lng, 8)) lines.add(a.getAddressLine(0));
+            name = PlaceName.of(lines);
+        } catch (Exception ignored) {} // 인터넷이 없거나 주소 찾기가 안 되면 다음 갱신 때 다시
+        boolean changed = !name.equals(p.getString("place", ""));
+        p.edit().putString("place", name).putString("place_at", at).apply();
+        return changed;
+    }
+
     /** Open-Meteo (키 없는 무료 날씨). 위치는 앱이 저장해 둔 lat/lng */
     static boolean fetchWeather(Context ctx) {
         android.content.SharedPreferences p = ctx.getSharedPreferences(PREFS, 0);
         float lat = p.getFloat("lat", 999), lng = p.getFloat("lng", 999);
         if (lat == 999) return false;
-        if (System.currentTimeMillis() - p.getLong("wx_at", 0) < 20 * 60 * 1000 && p.getString("wx_daily", "").contains("precipitation") && p.getString("wx_hourly", "").contains("is_day")) return false;
+        String loc = String.format(Locale.US, "%.2f,%.2f", lat, lng);
+        if (loc.equals(p.getString("wx_loc", "")) && System.currentTimeMillis() - p.getLong("wx_at", 0) < 20 * 60 * 1000 && p.getString("wx_daily", "").contains("precipitation") && p.getString("wx_hourly", "").contains("\"precipitation\"")) return false;
         try {
             java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(
-                "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lng + "&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&hourly=temperature_2m,weather_code,precipitation_probability,is_day&forecast_days=8&timezone=auto").openConnection();
+                "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lng + "&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&hourly=temperature_2m,weather_code,precipitation_probability,precipitation,is_day&forecast_days=8&timezone=auto").openConnection();
             c.setConnectTimeout(10000); c.setReadTimeout(10000);
             String body = new java.util.Scanner(c.getInputStream(), "UTF-8").useDelimiter("\\A").next();
             JSONObject all = new JSONObject(body), cur = all.getJSONObject("current");
             JSONObject daily = all.optJSONObject("daily"), hourly = all.optJSONObject("hourly");
-            p.edit().putString("wx_daily", daily == null ? "" : daily.toString()).putString("wx_hourly", hourly == null ? "" : hourly.toString()).putFloat("wx_t", (float) cur.getDouble("temperature_2m")).putInt("wx_c", cur.getInt("weather_code"))
+            p.edit().putString("wx_loc", loc).putString("wx_daily", daily == null ? "" : daily.toString()).putString("wx_hourly", hourly == null ? "" : hourly.toString()).putFloat("wx_t", (float) cur.getDouble("temperature_2m")).putInt("wx_c", cur.getInt("weather_code"))
                 .putLong("wx_at", System.currentTimeMillis()).apply();
             return true;
         } catch (Exception e) {
@@ -223,7 +260,7 @@ public class CalendarWidget extends AppWidgetProvider {
         return "☁";
     }
 
-    private static void drawWeather(Context ctx, RemoteViews v) {
+    private static void drawWeather(Context ctx, RemoteViews v, int width) {
         android.content.SharedPreferences p = ctx.getSharedPreferences(PREFS, 0);
         long at = p.getLong("wx_at", 0);
         if (at == 0 || System.currentTimeMillis() - at > 6 * 3600 * 1000L) { v.setViewVisibility(R.id.w_wx, android.view.View.GONE); return; }
@@ -231,7 +268,10 @@ public class CalendarWidget extends AppWidgetProvider {
         v.setViewVisibility(R.id.w_wx, android.view.View.VISIBLE);
         v.setTextViewText(R.id.w_wx_icon, wxIcon(p.getInt("wx_c", 3)));
         v.setTextViewText(R.id.w_wx_temp, Math.round(p.getFloat("wx_t", 0)) + "°");
-        v.setTextViewText(R.id.w_wx_place, place);
+        // 좁은 위젯(큰 글씨 포함)은 날짜가 잘리지 않게 동네 이름만
+        boolean wide = width >= 310 * ctx.getResources().getConfiguration().fontScale;
+        v.setTextViewText(R.id.w_wx_place, wide ? place : PlaceName.shortOf(place));
+        v.setViewVisibility(R.id.w_wx_place, place.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
     }
 
     @Override
@@ -296,9 +336,9 @@ public class CalendarWidget extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.w_rows, open(ctx, "cal/" + today, 1));
         v.setOnClickPendingIntent(R.id.w_add, open(ctx, "add/" + today, 2));
         v.removeAllViews(R.id.w_rows);
-        drawWeather(ctx, v);
-        v.setOnClickPendingIntent(R.id.w_wx, wxToggle(ctx));
         Bundle o = m.getAppWidgetOptions(id);
+        drawWeather(ctx, v, o != null ? o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) : 0);
+        v.setOnClickPendingIntent(R.id.w_wx, wxToggle(ctx));
         int h = o != null ? o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180) : 180;
         if (drawForecast(ctx, v, h)) {
             v.setViewVisibility(R.id.w_me, android.view.View.GONE);
